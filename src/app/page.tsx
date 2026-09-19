@@ -61,7 +61,7 @@ export default function HomePage() {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Ikuesan Hope"
+            placeholder="e.g. Kayode Daniel"
             className="w-full rounded-md border border-input bg-background px-4 py-3.5 text-foreground font-medium placeholder:text-muted-foreground placeholder:opacity-30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-all"
           />
         </div>
