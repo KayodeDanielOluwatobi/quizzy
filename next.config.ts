@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   webpack(config) {
     // 1. Grab the existing rule that handles SVG imports
-    // @ts-ignore - The type definition might be slightly different in Next 16, but this works
+    // @ts-expect-error - The type definition might be slightly different in Next 16, but this works
     const fileLoaderRule = config.module.rules.find((rule) =>
       rule.test?.test?.('.svg'),
     )

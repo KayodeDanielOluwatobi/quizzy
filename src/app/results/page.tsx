@@ -1,260 +1,568 @@
-'use client';
+"use client";
 
-import { Suspense, useState, useEffect, useMemo } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import { ArrowLeft, BrainCircuit, CheckCircle2, XCircle, Search, Eye, AlertCircle, BookOpen } from "lucide-react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@/components/AuthProvider";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  isMtfQuestion,
+  scoreQuestion,
+  type CourseSection,
+  type MtfAnswerMap,
+  type UserAnswerValue,
+} from "@/types/quiz";
+import {
+  AlertCircle,
+  ArrowLeft,
+  BookOpen,
+  BrainCircuit,
+  CheckCircle2,
+  Loader2,
+  RotateCcw,
+  Search,
+  XCircle,
+} from "lucide-react";
 
-function ResultsContent() {
+interface SavedReviewPayload {
+  courseCode: string;
+  courseTitle: string;
+  mode: "tutor" | "exam";
+  studentName: string;
+  sections: CourseSection[];
+  userAnswers: Record<number, UserAnswerValue>;
+  completedAt: string;
+}
+
+type ReviewFilter = "all" | "incorrect" | "correct" | "unanswered";
+
+function ResultsDashboard() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { firstName } = useAuth();
 
-  // URL Data
-  const name = searchParams.get("name") || "Comrade";
-  const mode = searchParams.get("mode") || "exam";
-  const score = parseInt(searchParams.get("score") || "0", 10);
-  const total = parseInt(searchParams.get("total") || "3", 10);
+  const urlCourse = searchParams.get("course") || "";
+  const urlTitle = searchParams.get("title") || "";
+  const urlMode = searchParams.get("mode") === "exam" ? "exam" : "tutor";
+  const urlScore = parseFloat(searchParams.get("score") || "0") || 0;
+  const urlTotal = parseInt(searchParams.get("total") || "0", 10) || 0;
 
-  // --- REVIEW SYSTEM STATE ---
-  const [showReview, setShowReview] = useState(false);
-  const [examData, setExamData] = useState<any[]>([]);
-  const [userAnswers, setUserAnswers] = useState<Record<number, any>>({}); 
+  const [reviewData, setReviewData] = useState<SavedReviewPayload | null>(null);
+  const [filter, setFilter] = useState<ReviewFilter>("all");
 
-  // Fetch Exam Paper from Memory
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const savedData = localStorage.getItem("boggle_examData");
-      const savedAnswers = localStorage.getItem("boggle_userAnswers");
-      
-      if (savedData) setExamData(JSON.parse(savedData));
-      if (savedAnswers) setUserAnswers(JSON.parse(savedAnswers));
+    if (typeof window === "undefined") return;
+    const raw = localStorage.getItem("quizzy_lastReview");
+    if (raw) {
+      try {
+        setReviewData(JSON.parse(raw) as SavedReviewPayload);
+      } catch {
+        // Ignore malformed localStorage
+      }
     }
   }, []);
 
-  const flatQuestions = useMemo(() => {
-    return examData.reduce((acc, section) => [...acc, ...section.questions], []);
-  }, [examData]);
+  const studentName = firstName || reviewData?.studentName || "Scholar";
+  const courseCode = urlCourse || reviewData?.courseCode || "Quizzy";
+  const courseTitle = urlTitle || reviewData?.courseTitle || "Study Report";
+  const mode = reviewData?.mode || urlMode;
 
-  const cleanUpAndRoute = (path: string) => {
-    localStorage.removeItem("boggle_userAnswers");
-    localStorage.removeItem("boggle_examData");
-    localStorage.removeItem("boggle_currentSection");
-    localStorage.removeItem("boggle_currentQ");
-    router.push(path);
-  };
+  const flatItems = useMemo(() => {
+    if (!reviewData?.sections) return [];
+    const out: {
+      globalIndex: number;
+      sectionTitle: string;
+      question: CourseSection["questions"][number];
+      answer: UserAnswerValue | undefined;
+      result: ReturnType<typeof scoreQuestion>;
+    }[] = [];
 
-  // --- SCORE METRICS ---
-  const percentage = total > 0 ? Math.round((score / total) * 100) : 0;
-  const incorrect = total - score;
+    let g = 0;
+    reviewData.sections.forEach((sec) => {
+      sec.questions.forEach((q) => {
+        const answer = reviewData.userAnswers[g];
+        out.push({
+          globalIndex: g,
+          sectionTitle: sec.section_title,
+          question: q,
+          answer,
+          result: scoreQuestion(q, answer),
+        });
+        g++;
+      });
+    });
+    return out;
+  }, [reviewData]);
 
-  let grade = "";
-  let verdict = "";
-  let accentColor = "";
+  const moduleBreakdown = useMemo(() => {
+    if (!reviewData?.sections || reviewData.sections.length <= 1) return [];
+    let offset = 0;
+    return reviewData.sections.map((sec) => {
+      let earned = 0;
+      sec.questions.forEach((q, idx) => {
+        earned += scoreQuestion(q, reviewData.userAnswers[offset + idx]).earned;
+      });
+      offset += sec.questions.length;
+      const pct =
+        sec.questions.length > 0
+          ? Math.round((earned / sec.questions.length) * 100)
+          : 0;
+      return {
+        id: sec.id,
+        title: sec.section_title,
+        earned,
+        total: sec.questions.length,
+        pct,
+      };
+    });
+  }, [reviewData]);
+
+  const total = flatItems.length || urlTotal;
+  const earnedScore =
+    flatItems.length > 0
+      ? Number(
+          flatItems.reduce((acc, item) => acc + item.result.earned, 0).toFixed(2)
+        )
+      : urlScore;
+  const percentage = total > 0 ? Math.round((earnedScore / total) * 100) : 0;
+
+  const fullyCorrectCount = flatItems.filter((i) => i.result.isFullyCorrect).length;
+  const unansweredCount = flatItems.filter((i) => !i.result.isAnswered).length;
+  const incorrectCount = flatItems.filter(
+    (i) => i.result.isAnswered && !i.result.isFullyCorrect
+  ).length;
+
+  const filteredItems = useMemo(() => {
+    return flatItems.filter((item) => {
+      if (filter === "correct") return item.result.isFullyCorrect;
+      if (filter === "unanswered") return !item.result.isAnswered;
+      if (filter === "incorrect")
+        return item.result.isAnswered && !item.result.isFullyCorrect;
+      return true;
+    });
+  }, [flatItems, filter]);
+
+  let grade = "F";
+  let verdict = `Keep your head up, ${studentName} — review the missed concepts below, jot down the key rules, and watch your score jump next round.`;
+  let gradeColor = "text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/25";
+  let ringStroke = "#f43f5e";
 
   if (percentage >= 80) {
     grade = "A";
-    verdict = "Distinction! Omo, you are a god. 👑";
-    accentColor = "text-emerald-600 bg-emerald-500/10 border-emerald-500/20";
-  } else if (percentage >= 60) {
+    verdict = `Outstanding distinction, ${studentName}! You've built a rock-solid command of this material.`;
+    gradeColor = "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/25";
+    ringStroke = "#10b981";
+  } else if (percentage >= 65) {
     grade = "B";
-    verdict = "Solid effort. You know your stuff, but keep reading. 📚";
-    accentColor = "text-blue-600 bg-blue-500/10 border-blue-500/20";
+    verdict = `Strong performance, ${studentName}! Review the few questions you missed below to push straight into distinction.`;
+    gradeColor = "text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/25";
+    ringStroke = "#3b82f6";
   } else if (percentage >= 50) {
     grade = "C";
-    verdict = "You scraped by. Comrade, we need to do better next time. 😅";
-    accentColor = "text-amber-600 bg-amber-500/10 border-amber-500/20";
-  } else {
-    grade = "F";
-    verdict = "Ah ah! You fumbled this one. See me in my office. 🥲";
-    accentColor = "text-red-600 bg-red-500/10 border-red-500/20";
+    verdict = `Solid pass, ${studentName} — you're halfway to mastery. Focus on the missed items below and jot down the patterns.`;
+    gradeColor = "text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/25";
+    ringStroke = "#f59e0b";
   }
 
+  const radius = 54;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (percentage / 100) * circumference;
+
   return (
-    <div className={`w-full ${showReview ? 'max-w-4xl' : 'max-w-lg'} transition-all duration-500 rounded-xl bg-card border border-border p-5 md:p-10 flex flex-col items-center`}>
-      
-      <div className="flex flex-col items-center text-center mb-8 md:mb-10 w-full">
-        <div className="flex items-center gap-2 mb-3">
-          <BrainCircuit className="text-primary" size={24} strokeWidth={2.5} />
-          <span className="text-xs font-black tracking-widest uppercase text-muted-foreground">Quizzy Analytics</span>
-        </div>
-        <h1 className="text-2xl md:text-3xl font-black text-foreground uppercase tracking-tight leading-none mb-1">
-          Exam Report
-        </h1>
-      </div>
-
-      <div className={`w-full flex ${showReview ? 'flex-col md:flex-row gap-8 items-start' : 'flex-col items-center'}`}>
-        
-        {/* --- LEFT COLUMN: THE SCORE CARD --- */}
-        {/* FIX: Changed sticky to md:sticky md:top-6 so it un-sticks on mobile! */}
-        <div className={`w-full ${showReview ? 'md:w-1/3 md:sticky md:top-6' : 'w-full'} flex flex-col items-center`}>
-          <div className="w-full bg-muted/30 border border-border rounded-xl p-6 md:p-8 flex flex-col items-center mb-6">
-            <p className="text-xs md:text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Final Score for {name}</p>
-            <div className="flex items-baseline gap-2 mb-2">
-              <span className="text-6xl md:text-7xl font-black tabular-nums tracking-tighter text-foreground leading-none">{percentage}</span>
-              <span className="text-2xl md:text-3xl font-bold text-muted-foreground">%</span>
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <BrainCircuit size={20} />
             </div>
-            <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden mt-4">
-              <div className={`h-full rounded-full transition-all duration-1000 ${percentage >= 50 ? 'bg-primary' : 'bg-red-500'}`} style={{ width: `${percentage}%` }}></div>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-primary">
+                Quizzy Report
+              </p>
+              <p className="text-sm font-bold text-foreground">
+                {courseCode} · {courseTitle}
+              </p>
             </div>
           </div>
 
-          <div className="w-full grid grid-cols-3 gap-2 md:gap-3 mb-8">
-            <div className="flex flex-col items-center p-3 md:p-4 bg-card border border-border rounded-md">
-              <CheckCircle2 size={18} className="text-green-500 mb-2" strokeWidth={2.5} />
-              <span className="text-xl md:text-2xl font-black tabular-nums">{score}</span>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mt-1">Score</span>
-            </div>
-            <div className="flex flex-col items-center p-3 md:p-4 bg-card border border-border rounded-md">
-              <BookOpen size={18} className="text-blue-500 mb-2" strokeWidth={2.5} />
-              <span className="text-xl md:text-2xl font-black tabular-nums">{total}</span>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mt-1">Total</span>
-            </div>
-            <div className={`flex flex-col items-center justify-center p-3 md:p-4 border rounded-md ${accentColor}`}>
-              <span className="text-2xl md:text-3xl font-black leading-none mt-1">{grade}</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest mt-1">Grade</span>
-            </div>
-          </div>
-
-          <div className="w-full px-4 py-3 bg-muted/50 border border-border rounded-md mb-8 text-center">
-            <p className="text-sm font-semibold text-foreground leading-relaxed">{verdict}</p>
-          </div>
-
-          <div className="w-full space-y-3">
-            {mode === "exam" && flatQuestions.length > 0 && (
-              <button
-                onClick={() => setShowReview(!showReview)}
-                className={`w-full flex items-center justify-center gap-2 rounded-md px-4 py-3.5 font-bold transition-all border 
-                  ${showReview ? 'bg-muted text-foreground border-border' : 'bg-foreground text-background border-transparent hover:opacity-90'}`}
-              >
-                {showReview ? <ArrowLeft size={18} /> : <Eye size={18} />} 
-                {showReview ? "Hide Review" : "Review My Answers"}
-              </button>
-            )}
-            <button onClick={() => cleanUpAndRoute("/")} className="w-full flex items-center justify-center gap-2 rounded-md border border-border bg-card px-4 py-3.5 font-bold text-foreground transition-all hover:bg-muted">
-              <ArrowLeft size={18} strokeWidth={2.5} /> Return to Dashboard
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => router.push("/")}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-bold text-foreground hover:bg-muted"
+            >
+              <ArrowLeft size={14} />
+              <span>Portal</span>
             </button>
           </div>
         </div>
+      </header>
 
-        {/* --- RIGHT COLUMN: THE HYBRID EXAM REVIEW LOG --- */}
-        {showReview && (
-          <div className="w-full md:w-2/3 h-125 md:h-175 overflow-y-auto pr-2 custom-scrollbar space-y-6 animate-in fade-in slide-in-from-right-4">
-            <div className="sticky top-0 bg-card z-10 pb-4 border-b border-border mb-4">
-              <h2 className="text-lg font-black uppercase tracking-wider text-foreground flex items-center gap-2">
-                <Search size={18} className="text-primary" /> Exam Breakdown
-              </h2>
-              <p className="text-xs font-medium text-muted-foreground mt-1">Comprehensive review of your performance.</p>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-8">
+        {/* Top Hero Summary Grid */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Score Gauge Card */}
+          <div className="lg:col-span-5 rounded-2xl border border-border bg-card p-6 sm:p-8 flex flex-col items-center text-center shadow-sm">
+            <span className="rounded-full bg-muted px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-5">
+              {mode === "exam" ? "CBT Exam Result" : "Tutor Session Summary"}
+            </span>
+
+            <div className="relative flex items-center justify-center mb-5">
+              <svg className="h-36 w-36 -rotate-90" viewBox="0 0 128 128">
+                <circle
+                  cx="64"
+                  cy="64"
+                  r={radius}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="10"
+                  className="text-muted"
+                />
+                <circle
+                  cx="64"
+                  cy="64"
+                  r={radius}
+                  fill="none"
+                  stroke={ringStroke}
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={dashOffset}
+                  className="transition-all duration-700"
+                />
+              </svg>
+              <div className="absolute flex flex-col items-center">
+                <span className="text-3xl font-extrabold tabular-nums text-foreground">
+                  {percentage}%
+                </span>
+                <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+                  {earnedScore} / {total}
+                </span>
+              </div>
             </div>
 
-            {flatQuestions.map((q: any, idx: number) => {
-              const userPick = userAnswers[idx];
-              const isMtf = q.type === 'mtf';
+            <div
+              className={`mb-4 inline-flex items-center gap-1.5 rounded-full border px-4 py-1 text-xs font-extrabold uppercase tracking-wider ${gradeColor}`}
+            >
+              Grade {grade}
+            </div>
 
-              let isUnanswered = false;
-              let isFullyCorrect = false;
+            <p className="text-sm text-muted-foreground leading-relaxed mb-6">
+              {verdict}
+            </p>
 
-              if (isMtf) {
-                isUnanswered = !userPick || Object.keys(userPick).length === 0;
-                if (!isUnanswered) {
-                  let correctCount = 0;
-                  q.correct.forEach((c: string, i: number) => { if (userPick[i] === c) correctCount++; });
-                  isFullyCorrect = correctCount === q.correct.length;
+            <div className="flex w-full gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    `/quiz?course=${encodeURIComponent(courseCode)}&title=${encodeURIComponent(courseTitle)}&mode=${mode}`
+                  )
                 }
-              } else {
-                isUnanswered = !userPick;
-                isFullyCorrect = userPick === q.correct;
-              }
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground hover:opacity-95"
+              >
+                <RotateCcw size={14} />
+                <span>Retake</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/")}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-3 text-xs font-bold text-foreground hover:bg-muted"
+              >
+                <ArrowLeft size={14} />
+                <span>All Courses</span>
+              </button>
+            </div>
+          </div>
 
-              let containerStyle = isFullyCorrect ? 'bg-green-500/5 border-green-500/30' : isUnanswered ? 'bg-amber-500/5 border-amber-500/30' : 'bg-red-500/5 border-red-500/30';
+          {/* Right Column: Stat Cards + Module Breakdown */}
+          <div className="lg:col-span-7 flex flex-col gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-2xl border border-border bg-card p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Net Score
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-foreground">
+                  {earnedScore}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  Fully Correct
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {fullyCorrectCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.06] p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                  Missed / Partial
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-rose-600 dark:text-rose-400">
+                  {incorrectCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                  Unanswered
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-amber-600 dark:text-amber-400">
+                  {unansweredCount}
+                </p>
+              </div>
+            </div>
 
-              return (
-                <div key={idx} className={`p-4 md:p-5 rounded-lg border transition-all ${containerStyle}`}>
-                  <div className="flex items-start gap-2 mb-4">
-                    <span className="flex items-center justify-center bg-background border border-border rounded-md h-6 w-6 text-xs font-black shrink-0 mt-0.5">{idx + 1}</span>
-                    <h3 className="text-sm md:text-base font-bold text-foreground leading-relaxed">
-                      {q.question}
-                    </h3>
-                  </div>
-                  
-                  {/* --- MCQ RENDER --- */}
-                  {!isMtf && (
-                    <div className="space-y-3 bg-background/50 p-3 md:p-4 rounded-md border border-border/50">
-                      <div className="flex items-start gap-2">
-                        {isFullyCorrect ? <CheckCircle2 size={16} className="text-green-600 mt-0.5" /> : isUnanswered ? <AlertCircle size={16} className="text-amber-600 mt-0.5" /> : <XCircle size={16} className="text-red-600 mt-0.5" />}
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Your Answer:</span>
-                          <p className={`text-sm font-semibold ${isFullyCorrect ? 'text-green-700 dark:text-green-500' : isUnanswered ? 'text-amber-700 dark:text-amber-500' : 'text-red-700 dark:text-red-500'}`}>
-                            {userPick || "No Answer Selected"}
-                          </p>
+            {/* Module-by-module mastery (when multi-section course like BCH 301) */}
+            {moduleBreakdown.length > 0 && (
+              <div className="rounded-2xl border border-border bg-card p-5 shadow-sm flex-1">
+                <h2 className="mb-4 text-xs font-extrabold uppercase tracking-widest text-muted-foreground">
+                  Module-by-Module Mastery
+                </h2>
+                <div className="space-y-3.5">
+                  {moduleBreakdown.map((mod, i) => (
+                    <div key={mod.id} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground">
+                          Module {i + 1}: {mod.title}
+                        </span>
+                        <span className="font-bold tabular-nums text-muted-foreground">
+                          {mod.earned.toFixed(1)}/{mod.total} ({mod.pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            mod.pct >= 70
+                              ? "bg-emerald-500"
+                              : mod.pct >= 50
+                                ? "bg-amber-500"
+                                : "bg-rose-500"
+                          }`}
+                          style={{ width: `${mod.pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Full Filterable Review Log */}
+        {flatItems.length > 0 && (
+          <section className="rounded-2xl border border-border bg-card p-5 sm:p-7 shadow-sm">
+            <div className="mb-6 flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-foreground">
+                  <Search size={17} className="text-primary" />
+                  <span>Question-by-Question Review</span>
+                </h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Filter by missed or skipped items to sharpen your notes.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { key: "all", label: `All (${flatItems.length})` },
+                    { key: "incorrect", label: `Missed (${incorrectCount})` },
+                    { key: "correct", label: `Correct (${fullyCorrectCount})` },
+                    { key: "unanswered", label: `Skipped (${unansweredCount})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setFilter(tab.key)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                      filter === tab.key
+                        ? "bg-foreground text-background"
+                        : "bg-muted text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredItems.length === 0 ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                No questions in this filter category.
+              </p>
+            ) : (
+              <div className="space-y-5">
+                {filteredItems.map(({ globalIndex, sectionTitle, question: q, answer, result }) => {
+                  const isMtf = isMtfQuestion(q);
+                  const cardBorder = result.isFullyCorrect
+                    ? "border-emerald-500/30 bg-emerald-500/[0.03]"
+                    : !result.isAnswered
+                      ? "border-amber-500/30 bg-amber-500/[0.03]"
+                      : "border-rose-500/30 bg-rose-500/[0.03]";
+
+                  return (
+                    <div
+                      key={globalIndex}
+                      className={`rounded-xl border p-4 sm:p-5 ${cardBorder}`}
+                    >
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background text-xs font-bold tabular-nums">
+                            {globalIndex + 1}
+                          </span>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            {sectionTitle}
+                          </span>
                         </div>
+                        <span className="text-xs font-bold tabular-nums text-foreground">
+                          +{result.earned.toFixed(2)} / 1.00
+                        </span>
                       </div>
 
-                      {!isFullyCorrect && (
-                        <div className="flex items-start gap-2 mt-2 pt-2 border-t border-border/50">
-                          <CheckCircle2 size={16} className="text-green-600 mt-0.5" />
-                          <div>
-                            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Correct Answer:</span>
-                            <p className="text-sm font-semibold text-foreground">{q.correct}</p>
+                      <h3 className="mb-4 text-sm sm:text-base font-semibold leading-relaxed text-foreground">
+                        {q.question}
+                      </h3>
+
+                      {!isMtf ? (
+                        <div className="space-y-2 rounded-xl border border-border/70 bg-background/70 p-3.5 text-sm">
+                          <div className="flex items-start gap-2">
+                            {result.isFullyCorrect ? (
+                              <CheckCircle2
+                                size={16}
+                                className="mt-0.5 shrink-0 text-emerald-500"
+                              />
+                            ) : !result.isAnswered ? (
+                              <AlertCircle
+                                size={16}
+                                className="mt-0.5 shrink-0 text-amber-500"
+                              />
+                            ) : (
+                              <XCircle
+                                size={16}
+                                className="mt-0.5 shrink-0 text-rose-500"
+                              />
+                            )}
+                            <div>
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                Your Answer
+                              </span>
+                              <p
+                                className={`font-semibold ${
+                                  result.isFullyCorrect
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : !result.isAnswered
+                                      ? "text-amber-600 dark:text-amber-400"
+                                      : "text-rose-600 dark:text-rose-400"
+                                }`}
+                              >
+                                {typeof answer === "string"
+                                  ? answer
+                                  : "No answer selected"}
+                              </p>
+                            </div>
                           </div>
+
+                          {!result.isFullyCorrect && (
+                            <div className="flex items-start gap-2 border-t border-border/60 pt-2">
+                              <CheckCircle2
+                                size={16}
+                                className="mt-0.5 shrink-0 text-emerald-500"
+                              />
+                              <div>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                  Correct Answer
+                                </span>
+                                <p className="font-semibold text-foreground">
+                                  {q.correct}
+                                </p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {q.options.map((stmt, sIdx) => {
+                            const pickMap = (
+                              answer && typeof answer === "object" ? answer : {}
+                            ) as MtfAnswerMap;
+                            const uPick = pickMap[sIdx];
+                            const cPick = q.correct[sIdx];
+                            const right = uPick === cPick;
+                            return (
+                              <div
+                                key={sIdx}
+                                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border p-3 text-xs sm:text-sm ${
+                                  right
+                                    ? "border-emerald-500/25 bg-emerald-500/10"
+                                    : !uPick
+                                      ? "border-amber-500/25 bg-amber-500/10"
+                                      : "border-rose-500/25 bg-rose-500/10"
+                                }`}
+                              >
+                                <p className="font-medium text-foreground">
+                                  {String.fromCharCode(65 + sIdx)}. {stmt}
+                                </p>
+                                <div className="shrink-0 text-[11px] font-bold">
+                                  <span
+                                    className={
+                                      right
+                                        ? "text-emerald-600 dark:text-emerald-400"
+                                        : !uPick
+                                          ? "text-amber-600 dark:text-amber-400"
+                                          : "text-rose-600 dark:text-rose-400"
+                                    }
+                                  >
+                                    You: {uPick || "Skip"}
+                                  </span>
+                                  {!right && (
+                                    <span className="ml-2 text-muted-foreground">
+                                      Correct: {cPick}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {q.explanation && (
+                        <div className="mt-4 border-t border-border/60 pt-3.5">
+                          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
+                            <BookOpen size={13} />
+                            <span>Explanation</span>
+                          </div>
+                          <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground whitespace-pre-line">
+                            {q.explanation}
+                          </p>
                         </div>
                       )}
                     </div>
-                  )}
-
-                  {/* --- MTF RENDER --- */}
-                  {isMtf && (
-                    <div className="space-y-2 mt-2">
-                      {q.options.map((stmt: string, i: number) => {
-                        const uPick = userPick ? userPick[i] : null;
-                        const cPick = q.correct[i];
-                        const isStmtCorrect = uPick === cPick;
-
-                        return (
-                          <div key={i} className={`p-2 md:p-3 rounded-md text-xs md:text-sm border flex flex-col sm:flex-row justify-between gap-3 ${isStmtCorrect ? 'bg-green-500/10 border-green-500/20' : 'bg-red-500/10 border-red-500/20'}`}>
-                            <p className="font-medium flex-1 leading-snug">{String.fromCharCode(65 + i)}. {stmt}</p>
-                            <div className="flex flex-col sm:items-end gap-1 shrink-0 bg-background/50 px-3 py-1.5 rounded border border-border/50">
-                              <span className={`text-[10px] font-black uppercase tracking-wider ${isStmtCorrect ? "text-green-600 dark:text-green-500" : "text-red-600 dark:text-red-500"}`}>
-                                Your Pick: {uPick || "None"}
-                              </span>
-                              {!isStmtCorrect && (
-                                <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-                                  Correct: {cPick}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* --- EXPLANATION RENDER --- */}
-                  {q.explanation && (
-                    <div className="mt-5 pt-4 border-t border-border/50">
-                      <div className="flex items-center gap-2 mb-2 text-primary font-bold text-[10px] md:text-xs uppercase tracking-wider">
-                        <BookOpen size={14} /> Explanation
-                      </div>
-                      <p className="text-xs md:text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
-                        {q.explanation}
-                      </p>
-                    </div>
-                  )}
-
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
-      </div>
+      </main>
     </div>
   );
 }
 
 export default function ResultsPage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-background text-foreground transition-colors duration-300 p-4 md:p-6 font-sans">
-      <Suspense fallback={<div className="text-sm font-bold animate-pulse text-muted-foreground uppercase tracking-widest">Processing Results...</div>}>
-        <ResultsContent />
-      </Suspense>
-    </main>
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-background">
+          <Loader2 size={28} className="animate-spin text-primary" />
+        </main>
+      }
+    >
+      <ResultsDashboard />
+    </Suspense>
   );
 }

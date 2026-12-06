@@ -1,52 +1,85 @@
 @import "tailwindcss";
 @plugin "tailwindcss-animate";
-@variant hover (&:hover);/* Force hover on touch devices (Keep your existing fix) */
+@variant hover (&:hover);
 
 @theme {
-  /* Connect Tailwind names to our CSS variables */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-
-/* === THEME VARIABLES === */
 :root {
-  /* LIGHT MODE (Clean, Notion-like) */
-  --background: #ffffff;
-  --foreground: #09090b; /* Zinc-950 (Not pure black, softer) */
-  
-  --card: #f4f4f5; /* Zinc-100 */
-  --card-foreground: #09090b;
+  --background: #f8fafc;
+  --foreground: #0f172a;
 
-  --primary: #16a34a; /* Green-600 (Your brand color) */
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+
+  --primary: #059669;
   --primary-foreground: #ffffff;
 
-  --border: #e4e4e7; /* Zinc-200 */
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --ring: #059669;
 }
 
 .dark {
-  /* DARK MODE (Premium, Arc-like) */
-  --background: #0f0f12; /* Your chosen deep dark background */
-  --foreground: #fafafa; /* Zinc-50 */
+  --background: #090b10;
+  --foreground: #f8fafc;
 
-  --card: #18181b; /* Zinc-900 */
-  --card-foreground: #fafafa;
+  --card: #11141c;
+  --card-foreground: #f8fafc;
 
-  --primary: #4ade80; /* Green-400 (Brighter green for dark backgrounds) */
-  --primary-foreground: #052e16;
+  --muted: #1a1f2c;
+  --muted-foreground: #94a3b8;
 
-  --border: #27272a; /* Zinc-800 */
+  --primary: #10b981;
+  --primary-foreground: #022c22;
+
+  --border: #1f2636;
+  --input: #2b354a;
+  --ring: #10b981;
 }
 
-/* Default base styles */
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
-  /* Smooth color transition when toggling */
-  transition: background-color 0.3s ease, color 0.3s ease;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Custom subtle scrollbars */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--border);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted-foreground);
 }
