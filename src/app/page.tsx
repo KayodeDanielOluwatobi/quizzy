@@ -71,6 +71,12 @@ export default function HomePage() {
   const [lastSectionTitle, setLastSectionTitle] = useState<string>(
     "Foundations of Metabolism & Carbohydrates"
   );
+  const [tutorCheckpoints, setTutorCheckpoints] = useState<
+    Record<
+      string,
+      { currentIdx: number; totalQuestions: number; sectionTitle: string; updatedAt: string }
+    >
+  >({});
 
   const [greetingIndex, setGreetingIndex] = useState(0);
   const [selectedCourseSheet, setSelectedCourseSheet] =
@@ -144,6 +150,61 @@ export default function HomePage() {
         return a.code.localeCompare(b.code);
       });
       setCourses(list);
+
+      // Read local Tutor Mode resume checkpoints
+      if (typeof window !== "undefined") {
+        const checkpoints: Record<
+          string,
+          { currentIdx: number; totalQuestions: number; sectionTitle: string; updatedAt: string }
+        > = {};
+        let mostRecentCourse: { code: string; sectionTitle: string; updatedAt: string } | null =
+          null;
+
+        list.forEach((c) => {
+          const key = `quizzy_tutor_${user!.id}_${c.code.replace(/\s+/g, "_")}`;
+          const raw = localStorage.getItem(key);
+          if (raw) {
+            try {
+              const parsed = JSON.parse(raw) as {
+                currentIdx?: number;
+                totalQuestions?: number;
+                sectionTitle?: string;
+                updatedAt?: string;
+              };
+              const idx = parsed.currentIdx || 0;
+              if (idx > 0) {
+                const cp = {
+                  currentIdx: idx,
+                  totalQuestions: parsed.totalQuestions || c.questionCount,
+                  sectionTitle: parsed.sectionTitle || c.modules[0] || c.title,
+                  updatedAt: parsed.updatedAt || "",
+                };
+                checkpoints[c.code] = cp;
+                if (
+                  !mostRecentCourse ||
+                  cp.updatedAt > mostRecentCourse.updatedAt
+                ) {
+                  mostRecentCourse = {
+                    code: c.code,
+                    sectionTitle: cp.sectionTitle,
+                    updatedAt: cp.updatedAt,
+                  };
+                }
+              }
+            } catch {
+              // Ignore malformed checkpoint
+            }
+          }
+        });
+
+        setTutorCheckpoints(checkpoints);
+        if (mostRecentCourse) {
+          setLastCourseCode((mostRecentCourse as { code: string }).code);
+          setLastSectionTitle(
+            (mostRecentCourse as { sectionTitle: string }).sectionTitle
+          );
+        }
+      }
 
       // Load user's attempt history
       const { data: attempts } = await supabase
@@ -246,8 +307,17 @@ export default function HomePage() {
 
   const continueCourse =
     courses.find((c) => c.code === lastCourseCode) || courses[0] || null;
+  const continueCheckpoint = continueCourse
+    ? tutorCheckpoints[continueCourse.code] || null
+    : null;
   const continuePct = continueCourse
-    ? courseAccuracy[continueCourse.code] || 0
+    ? continueCheckpoint
+      ? Math.round(
+          ((continueCheckpoint.currentIdx + 1) /
+            Math.max(1, continueCheckpoint.totalQuestions)) *
+            100
+        )
+      : courseAccuracy[continueCourse.code] || 0
     : 0;
 
   const openCourseLauncher = (course: CourseSummary) => {
@@ -260,7 +330,8 @@ export default function HomePage() {
   const launchQuiz = (
     course: CourseSummary,
     chosenMode: "tutor" | "exam",
-    durationMins: number
+    durationMins: number,
+    fresh = false
   ) => {
     triggerHaptic("tap", profile.haptics_enabled);
     const params = new URLSearchParams({
@@ -270,6 +341,7 @@ export default function HomePage() {
       duration: String(durationMins),
       format: course.format,
     });
+    if (fresh) params.set("fresh", "1");
     router.push(`/quiz?${params.toString()}`);
   };
 
@@ -431,21 +503,25 @@ export default function HomePage() {
               <motion.div
                 whileTap={{ scale: 0.98 }}
                 transition={{ type: "spring", stiffness: 300, damping: 26 }}
-                onClick={() => openCourseLauncher(continueCourse)}
+                onClick={() => launchQuiz(continueCourse, "tutor", 45)}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") openCourseLauncher(continueCourse);
+                  if (e.key === "Enter") launchQuiz(continueCourse, "tutor", 45);
                 }}
                 className="flex cursor-pointer items-center justify-between gap-4 rounded-[18px] border border-hairline bg-surface p-4 shadow-xs"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-muted-ink">Continue</p>
+                  <p className="text-xs font-medium text-muted-ink">
+                    {continueCheckpoint
+                      ? `Continue · Q${continueCheckpoint.currentIdx + 1} of ${continueCheckpoint.totalQuestions}`
+                      : "Continue"}
+                  </p>
                   <p className="mt-0.5 truncate font-display text-[17px] font-bold text-ink">
                     {continueCourse.code} · {continueCourse.title}
                   </p>
                   <p className="truncate text-[11px] text-muted-ink">
-                    {lastSectionTitle}
+                    {continueCheckpoint?.sectionTitle || lastSectionTitle}
                   </p>
                   <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-chip">
                     <div
@@ -938,8 +1014,25 @@ export default function HomePage() {
                 }
                 className="accent-transition mt-5 w-full rounded-full bg-accent py-4 text-[15px] font-bold text-on-accent shadow-sm"
               >
-                {modeChoice === "tutor" ? "Start Studying" : "Begin Timed Session"}
+                {modeChoice === "tutor"
+                  ? tutorCheckpoints[selectedCourseSheet.code]
+                    ? `Continue from Q${tutorCheckpoints[selectedCourseSheet.code].currentIdx + 1}`
+                    : "Start Studying"
+                  : "Begin Timed Session"}
               </motion.button>
+
+              {modeChoice === "tutor" &&
+                tutorCheckpoints[selectedCourseSheet.code] && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      launchQuiz(selectedCourseSheet, "tutor", examMinutes, true)
+                    }
+                    className="mt-2.5 w-full py-2 text-center text-xs font-bold text-muted-ink hover:text-ink"
+                  >
+                    Start over from Q1
+                  </button>
+                )}
             </motion.div>
           </motion.div>
         )}

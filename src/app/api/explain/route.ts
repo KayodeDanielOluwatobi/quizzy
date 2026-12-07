@@ -118,6 +118,88 @@ function stripEmDashes(text: string): string {
   return text.replace(/\u2014/g, ", ").replace(/\s+,/g, ",");
 }
 
+async function callGroq(
+  prompt: string,
+  apiKey: string
+): Promise<{ feedback: string; keyTakeaway: string } | null> {
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: "openai/gpt-oss-20b",
+        temperature: 0.78,
+        max_tokens: 600,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              'You are Quizzy\'s Academic Companion. Return ONLY valid JSON with keys "feedback" and "keyTakeaway". Never use em dashes.',
+          },
+          { role: "user", content: prompt },
+        ],
+      }),
+    });
+
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const raw = data?.choices?.[0]?.message?.content?.trim();
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as {
+      feedback?: string;
+      keyTakeaway?: string;
+    };
+    if (parsed.feedback && parsed.keyTakeaway) {
+      return {
+        feedback: parsed.feedback,
+        keyTakeaway: parsed.keyTakeaway,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function callGemini(
+  prompt: string,
+  apiKey: string
+): Promise<{ feedback: string; keyTakeaway: string } | null> {
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+      config: {
+        temperature: 0.78,
+        responseMimeType: "application/json",
+      },
+    });
+    const rawText = response.text?.trim();
+    if (!rawText) return null;
+    const parsed = JSON.parse(rawText) as {
+      feedback?: string;
+      keyTakeaway?: string;
+    };
+    if (parsed.feedback && parsed.keyTakeaway) {
+      return {
+        feedback: parsed.feedback,
+        keyTakeaway: parsed.keyTakeaway,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function pickOpener(opts: {
   isCorrect: boolean;
   pidginMode: boolean;
@@ -231,8 +313,9 @@ export async function POST(req: Request) {
       lastOpenerId: body.lastOpenerId,
     });
 
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
+    const groqKey = process.env.GROQ_API_KEY?.trim();
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!groqKey && !geminiKey) {
       return NextResponse.json(buildFallbackResponse(body, chosenOpener));
     }
 
@@ -285,37 +368,22 @@ Respond ONLY as valid JSON:
   "keyTakeaway": "string"
 }`;
 
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        temperature: 0.78,
-        responseMimeType: "application/json",
-      },
-    });
-
-    const rawText = response.text?.trim();
-    if (!rawText) {
-      return NextResponse.json(buildFallbackResponse(body, chosenOpener));
+    let aiResult: { feedback: string; keyTakeaway: string } | null = null;
+    if (groqKey) {
+      aiResult = await callGroq(prompt, groqKey);
+    }
+    if (!aiResult && geminiKey) {
+      aiResult = await callGemini(prompt, geminiKey);
     }
 
-    try {
-      const parsed = JSON.parse(rawText) as {
-        feedback?: string;
-        keyTakeaway?: string;
-      };
-      if (parsed.feedback && parsed.keyTakeaway) {
-        return NextResponse.json({
-          opener: chosenOpener.text,
-          openerId: chosenOpener.id,
-          feedback: stripEmDashes(parsed.feedback),
-          keyTakeaway: stripEmDashes(parsed.keyTakeaway),
-          source: "ai" as const,
-        });
-      }
-    } catch {
-      // Fall through cleanly
+    if (aiResult) {
+      return NextResponse.json({
+        opener: chosenOpener.text,
+        openerId: chosenOpener.id,
+        feedback: stripEmDashes(aiResult.feedback),
+        keyTakeaway: stripEmDashes(aiResult.keyTakeaway),
+        source: "ai" as const,
+      });
     }
 
     return NextResponse.json(buildFallbackResponse(body, chosenOpener));

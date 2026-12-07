@@ -58,6 +58,7 @@ function QuizWorkspace() {
     parseInt(searchParams.get("duration") || "45", 10) || 45
   );
   const formatParam = searchParams.get("format");
+  const fresh = searchParams.get("fresh") === "1";
 
   const [showSourceSheet, setShowSourceSheet] = useState(false);
   const [expandedQuestionIdx, setExpandedQuestionIdx] = useState<number | null>(
@@ -77,6 +78,7 @@ function QuizWorkspace() {
     mode,
     durationMinutes,
     formatParam,
+    fresh,
   });
 
   const {

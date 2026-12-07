@@ -439,7 +439,7 @@ function ResultsContent() {
                 type="button"
                 onClick={() =>
                   router.push(
-                    `/quiz?course=${encodeURIComponent(courseCode)}&title=${encodeURIComponent(courseTitle)}&mode=${mode}&format=${courseFormat}`
+                    `/quiz?course=${encodeURIComponent(courseCode)}&title=${encodeURIComponent(courseTitle)}&mode=${mode}&format=${courseFormat}&fresh=1`
                   )
                 }
                 className="inline-flex items-center gap-1 text-xs font-bold text-accent"

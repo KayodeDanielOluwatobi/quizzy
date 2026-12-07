@@ -33,6 +33,7 @@ export function useQuizSession(params: {
   mode: "tutor" | "exam";
   durationMinutes: number;
   formatParam: string | null;
+  fresh?: boolean;
 }) {
   const router = useRouter();
   const { user, session, profile, firstName, fullName, recordAttempt } = useAuth();
@@ -44,6 +45,7 @@ export function useQuizSession(params: {
     mode,
     durationMinutes,
     formatParam,
+    fresh = false,
   } = params;
 
   const meta = getCourseMeta(courseCode, courseTitle);
@@ -51,6 +53,9 @@ export function useQuizSession(params: {
     (formatParam as CourseFormat) || meta.format;
   const resolvedTitle = courseTitle || meta.title;
   const storagePrefix = `quizzy_${courseCode.replace(/\s+/g, "_")}_${mode}`;
+  const tutorStorageKey = user
+    ? `quizzy_tutor_${user.id}_${courseCode.replace(/\s+/g, "_")}`
+    : null;
 
   const [sections, setSections] = useState<CourseSection[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -76,6 +81,7 @@ export function useQuizSession(params: {
 
   useEffect(() => {
     if (!user) return;
+    const userId = user.id;
     let active = true;
 
     async function fetchSections() {
@@ -153,6 +159,78 @@ export function useQuizSession(params: {
         }
       } else {
         setSections(withShuffledOptions);
+
+        const totalQ = withShuffledOptions.reduce(
+          (acc, sec) => acc + sec.questions.length,
+          0
+        );
+
+        if (fresh && tutorStorageKey && typeof window !== "undefined") {
+          localStorage.removeItem(tutorStorageKey);
+        } else if (!sectionFilter && tutorStorageKey && typeof window !== "undefined") {
+          let restoredFromLocal = false;
+          const savedTutorRaw = localStorage.getItem(tutorStorageKey);
+          if (savedTutorRaw) {
+            try {
+              const saved = JSON.parse(savedTutorRaw) as {
+                currentIdx?: number;
+                userAnswers?: Record<number, UserAnswerValue>;
+                checkedMap?: Record<number, boolean>;
+                feedbackMap?: Record<number, AiFeedbackResponse>;
+              };
+              const safeIdx = Math.max(
+                0,
+                Math.min(Math.max(0, totalQ - 1), saved.currentIdx || 0)
+              );
+              setCurrentIdx(safeIdx);
+              if (saved.userAnswers) setUserAnswers(saved.userAnswers);
+              if (saved.checkedMap) setCheckedMap(saved.checkedMap);
+              if (saved.feedbackMap) setFeedbackMap(saved.feedbackMap);
+              restoredFromLocal = true;
+            } catch {
+              // Ignore malformed saved tutor progress
+            }
+          }
+
+          if (!restoredFromLocal && totalQ > 0) {
+            const { data: attemptRows } = await supabase
+              .from("question_attempts")
+              .select("section_title, question_index")
+              .eq("user_id", userId)
+              .eq("course_code", courseCode);
+
+            if (!active) return;
+
+            if (attemptRows && attemptRows.length > 0) {
+              const attemptedSet = new Set(
+                attemptRows.map((r) => `${r.section_title}::${r.question_index}`)
+              );
+              let g = 0;
+              let firstUnanswered = -1;
+              let highestAttempted = 0;
+
+              withShuffledOptions.forEach((sec) => {
+                sec.questions.forEach((_q, qIdx) => {
+                  const key = `${sec.section_title}::${qIdx}`;
+                  if (attemptedSet.has(key)) {
+                    highestAttempted = Math.max(highestAttempted, g);
+                  } else if (firstUnanswered === -1) {
+                    firstUnanswered = g;
+                  }
+                  g++;
+                });
+              });
+
+              const resumeIdx =
+                firstUnanswered !== -1
+                  ? firstUnanswered
+                  : Math.min(totalQ - 1, highestAttempted);
+              if (resumeIdx > 0) {
+                setCurrentIdx(resumeIdx);
+              }
+            }
+          }
+        }
       }
 
       setIsLoading(false);
@@ -162,7 +240,64 @@ export function useQuizSession(params: {
     return () => {
       active = false;
     };
-  }, [user, courseCode, sectionFilter, mode, durationMinutes, storagePrefix]);
+  }, [
+    user,
+    courseCode,
+    sectionFilter,
+    mode,
+    durationMinutes,
+    storagePrefix,
+    fresh,
+    tutorStorageKey,
+  ]);
+
+  // Autosave tutor mode progress so students resume right where they stopped
+  useEffect(() => {
+    if (
+      mode !== "tutor" ||
+      isLoading ||
+      sectionFilter ||
+      !tutorStorageKey ||
+      sections.length === 0 ||
+      typeof window === "undefined"
+    ) {
+      return;
+    }
+
+    const totalQ = sections.reduce((acc, s) => acc + s.questions.length, 0);
+    let running = 0;
+    let activeSectionTitle = sections[0]?.section_title || "";
+    for (const sec of sections) {
+      if (currentIdx < running + sec.questions.length) {
+        activeSectionTitle = sec.section_title;
+        break;
+      }
+      running += sec.questions.length;
+    }
+
+    localStorage.setItem(
+      tutorStorageKey,
+      JSON.stringify({
+        currentIdx,
+        totalQuestions: totalQ,
+        sectionTitle: activeSectionTitle,
+        userAnswers,
+        checkedMap,
+        feedbackMap,
+        updatedAt: new Date().toISOString(),
+      })
+    );
+  }, [
+    mode,
+    isLoading,
+    sectionFilter,
+    tutorStorageKey,
+    sections,
+    currentIdx,
+    userAnswers,
+    checkedMap,
+    feedbackMap,
+  ]);
 
   // Autosave exam mode state
   useEffect(() => {
@@ -245,6 +380,9 @@ export function useQuizSession(params: {
       localStorage.removeItem(`${storagePrefix}_timeLeft`);
       localStorage.removeItem(`${storagePrefix}_currentIdx`);
       localStorage.removeItem(`${storagePrefix}_flagged`);
+      if (mode === "tutor" && tutorStorageKey) {
+        localStorage.removeItem(tutorStorageKey);
+      }
     }
 
     const paramsOut = new URLSearchParams({
@@ -271,6 +409,7 @@ export function useQuizSession(params: {
     currentIdx,
     totalQuestions,
     storagePrefix,
+    tutorStorageKey,
     router,
   ]);
 
