@@ -23,6 +23,10 @@ import { useAuth } from "@/components/AuthProvider";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { SelectField } from "@/components/SelectField";
 import {
+  HomeHeroCarousel,
+  toLocalDateKey,
+} from "@/components/HomeHeroCarousel";
+import {
   ACCENT_SWATCHES,
   CHOWDECK_GREETINGS,
   FUTA_DEPARTMENTS,
@@ -95,6 +99,7 @@ export default function HomePage() {
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [courseAccuracy, setCourseAccuracy] = useState<Record<string, number>>({});
   const [topicStats, setTopicStats] = useState<TopicProgress[]>([]);
+  const [studiedDates, setStudiedDates] = useState<string[]>([]);
   const [quizHistory, setQuizHistory] = useState<QuizHistoryItem[]>([]);
   const [lastCourseCode, setLastCourseCode] = useState<string>("BCH 301");
   const [lastSectionTitle, setLastSectionTitle] = useState<string>(
@@ -251,8 +256,12 @@ export default function HomePage() {
 
         const seenPerCourse = new Map<string, Set<string>>();
         const secMap = new Map<string, { courseCode: string; title: string; total: number; right: number }>();
+        const dateKeys = new Set<string>();
 
         attempts.forEach((row) => {
+          if (row.created_at) {
+            dateKeys.add(toLocalDateKey(new Date(row.created_at)));
+          }
           if (!seenPerCourse.has(row.course_code)) {
             seenPerCourse.set(row.course_code, new Set());
           }
@@ -290,6 +299,7 @@ export default function HomePage() {
           accuracy: t.total > 0 ? Math.round((t.right / t.total) * 100) : 0,
         }));
         setTopicStats(topics);
+        setStudiedDates(Array.from(dateKeys));
       }
 
       // Load finished quiz session history
@@ -368,6 +378,19 @@ export default function HomePage() {
     };
   }, [quizHistory, topicStats]);
 
+  const weakestTopic = useMemo(() => {
+    const eligibleTopics = topicStats.filter((t) =>
+      isCourseEligibleForProfile(t.courseCode, profile)
+    );
+    if (eligibleTopics.length === 0) return null;
+    const sorted = [...eligibleTopics].sort((a, b) => a.accuracy - b.accuracy);
+    return {
+      courseCode: sorted[0].courseCode,
+      sectionTitle: sorted[0].sectionTitle,
+      accuracy: sorted[0].accuracy,
+    };
+  }, [topicStats, profile]);
+
   if (authLoading) {
     return (
       <main className="flex min-h-[100dvh] items-center justify-center bg-paper text-ink">
@@ -398,8 +421,6 @@ export default function HomePage() {
 
   const dailyDone = profile.daily_questions_count || 0;
   const dailyGoal = profile.daily_goal || 10;
-  const dailyPct = Math.min(100, Math.round((dailyDone / dailyGoal) * 100));
-  const remainingForGoal = Math.max(0, dailyGoal - dailyDone);
 
   const continueCourse =
     courses.find((c) => c.code === lastCourseCode) || courses[0] || null;
@@ -571,28 +592,33 @@ export default function HomePage() {
               </AnimatePresence>
             </div>
 
-            {/* Dark Ink Daily Goal Card */}
-            <div className="rounded-[20px] bg-ink p-5 text-white shadow-sm">
-              <p className="text-xs font-medium text-white/70">Daily goal</p>
-              <p className="mt-1 font-display text-[26px] font-extrabold tracking-tight tabular-nums">
-                {dailyDone} of {dailyGoal} questions
-              </p>
-
-              <div className="mt-3.5 h-2.5 w-full overflow-hidden rounded-full bg-white/15">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${dailyPct}%` }}
-                  transition={{ type: "spring", stiffness: 260, damping: 28 }}
-                  className="h-full rounded-full bg-accent accent-transition"
-                />
-              </div>
-
-              <p className="mt-3 text-xs text-white/70">
-                {remainingForGoal > 0
-                  ? `${remainingForGoal} more to keep your streak alive`
-                  : "Daily goal complete. Keep the momentum going!"}
-              </p>
-            </div>
+            {/* Swipeable 2-in-1 Hero Card (Streak + Exam Countdown) */}
+            <HomeHeroCarousel
+              userId={user.id}
+              streakCount={profile.streak_count}
+              dailyDone={dailyDone}
+              dailyGoal={dailyGoal}
+              studiedDates={studiedDates}
+              defaultCourse={continueCourse}
+              weakestTopic={weakestTopic}
+              hapticsEnabled={profile.haptics_enabled}
+              onOpenCourse={openCourseLauncher}
+              onDrillTopic={(code, section) => {
+                const matched = courses.find((c) => c.code === code);
+                const courseMeta = getCourseMeta(code, matched?.title || "");
+                triggerHaptic("tap", profile.haptics_enabled);
+                const params = new URLSearchParams({
+                  course: code,
+                  title: matched?.title || courseMeta.title,
+                  section,
+                  mode: "tutor",
+                  duration: "45",
+                  format: matched?.format || courseMeta.format,
+                  fresh: "1",
+                });
+                router.push(`/quiz?${params.toString()}`);
+              }}
+            />
 
             {/* Continue Card */}
             {continueCourse && (

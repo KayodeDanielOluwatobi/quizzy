@@ -83,6 +83,7 @@ export const FUTA_DEPARTMENTS = [
   "Software Engineering",
   "Anatomy",
   "Physiology",
+  "Medicine and Surgery",
   "Microbiology",
   "Industrial Chemistry",
   "Physics",
@@ -110,6 +111,12 @@ export const SCHOOLS = [
   { id: "AAUA, Akungba", short: "A", name: "AAUA, Akungba", isFuta: false },
   { id: "EKSU, Ado-Ekiti", short: "E", name: "EKSU, Ado-Ekiti", isFuta: false },
   { id: "Covenant University", short: "C", name: "Covenant University", isFuta: false },
+  {
+    id: "Federal University of Health Sciences, Otukpo (FUHSO)",
+    short: "F",
+    name: "Federal University of Health Sciences, Otukpo (FUHSO)",
+    isFuta: false,
+  },
   { id: "Other University", short: "U", name: "Other University", isFuta: false },
 ];
 
