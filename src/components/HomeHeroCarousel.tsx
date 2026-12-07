@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowDown01Icon,
   ArrowRight01Icon,
   Calendar03Icon,
   FireIcon,
@@ -11,6 +12,7 @@ import {
   Target02Icon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
+import { DatePickerSheet } from "@/components/DatePickerSheet";
 import { triggerHaptic } from "@/lib/haptics";
 import type { CourseSummary } from "@/types/quiz";
 
@@ -118,6 +120,7 @@ export function HomeHeroCarousel({
   const [draftDate, setDraftDate] = useState<string>(
     () => readStoredExamTarget(storageKey)?.dateISO || addDaysISO(7)
   );
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
 
   const dailyPct = Math.min(
     100,
@@ -282,18 +285,16 @@ export function HomeHeroCarousel({
                     day.done
                       ? "accent-transition bg-accent text-on-accent"
                       : day.isToday
-                        ? "border border-accent/70 bg-white/5"
-                        : "border border-white/25"
+                        ? "border border-accent/65 bg-white/[0.08] text-white/35"
+                        : "border border-white/15 bg-white/[0.06] text-white/25"
                   }`}
                   aria-label={`${day.label}: ${day.done ? "studied" : "no study recorded"}`}
                 >
-                  {day.done && (
-                    <HugeiconsIcon
-                      icon={Tick02Icon}
-                      size={16}
-                      strokeWidth={2.6}
-                    />
-                  )}
+                  <HugeiconsIcon
+                    icon={Tick02Icon}
+                    size={16}
+                    strokeWidth={2.6}
+                  />
                 </div>
                 <span
                   className={`text-[11px] font-bold ${
@@ -385,14 +386,27 @@ export function HomeHeroCarousel({
                     );
                   })}
 
-                  <input
-                    type="date"
-                    value={draftDate}
-                    min={toLocalDateKey(new Date())}
-                    onChange={(e) => setDraftDate(e.target.value)}
-                    aria-label="Exam date"
-                    className="ml-auto rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white [color-scheme:dark] focus:border-accent focus:outline-none"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("tap", hapticsEnabled);
+                      setDatePickerOpen(true);
+                    }}
+                    aria-label="Choose exam date"
+                    className="ml-auto inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 pl-3.5 pr-4 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/15"
+                  >
+                    <HugeiconsIcon
+                      icon={Calendar03Icon}
+                      size={13}
+                      className="shrink-0 text-accent"
+                    />
+                    <span>{formatTargetDate(draftDate)}</span>
+                    <HugeiconsIcon
+                      icon={ArrowDown01Icon}
+                      size={13}
+                      className="shrink-0 text-white/75"
+                    />
+                  </button>
                 </div>
               </div>
 
@@ -532,6 +546,21 @@ export function HomeHeroCarousel({
           }`}
         />
       </div>
+
+      <AnimatePresence>
+        {datePickerOpen && (
+          <DatePickerSheet
+            value={draftDate}
+            minDate={toLocalDateKey(new Date())}
+            hapticsEnabled={hapticsEnabled}
+            onSelect={(iso) => {
+              setDraftDate(iso);
+              setDatePickerOpen(false);
+            }}
+            onClose={() => setDatePickerOpen(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

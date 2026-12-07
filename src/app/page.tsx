@@ -40,6 +40,28 @@ import type { CourseSection, CourseSummary } from "@/types/quiz";
 
 type TabId = "home" | "courses" | "progress" | "profile";
 
+const TAB_ORDER: Record<TabId, number> = {
+  home: 0,
+  courses: 1,
+  progress: 2,
+  profile: 3,
+};
+
+const TAB_VARIANTS = {
+  enter: (dir: number) => ({
+    opacity: 0,
+    x: dir >= 0 ? 18 : -18,
+  }),
+  center: {
+    opacity: 1,
+    x: 0,
+  },
+  exit: (dir: number) => ({
+    opacity: 0,
+    x: dir >= 0 ? -14 : 14,
+  }),
+};
+
 interface TopicProgress {
   courseCode: string;
   sectionTitle: string;
@@ -94,7 +116,22 @@ export default function HomePage() {
     applyAccentPreview,
   } = useAuth();
 
-  const [tab, setTab] = useState<TabId>("home");
+  const [navState, setNavState] = useState<{ tab: TabId; dir: number }>({
+    tab: "home",
+    dir: 1,
+  });
+  const tab = navState.tab;
+  const navDir = navState.dir;
+
+  const switchTab = (next: TabId) => {
+    setNavState((prev) => {
+      if (prev.tab === next) return prev;
+      return {
+        tab: next,
+        dir: TAB_ORDER[next] > TAB_ORDER[prev.tab] ? 1 : -1,
+      };
+    });
+  };
   const [allCourses, setAllCourses] = useState<CourseSummary[]>([]);
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [courseAccuracy, setCourseAccuracy] = useState<Record<string, number>>({});
@@ -560,7 +597,7 @@ export default function HomePage() {
 
           <button
             type="button"
-            onClick={() => setTab("progress")}
+            onClick={() => switchTab("progress")}
             aria-label={`${profile.streak_count} day streak`}
             className="accent-transition inline-flex shrink-0 items-center gap-2 rounded-full bg-accent-tint px-4 py-2.5 text-sm font-extrabold text-ink"
           >
@@ -573,11 +610,21 @@ export default function HomePage() {
           </button>
         </header>
 
+        <AnimatePresence mode="wait" initial={false} custom={navDir}>
+          <motion.div
+            key={tab}
+            custom={navDir}
+            variants={TAB_VARIANTS}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.19, ease: [0.22, 1, 0.36, 1] }}
+          >
         {/* TAB 1: HOME */}
         {tab === "home" && (
           <div className="space-y-5">
             {/* Chowdeck-style rotating warm line */}
-            <div className="h-5 overflow-hidden">
+            <div className="h-7 overflow-hidden">
               <AnimatePresence mode="wait">
                 <motion.p
                   key={CHOWDECK_GREETINGS[greetingIndex].lang}
@@ -585,7 +632,7 @@ export default function HomePage() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.25 }}
-                  className="text-xs font-semibold text-muted-ink"
+                  className="font-display text-[17px] sm:text-[18px] font-bold tracking-tight text-ink/85"
                 >
                   {CHOWDECK_GREETINGS[greetingIndex].text}
                 </motion.p>
@@ -667,7 +714,7 @@ export default function HomePage() {
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setTab("courses")}
+                  onClick={() => switchTab("courses")}
                   className="text-xs font-semibold text-muted-ink hover:text-ink"
                 >
                   See all
@@ -1110,6 +1157,8 @@ export default function HomePage() {
             </button>
           </div>
         )}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       {/* Floating Telegram-style Glass Bottom Nav */}
@@ -1132,15 +1181,27 @@ export default function HomePage() {
                 aria-label={item.label}
                 onClick={() => {
                   triggerHaptic("tap", profile.haptics_enabled);
-                  setTab(item.id as TabId);
+                  switchTab(item.id as TabId);
                 }}
-                className={`accent-transition flex h-12 flex-1 items-center justify-center rounded-full transition-all ${
-                  active
-                    ? "bg-accent text-on-accent shadow-xs"
-                    : "text-ink/70 hover:text-ink"
+                className={`relative flex h-12 flex-1 items-center justify-center rounded-full transition-colors duration-200 ${
+                  active ? "text-on-accent" : "text-ink/70 hover:text-ink"
                 }`}
               >
-                <HugeiconsIcon icon={item.icon} size={20} />
+                {active && (
+                  <motion.span
+                    layoutId="bottom-nav-active-pill"
+                    transition={{
+                      type: "spring",
+                      stiffness: 380,
+                      damping: 32,
+                      mass: 0.75,
+                    }}
+                    className="accent-transition absolute inset-0 rounded-full bg-accent shadow-xs"
+                  />
+                )}
+                <span className="relative z-10 flex items-center justify-center">
+                  <HugeiconsIcon icon={item.icon} size={20} />
+                </span>
               </button>
             );
           })}

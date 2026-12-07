@@ -68,6 +68,7 @@ const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
   { id: "pw15", text: "close, but not that one 🌚" },
   { id: "pw16", text: "ah ah, wetin happen? 😂", easyOnly: true },
   { id: "pw17", text: "omo, make we go back small, no stress" },
+  { id: "pw18", text: "dey play" },
 ];
 
 const PLAIN_CORRECT_OPENERS: OpenerOption[] = [

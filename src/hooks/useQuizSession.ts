@@ -537,8 +537,8 @@ export function useQuizSession(params: {
       setLoadingFeedbackIdx((curr) => (curr === idxAtCall ? null : curr));
     };
 
-    // Wait up to 3.5s for AI explanation, and lock once fallback renders
-    fallbackTimer = setTimeout(applyFallback, 3500);
+    // Wait up to 2s for AI explanation, and lock once fallback renders
+    fallbackTimer = setTimeout(applyFallback, 2000);
 
     try {
       const res = await fetch("/api/explain", {
