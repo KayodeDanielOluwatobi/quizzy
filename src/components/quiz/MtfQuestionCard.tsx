@@ -41,11 +41,11 @@ export function MtfQuestionCard({
             className={`flex flex-col gap-3 rounded-[16px] border p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${rowClass}`}
           >
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-chip text-[11px] font-extrabold text-ink">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-chip text-[11px] font-extrabold leading-none text-ink">
                 {String.fromCharCode(65 + idx)}
               </span>
               <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-[15px] font-medium leading-[1.4] text-ink break-words">
+                <p className="pt-[1.5px] text-[15px] font-medium leading-[1.4] text-ink break-words">
                   <ChemText text={stmt} />
                 </p>
                 {isChecked && (

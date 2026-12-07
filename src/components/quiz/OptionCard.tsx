@@ -64,13 +64,13 @@ export function OptionCard({
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <span
-          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold transition-colors ${badgeClasses}`}
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold leading-none transition-colors ${badgeClasses}`}
         >
           {letter}
         </span>
         <span
           className={`min-w-0 flex-1 font-medium leading-[1.4] break-words ${
-            isLong ? "text-[15px]" : "text-[16px]"
+            isLong ? "pt-[3.5px] text-[15px]" : "pt-[3px] text-[16px]"
           }`}
         >
           <ChemText text={text} />
@@ -78,12 +78,12 @@ export function OptionCard({
       </div>
 
       {isChecked && isCorrectOpt && (
-        <span className="mt-1 shrink-0 text-ink" aria-label="Correct option">
+        <span className="mt-[5px] shrink-0 text-ink" aria-label="Correct option">
           <HugeiconsIcon icon={Tick02Icon} size={18} />
         </span>
       )}
       {isChecked && isSelected && !isCorrectOpt && (
-        <span className="mt-1 shrink-0 text-danger" aria-label="Wrong option">
+        <span className="mt-[5px] shrink-0 text-danger" aria-label="Wrong option">
           <HugeiconsIcon icon={Cancel01Icon} size={18} />
         </span>
       )}

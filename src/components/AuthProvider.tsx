@@ -32,6 +32,7 @@ interface AuthContextValue {
   avatarUrl: string | null;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleIdToken: (idToken: string, nonce?: string) => Promise<boolean>;
   signOut: () => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<UserProfile | null>;
   applyAccentPreview: (hex: string) => void;
@@ -317,6 +318,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const signInWithGoogleIdToken = useCallback(
+    async (idToken: string, nonce?: string): Promise<boolean> => {
+      setAuthError(null);
+      const { error } = await supabase.auth.signInWithIdToken({
+        provider: "google",
+        token: idToken,
+        nonce,
+      });
+
+      if (error) {
+        setAuthError(error.message);
+        return false;
+      }
+      return true;
+    },
+    []
+  );
+
   const signOut = useCallback(async () => {
     setAuthError(null);
     const { error } = await supabase.auth.signOut();
@@ -345,6 +364,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       avatarUrl,
       authError,
       signInWithGoogle,
+      signInWithGoogleIdToken,
       signOut,
       updateProfile,
       applyAccentPreview,
@@ -361,6 +381,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       avatarUrl,
       authError,
       signInWithGoogle,
+      signInWithGoogleIdToken,
       signOut,
       updateProfile,
       applyAccentPreview,

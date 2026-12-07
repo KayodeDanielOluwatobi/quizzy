@@ -92,7 +92,7 @@ export default function HomePage() {
   useEffect(() => {
     const id = setInterval(() => {
       setGreetingIndex((p) => (p + 1) % CHOWDECK_GREETINGS.length);
-    }, 4000);
+    }, 10 * 60 * 1000);
     return () => clearInterval(id);
   }, []);
 

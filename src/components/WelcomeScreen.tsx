@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Script from "next/script";
 import { motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Loading03Icon } from "@hugeicons/core-free-icons";
@@ -13,12 +14,66 @@ interface GreetingLine {
   highlight: string;
 }
 
+interface GoogleCredentialResponse {
+  credential?: string;
+}
+
+interface GoogleAccountsId {
+  initialize: (config: {
+    client_id: string;
+    callback: (response: GoogleCredentialResponse) => void;
+    nonce?: string;
+    use_fedcm_for_prompt?: boolean;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme?: "outline" | "filled_blue" | "filled_black";
+      size?: "large" | "medium" | "small";
+      shape?: "rectangular" | "pill" | "circle" | "square";
+      text?: "signin_with" | "signup_with" | "continue_with" | "signin";
+      width?: number;
+      logo_alignment?: "left" | "center";
+    }
+  ) => void;
+}
+
+function getGoogleId(): GoogleAccountsId | undefined {
+  if (typeof window === "undefined") return undefined;
+  const g = (
+    window as unknown as { google?: { accounts?: { id?: GoogleAccountsId } } }
+  ).google;
+  return g?.accounts?.id;
+}
+
+async function generateNoncePair(): Promise<{
+  nonce: string;
+  hashedNonce: string;
+} | null> {
+  if (typeof window === "undefined" || !window.crypto?.subtle) {
+    return null;
+  }
+  const bytes = new Uint8Array(24);
+  window.crypto.getRandomValues(bytes);
+  const nonce = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    ""
+  );
+  const encoded = new TextEncoder().encode(nonce);
+  const hashBuffer = await window.crypto.subtle.digest("SHA-256", encoded);
+  const hashedNonce = Array.from(new Uint8Array(hashBuffer), (b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
+  return { nonce, hashedNonce };
+}
+
 const WHEEL_LINES: GreetingLine[] = [
   { id: "igbo", lead: "Ị gụrụ akwụkwọ", highlight: "taa?" },
   { id: "hausa", lead: "Ka yi karatu", highlight: "yau?" },
   { id: "english", lead: "Have you read", highlight: "today?" },
   { id: "pidgin", lead: "You don read", highlight: "today?" },
   { id: "yoruba", lead: "Ṣé o ti kàwé", highlight: "lónìí?" },
+  { id: "chinese", lead: "你今天读书了", highlight: "吗？" },
+  { id: "korean", lead: "오늘 공부", highlight: "했어요?" },
 ];
 
 function GoogleIcon() {
@@ -47,19 +102,76 @@ function GoogleIcon() {
 }
 
 export function WelcomeScreen() {
-  const { signInWithGoogle, authError } = useAuth();
+  const { signInWithGoogle, signInWithGoogleIdToken, authError } = useAuth();
   const [signingIn, setSigningIn] = useState(false);
   // Start centered on English ("Have you read today?") at index 2
   const [activeIdx, setActiveIdx] = useState(2);
 
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const btnWrapRef = useRef<HTMLDivElement | null>(null);
+  const nonceRef = useRef<string | undefined>(undefined);
+  const mountedRef = useRef(true);
+
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || "";
+
   useEffect(() => {
+    mountedRef.current = true;
     const id = setInterval(() => {
       setActiveIdx((prev) => (prev + 1) % WHEEL_LINES.length);
     }, 2800);
-    return () => clearInterval(id);
+    return () => {
+      mountedRef.current = false;
+      clearInterval(id);
+    };
   }, []);
 
-  const handleSignIn = async () => {
+  const initGoogleIdentity = useCallback(async () => {
+    if (!googleClientId) return;
+    const googleId = getGoogleId();
+    if (!googleId || !googleBtnRef.current) return;
+
+    const pair = await generateNoncePair();
+    if (!pair || !mountedRef.current || !googleBtnRef.current) return;
+
+    nonceRef.current = pair.nonce;
+
+    googleId.initialize({
+      client_id: googleClientId,
+      nonce: pair.hashedNonce,
+      use_fedcm_for_prompt: true,
+      callback: async (response: GoogleCredentialResponse) => {
+        if (!response.credential) {
+          await signInWithGoogle();
+          return;
+        }
+        setSigningIn(true);
+        const ok = await signInWithGoogleIdToken(
+          response.credential,
+          nonceRef.current
+        );
+        if (!ok && mountedRef.current) {
+          setSigningIn(false);
+        }
+      },
+    });
+
+    const containerWidth = btnWrapRef.current?.clientWidth || 360;
+    const clampedWidth = Math.min(Math.max(Math.round(containerWidth), 220), 400);
+
+    googleBtnRef.current.innerHTML = "";
+    googleId.renderButton(googleBtnRef.current, {
+      theme: "filled_black",
+      size: "large",
+      shape: "pill",
+      text: "continue_with",
+      width: clampedWidth,
+      logo_alignment: "center",
+    });
+
+    googleBtnRef.current.style.pointerEvents = "auto";
+  }, [googleClientId, signInWithGoogle, signInWithGoogleIdToken]);
+
+  const handleFallbackSignIn = async () => {
     setSigningIn(true);
     await signInWithGoogle();
     setSigningIn(false);
@@ -77,6 +189,15 @@ export function WelcomeScreen() {
 
   return (
     <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-paper text-ink">
+      {googleClientId && (
+        <Script
+          src="https://accounts.google.com/gsi/client"
+          strategy="afterInteractive"
+          onReady={() => {
+            void initGoogleIdentity();
+          }}
+        />
+      )}
       {/* Diffused soft sunrise glow from top-right corner */}
       <div
         className="pointer-events-none absolute -top-24 -right-24 h-[380px] w-[380px] rounded-full blur-[90px] opacity-65"
@@ -92,12 +213,23 @@ export function WelcomeScreen() {
         <BrandMark tone="dark" />
       </header>
 
-      {/* Centerpiece: Animated 5-Language Lyrics Wheel */}
+      {/* Centerpiece: Animated 7-Language Left-Curved Wheel */}
       <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 py-6">
-        <div className="space-y-1.5" aria-live="polite">
+        <div className="space-y-2" aria-live="polite">
           {slots.map(({ offset, line }) => {
             const isCenter = offset === 0;
             const isNear = Math.abs(offset) === 1;
+            const arcX = isCenter ? 0 : isNear ? 18 : 42;
+            const arcRotate =
+              offset === 0
+                ? 0
+                : offset === -1
+                  ? -3.5
+                  : offset === 1
+                    ? 3.5
+                    : offset === -2
+                      ? -7.5
+                      : 7.5;
 
             return (
               <motion.div
@@ -105,13 +237,15 @@ export function WelcomeScreen() {
                 layout
                 initial={false}
                 animate={{
-                  opacity: isCenter ? 1 : isNear ? 0.52 : 0.24,
-                  scale: isCenter ? 1 : isNear ? 0.96 : 0.94,
+                  x: arcX,
+                  rotate: arcRotate,
+                  opacity: isCenter ? 1 : isNear ? 0.5 : 0.22,
+                  scale: isCenter ? 1 : isNear ? 0.96 : 0.92,
                 }}
                 transition={{
-                  type: "spring",
-                  stiffness: 260,
-                  damping: 26,
+                  duration: 0.52,
+                  ease: [0.22, 1, 0.36, 1],
+                  layout: { duration: 0.52, ease: [0.22, 1, 0.36, 1] },
                 }}
                 style={{ originX: 0 }}
                 className="select-none"
@@ -148,25 +282,39 @@ export function WelcomeScreen() {
           </div>
         )}
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.97 }}
-          transition={{ type: "spring", stiffness: 300, damping: 25 }}
-          onClick={handleSignIn}
-          disabled={signingIn}
-          className="flex w-full items-center justify-center gap-3 rounded-full bg-ink px-6 py-4 text-[15px] font-bold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-60"
+        <div
+          ref={btnWrapRef}
+          className="relative w-full overflow-hidden rounded-full"
         >
-          {signingIn ? (
-            <HugeiconsIcon
-              icon={Loading03Icon}
-              size={20}
-              className="animate-spin text-white"
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 300, damping: 25 }}
+            onClick={handleFallbackSignIn}
+            disabled={signingIn}
+            className="flex w-full items-center justify-center gap-3 rounded-full bg-ink px-6 py-4 text-[15px] font-bold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-60"
+          >
+            {signingIn ? (
+              <HugeiconsIcon
+                icon={Loading03Icon}
+                size={20}
+                className="animate-spin text-white"
+              />
+            ) : (
+              <GoogleIcon />
+            )}
+            <span>Continue with Google</span>
+          </motion.button>
+
+          {googleClientId && !signingIn && (
+            <div
+              ref={googleBtnRef}
+              aria-hidden="true"
+              style={{ pointerEvents: "none" }}
+              className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-full opacity-[0.001] scale-y-[1.45] scale-x-[1.15]"
             />
-          ) : (
-            <GoogleIcon />
           )}
-          <span>Continue with Google</span>
-        </motion.button>
+        </div>
 
         <p className="text-center text-[11px] text-muted-ink">
           By continuing you agree to the Terms and Privacy Policy

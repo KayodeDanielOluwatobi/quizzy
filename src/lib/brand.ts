@@ -72,9 +72,6 @@ export function getAccentSwatch(hex?: string | null): AccentSwatch {
 export const CHOWDECK_GREETINGS = [
   { lang: "English", text: "Have you read today?" },
   { lang: "Pidgin", text: "You don read today?" },
-  { lang: "Yoruba", text: "Ṣé o ti kàwé lónìí?" },
-  { lang: "Hausa", text: "Ka yi karatu yau?" },
-  { lang: "Igbo", text: "Ị gụrụ akwụkwọ taa?" },
 ];
 
 export const FUTA_DEPARTMENTS = [
