@@ -341,7 +341,7 @@ export function useQuizSession(params: {
   const selectedAnswer = userAnswers[currentIdx];
   const isChecked = mode === "tutor" && Boolean(checkedMap[currentIdx]);
 
-  const finalizeSession = useCallback(() => {
+  const finalizeSession = useCallback(async () => {
     let earnedTotal = 0;
     flatQuestions.forEach((item) => {
       const res = scoreQuestion(item.question, userAnswers[item.globalIndex]);
@@ -352,6 +352,12 @@ export function useQuizSession(params: {
       1,
       Math.round((Date.now() - sessionStartRef.current) / 1000)
     );
+    const completedAt = new Date().toISOString();
+    const xpEarned = sessionXp || Math.round(earnedTotal * 10);
+    const accuracyPct =
+      totalQuestions > 0
+        ? Math.min(100, Math.max(0, Math.round((earnedTotal / totalQuestions) * 100)))
+        : 0;
 
     if (typeof window !== "undefined") {
       localStorage.setItem(
@@ -365,13 +371,13 @@ export function useQuizSession(params: {
           sections,
           userAnswers,
           elapsedSeconds,
-          xpEarned: sessionXp || Math.round(earnedTotal * 10),
+          xpEarned,
           lastOpener:
             feedbackMap[currentIdx]?.opener ||
             (earnedTotal / Math.max(1, totalQuestions) >= 0.7
               ? "omoooo, you sabi"
               : "clean effort, keep pushing"),
-          completedAt: new Date().toISOString(),
+          completedAt,
         })
       );
 
@@ -382,6 +388,25 @@ export function useQuizSession(params: {
       localStorage.removeItem(`${storagePrefix}_flagged`);
       if (mode === "tutor" && tutorStorageKey) {
         localStorage.removeItem(tutorStorageKey);
+      }
+    }
+
+    if (user?.id && totalQuestions > 0) {
+      try {
+        await supabase.from("quiz_sessions").insert({
+          user_id: user.id,
+          course_code: courseCode,
+          course_title: resolvedTitle,
+          mode,
+          score: Number(earnedTotal.toFixed(2)),
+          total_questions: totalQuestions,
+          accuracy_pct: accuracyPct,
+          elapsed_seconds: elapsedSeconds,
+          xp_earned: xpEarned,
+          completed_at: completedAt,
+        });
+      } catch {
+        // Non-blocking: still navigate to results offline
       }
     }
 
@@ -397,6 +422,7 @@ export function useQuizSession(params: {
   }, [
     flatQuestions,
     userAnswers,
+    user?.id,
     courseCode,
     resolvedTitle,
     courseFormat,
@@ -488,10 +514,11 @@ export function useQuizSession(params: {
       "Write down the key rule behind the correct option.";
 
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackApplied = false;
     const idxAtCall = currentIdx;
 
-    // Cap loading shimmer under 1.5s per Screen Specs
-    fallbackTimer = setTimeout(() => {
+    const applyFallback = () => {
+      fallbackApplied = true;
       setFeedbackMap((prev) => {
         if (prev[idxAtCall]) return prev;
         return {
@@ -508,7 +535,10 @@ export function useQuizSession(params: {
         };
       });
       setLoadingFeedbackIdx((curr) => (curr === idxAtCall ? null : curr));
-    }, 1450);
+    };
+
+    // Wait up to 3.5s for AI explanation, and lock once fallback renders
+    fallbackTimer = setTimeout(applyFallback, 3500);
 
     try {
       const res = await fetch("/api/explain", {
@@ -542,12 +572,21 @@ export function useQuizSession(params: {
       if (res.ok) {
         const data = (await res.json()) as AiFeedbackResponse;
         if (data?.feedback) {
-          lastOpenerIdRef.current = data.openerId;
-          setFeedbackMap((prev) => ({ ...prev, [idxAtCall]: data }));
+          if (!fallbackApplied) {
+            lastOpenerIdRef.current = data.openerId;
+            setFeedbackMap((prev) => {
+              if (prev[idxAtCall]) return prev;
+              return { ...prev, [idxAtCall]: data };
+            });
+          }
+        } else {
+          applyFallback();
         }
+      } else {
+        applyFallback();
       }
     } catch {
-      // Fallback already populated if timer elapsed
+      applyFallback();
     } finally {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       setLoadingFeedbackIdx((curr) => (curr === idxAtCall ? null : curr));

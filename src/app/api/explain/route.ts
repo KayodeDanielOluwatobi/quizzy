@@ -64,7 +64,7 @@ const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
   { id: "pw11", text: "fokonbale guy, no be like that...", gender: "guy" },
   { id: "pw12", text: "hmm... o tun gbe mi de be..." },
   { id: "pw13", text: "abeg, no oo 😭" },
-  { id: "pw14", text: "e no reach there o 💀" },
+  { id: "pw14", text: "no no no" },
   { id: "pw15", text: "close, but not that one 🌚" },
   { id: "pw16", text: "ah ah, wetin happen? 😂", easyOnly: true },
   { id: "pw17", text: "omo, make we go back small, no stress" },
@@ -214,8 +214,8 @@ function pickOpener(opts: {
 
   const pool = opts.pidginMode
     ? opts.isCorrect
-      ? PIDGIN_CORRECT_OPENERS
-      : PIDGIN_WRONG_OPENERS
+      ? [...PIDGIN_CORRECT_OPENERS, ...PLAIN_CORRECT_OPENERS]
+      : [...PIDGIN_WRONG_OPENERS, ...PLAIN_WRONG_OPENERS]
     : opts.isCorrect
       ? PLAIN_CORRECT_OPENERS
       : PLAIN_WRONG_OPENERS;

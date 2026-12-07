@@ -44,6 +44,31 @@ interface TopicProgress {
   accuracy: number;
 }
 
+interface QuizHistoryItem {
+  id: string;
+  course_code: string;
+  course_title: string;
+  mode: "tutor" | "exam";
+  score: number;
+  total_questions: number;
+  accuracy_pct: number;
+  elapsed_seconds: number;
+  xp_earned: number;
+  completed_at: string;
+}
+
+function formatHistoryDuration(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${m}:${s < 10 ? "0" : ""}${s}`;
+}
+
+function formatShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
   if (hour < 12) return "Good morning,";
@@ -70,6 +95,7 @@ export default function HomePage() {
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [courseAccuracy, setCourseAccuracy] = useState<Record<string, number>>({});
   const [topicStats, setTopicStats] = useState<TopicProgress[]>([]);
+  const [quizHistory, setQuizHistory] = useState<QuizHistoryItem[]>([]);
   const [lastCourseCode, setLastCourseCode] = useState<string>("BCH 301");
   const [lastSectionTitle, setLastSectionTitle] = useState<string>(
     "Foundations of Metabolism & Carbohydrates"
@@ -266,6 +292,22 @@ export default function HomePage() {
         setTopicStats(topics);
       }
 
+      // Load finished quiz session history
+      const { data: historyRows } = await supabase
+        .from("quiz_sessions")
+        .select(
+          "id, course_code, course_title, mode, score, total_questions, accuracy_pct, elapsed_seconds, xp_earned, completed_at"
+        )
+        .eq("user_id", user!.id)
+        .order("completed_at", { ascending: false })
+        .limit(20);
+
+      if (!active) return;
+
+      if (historyRows) {
+        setQuizHistory(historyRows as QuizHistoryItem[]);
+      }
+
       setLoadingCourses(false);
     }
 
@@ -280,6 +322,51 @@ export default function HomePage() {
       allCourses.filter((c) => isCourseEligibleForProfile(c.code, profile)),
     [allCourses, profile]
   );
+
+  const growthSummary = useMemo(() => {
+    const quizzesFinished = quizHistory.length;
+    const totalAttempts = topicStats.reduce((sum, t) => sum + t.attempts, 0);
+    const totalCorrect = topicStats.reduce((sum, t) => sum + t.correct, 0);
+
+    const avgAccuracy =
+      quizzesFinished > 0
+        ? Math.round(
+            quizHistory.reduce((sum, q) => sum + q.accuracy_pct, 0) /
+              quizzesFinished
+          )
+        : totalAttempts > 0
+          ? Math.round((totalCorrect / totalAttempts) * 100)
+          : 0;
+
+    const bestScore =
+      quizzesFinished > 0
+        ? Math.max(...quizHistory.map((q) => q.accuracy_pct))
+        : null;
+
+    let growthDelta: number | null = null;
+    if (quizzesFinished >= 2) {
+      // quizHistory is sorted newest first
+      const splitIdx = Math.max(1, Math.floor(quizzesFinished / 2));
+      const recentSlice = quizHistory.slice(0, splitIdx);
+      const earlierSlice = quizHistory.slice(splitIdx);
+      const recentAvg =
+        recentSlice.reduce((s, q) => s + q.accuracy_pct, 0) / recentSlice.length;
+      const earlierAvg =
+        earlierSlice.reduce((s, q) => s + q.accuracy_pct, 0) /
+        earlierSlice.length;
+      growthDelta = Math.round(recentAvg - earlierAvg);
+    }
+
+    const chartItems = [...quizHistory.slice(0, 8)].reverse();
+
+    return {
+      quizzesFinished,
+      avgAccuracy,
+      bestScore,
+      growthDelta,
+      chartItems,
+    };
+  }, [quizHistory, topicStats]);
 
   if (authLoading) {
     return (
@@ -633,6 +720,161 @@ export default function HomePage() {
               </div>
             </div>
 
+            {/* Growth Overview */}
+            <div className="space-y-4 rounded-[18px] border border-hairline bg-surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-ink">
+                  Growth overview
+                </h3>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    growthSummary.growthDelta !== null &&
+                    growthSummary.growthDelta > 0
+                      ? "bg-accent-tint text-ink"
+                      : growthSummary.growthDelta !== null &&
+                          growthSummary.growthDelta < 0
+                        ? "bg-danger-tint text-danger"
+                        : "bg-chip text-muted-ink"
+                  }`}
+                >
+                  {growthSummary.growthDelta === null
+                    ? "Starting out"
+                    : growthSummary.growthDelta > 0
+                      ? `+${growthSummary.growthDelta}% trend`
+                      : growthSummary.growthDelta < 0
+                        ? `${growthSummary.growthDelta}% trend`
+                        : "Steady"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-[12px] bg-paper px-2.5 py-2.5 text-center">
+                  <p className="font-display text-lg font-extrabold tabular-nums text-ink">
+                    {growthSummary.avgAccuracy}%
+                  </p>
+                  <p className="text-[10px] font-semibold text-muted-ink">
+                    Average score
+                  </p>
+                </div>
+                <div className="rounded-[12px] bg-paper px-2.5 py-2.5 text-center">
+                  <p className="font-display text-lg font-extrabold tabular-nums text-ink">
+                    {growthSummary.quizzesFinished}
+                  </p>
+                  <p className="text-[10px] font-semibold text-muted-ink">
+                    Quizzes done
+                  </p>
+                </div>
+                <div className="rounded-[12px] bg-paper px-2.5 py-2.5 text-center">
+                  <p className="font-display text-lg font-extrabold tabular-nums text-accent">
+                    {growthSummary.bestScore !== null
+                      ? `${growthSummary.bestScore}%`
+                      : "--"}
+                  </p>
+                  <p className="text-[10px] font-semibold text-muted-ink">
+                    Best score
+                  </p>
+                </div>
+              </div>
+
+              {growthSummary.chartItems.length === 0 ? (
+                <p className="py-2 text-center text-xs text-muted-ink">
+                  Finish a quiz to plot your score trend over time.
+                </p>
+              ) : (
+                <div className="pt-1">
+                  <div className="flex h-24 items-end gap-2">
+                    {growthSummary.chartItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-1 flex-col items-center gap-1"
+                      >
+                        <span className="text-[10px] font-bold tabular-nums text-muted-ink">
+                          {item.accuracy_pct}%
+                        </span>
+                        <div className="flex h-14 w-full items-end rounded-[8px] bg-chip/60 p-0.5">
+                          <div
+                            className={`w-full rounded-[6px] transition-all ${
+                              item.accuracy_pct >= 70 ? "bg-accent" : "bg-ink"
+                            }`}
+                            style={{
+                              height: `${Math.max(12, item.accuracy_pct)}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="w-full truncate text-center text-[10px] font-semibold text-muted-ink">
+                          {item.course_code.replace(/\s+/g, "")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Finished Quizzes History */}
+            <div className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-ink">
+                  Finished quizzes
+                </h3>
+                {quizHistory.length > 0 && (
+                  <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tabular-nums text-ink">
+                    {quizHistory.length}
+                  </span>
+                )}
+              </div>
+
+              {quizHistory.length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted-ink">
+                  Completed Tutor and Exam sessions will appear here.
+                </p>
+              ) : (
+                <div className="divide-y divide-hairline">
+                  {quizHistory.slice(0, 12).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-extrabold text-ink">
+                            {item.course_code}
+                          </span>
+                          <span className="rounded-full bg-chip px-2 py-0.5 text-[10px] font-bold text-muted-ink">
+                            {item.mode === "exam" ? "Exam" : "Tutor"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-muted-ink">
+                          {item.course_title}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-ink">
+                          {formatShortDate(item.completed_at)} ·{" "}
+                          {formatHistoryDuration(item.elapsed_seconds)}
+                        </p>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <span
+                          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${
+                            item.accuracy_pct >= 70
+                              ? "bg-accent-tint text-ink"
+                              : item.accuracy_pct >= 45
+                                ? "bg-chip text-ink"
+                                : "bg-danger-tint text-danger"
+                          }`}
+                        >
+                          {item.accuracy_pct}%
+                        </span>
+                        <p className="mt-1 text-[11px] font-semibold tabular-nums text-muted-ink">
+                          {Number(item.score)}/{item.total_questions}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted-ink">
                 Topic accuracy
@@ -798,37 +1040,8 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Toggles: Pidgin Mode & Android Haptics */}
+            {/* Preferences: Android Haptics */}
             <div className="rounded-[18px] border border-hairline bg-surface divide-y divide-hairline">
-              <div className="flex items-center justify-between p-4">
-                <div>
-                  <p className="text-sm font-bold text-ink">
-                    Pidgin companion vibe
-                  </p>
-                  <p className="text-xs text-muted-ink">
-                    Playful Nigerian openers on Tutor feedback
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={profile.pidgin_mode}
-                  aria-label="Toggle Pidgin mode"
-                  onClick={() =>
-                    updateProfile({ pidgin_mode: !profile.pidgin_mode })
-                  }
-                  className={`relative h-7 w-12 rounded-full transition-colors ${
-                    profile.pidgin_mode ? "bg-accent" : "bg-chip"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                      profile.pidgin_mode ? "left-6" : "left-1"
-                    }`}
-                  />
-                </button>
-              </div>
-
               <div className="flex items-center justify-between p-4">
                 <div>
                   <p className="text-sm font-bold text-ink">Haptic feedback</p>
@@ -841,9 +1054,13 @@ export default function HomePage() {
                   role="switch"
                   aria-checked={profile.haptics_enabled}
                   aria-label="Toggle haptic feedback"
-                  onClick={() =>
-                    updateProfile({ haptics_enabled: !profile.haptics_enabled })
-                  }
+                  onClick={() => {
+                    const nextVal = !profile.haptics_enabled;
+                    if (nextVal) {
+                      triggerHaptic("correct", true);
+                    }
+                    updateProfile({ haptics_enabled: nextVal });
+                  }}
                   className={`relative h-7 w-12 rounded-full transition-colors ${
                     profile.haptics_enabled ? "bg-accent" : "bg-chip"
                   }`}

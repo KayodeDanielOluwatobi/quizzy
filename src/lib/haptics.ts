@@ -9,11 +9,11 @@ export function triggerHaptic(
   }
   try {
     if (kind === "tap") {
-      navigator.vibrate(10);
+      navigator.vibrate(28);
     } else if (kind === "correct") {
-      navigator.vibrate([14, 30, 18]);
+      navigator.vibrate([30, 40, 45]);
     } else {
-      navigator.vibrate([24, 30, 24]);
+      navigator.vibrate([50, 40, 50]);
     }
   } catch {
     // Ignore on unsupported browsers
