@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ["192.168.47.13", "localhost", "127.0.0.1"],
   webpack(config) {
     // 1. Grab the existing rule that handles SVG imports
     // @ts-expect-error - The type definition might be slightly different in Next 16, but this works

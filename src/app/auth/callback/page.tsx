@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Alert02Icon, Loading03Icon } from "@hugeicons/core-free-icons";
 import { supabase } from "@/lib/supabase";
-import { BrainCircuit, Loader2, AlertCircle } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -52,34 +54,39 @@ export default function AuthCallbackPage() {
   }, [router]);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-background text-foreground p-6">
-      <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 text-center shadow-lg">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <BrainCircuit size={26} />
+    <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-paper px-5 text-ink">
+      <div className="w-full max-w-sm rounded-[26px] border border-hairline bg-surface p-8 text-center shadow-sm">
+        <div className="mb-6 flex justify-center">
+          <BrandMark />
         </div>
 
         {errorMessage ? (
           <>
-            <div className="mb-3 flex items-center justify-center gap-2 text-rose-500 font-semibold">
-              <AlertCircle size={18} />
+            <div className="mb-2 flex items-center justify-center gap-2 text-danger font-bold">
+              <HugeiconsIcon icon={Alert02Icon} size={18} />
               <span>Sign-in couldn&apos;t finish</span>
             </div>
-            <p className="text-sm text-muted-foreground mb-6">{errorMessage}</p>
+            <p className="mb-6 text-sm text-muted-ink">{errorMessage}</p>
             <button
+              type="button"
               onClick={() => router.replace("/")}
-              className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+              className="w-full rounded-full bg-accent py-3.5 text-sm font-bold text-on-accent"
             >
-              Return to Quizzy
+              Back to Quizzy
             </button>
           </>
         ) : (
           <>
-            <div className="mb-2 flex items-center justify-center gap-2 font-semibold text-foreground">
-              <Loader2 size={18} className="animate-spin text-primary" />
-              <span>Signing you into Quizzy...</span>
+            <div className="mb-2 flex items-center justify-center gap-2 font-bold text-ink">
+              <HugeiconsIcon
+                icon={Loading03Icon}
+                size={18}
+                className="animate-spin text-accent"
+              />
+              <span>Signing you in...</span>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Setting up your personalized study session.
+            <p className="text-xs text-muted-ink">
+              Setting up your study workspace.
             </p>
           </>
         )}

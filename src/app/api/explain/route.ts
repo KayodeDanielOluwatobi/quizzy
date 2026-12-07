@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { createClient } from "@supabase/supabase-js";
 
 interface ExplainRequestBody {
   studentName?: string;
@@ -13,43 +14,205 @@ interface ExplainRequestBody {
   isCorrect?: boolean;
   earnedScore?: number;
   baseExplanation?: string;
+  pidginMode?: boolean;
+  school?: string;
+  gender?: "guy" | "girl" | "prefer_not_to_say";
+  difficulty?: "easy" | "medium" | "hard";
+  lastOpenerId?: string;
 }
 
-function buildFallbackResponse(body: ExplainRequestBody) {
-  const name = (body.studentName || "Scholar").trim();
-  const base = (body.baseExplanation || "").trim();
-  const isMtf = body.questionType === "mtf";
+interface OpenerOption {
+  id: string;
+  text: string;
+  futaOnly?: boolean;
+  easyOnly?: boolean;
+  gender?: "guy" | "girl";
+}
 
-  let opener = "";
-  if (body.isCorrect) {
-    opener = `Brilliant work, ${name}! You nailed this one — your understanding is really coming together.`;
-  } else if (isMtf && (body.earnedScore ?? 0) > 0) {
-    opener = `Good effort, ${name}! You got part of this right (${Math.round((body.earnedScore ?? 0) * 100)}% on this item), and reviewing the tricky statements below will lock the whole concept in.`;
-  } else {
-    opener = `Don't worry at all, ${name} — missing this in practice is actually a gift because now you'll remember it on exam day.`;
+const PIDGIN_CORRECT_OPENERS: OpenerOption[] = [
+  { id: "pc1", text: "omoooo, you got it sha 🌚" },
+  { id: "pc2", text: "wow, you guide academically ooo 😹😹" },
+  { id: "pc3", text: "hmm, nice. you got it 🌝" },
+  { id: "pc4", text: "perfect 🥹" },
+  { id: "pc5", text: "you sabi" },
+  { id: "pc6", text: "iwe futasu 🙌", futaOnly: true },
+  { id: "pc7", text: "sharp brain ooo 🔥" },
+  { id: "pc8", text: "e don set, you try" },
+  { id: "pc9", text: "ehen, that's the one 😎" },
+  { id: "pc10", text: "clean work 🙌" },
+  { id: "pc11", text: "who sent you? 😂 correct!" },
+  { id: "pc12", text: "omo, na you be the guy", gender: "guy" },
+  { id: "pc13", text: "omo, na you be the girl", gender: "girl" },
+];
+
+const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
+  { id: "pw1", text: "as howww??? 🤨🤨", easyOnly: true },
+  { id: "pw2", text: "ahhhh, rara ooo 💀" },
+  { id: "pw3", text: "no jhor 😭" },
+  { id: "pw4", text: "no nauuu 😭" },
+  { id: "pw5", text: "burst my brain 😂😂😂" },
+  { id: "pw6", text: "uhnnn 🤨" },
+  { id: "pw7", text: "hmmm, no 🌚" },
+  {
+    id: "pw8",
+    text: "you just dey gbaaaa 😂😂😭. Sorry, just kidding for real...",
+    easyOnly: true,
+  },
+  { id: "pw9", text: "let's be guided ooo, ehnehn" },
+  { id: "pw10", text: "iwe futasuuuu 😂😂, but no...", futaOnly: true },
+  { id: "pw11", text: "fokonbale guy, no be like that 😂", gender: "guy" },
+  { id: "pw12", text: "hmm... o tun gbe mi de be..." },
+  { id: "pw13", text: "abeg, try again 😭" },
+  { id: "pw14", text: "e no reach there o 💀" },
+  { id: "pw15", text: "close, but not that one 🌚" },
+  { id: "pw16", text: "ah ah, wetin happen? 😂" },
+  { id: "pw17", text: "omo, make we go back small, no stress" },
+];
+
+const PLAIN_CORRECT_OPENERS: OpenerOption[] = [
+  { id: "sc1", text: "Spot on!" },
+  { id: "sc2", text: "Clean answer." },
+  { id: "sc3", text: "Nicely done!" },
+  { id: "sc4", text: "Right on target." },
+  { id: "sc5", text: "Solid work!" },
+];
+
+const PLAIN_WRONG_OPENERS: OpenerOption[] = [
+  { id: "sw1", text: "Not quite this one." },
+  { id: "sw2", text: "Good try, let's clear this up." },
+  { id: "sw3", text: "Almost there, check the catch." },
+  { id: "sw4", text: "Let's lock this concept in." },
+  { id: "sw5", text: "Close, here is why." },
+];
+
+// Per-user in-memory sliding window rate limiter (30 requests / 60s)
+const rateBuckets = new Map<string, number[]>();
+
+function isRateLimited(userId: string): boolean {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const maxRequests = 30;
+  const recent = (rateBuckets.get(userId) || []).filter(
+    (ts) => now - ts < windowMs
+  );
+  if (recent.length >= maxRequests) {
+    rateBuckets.set(userId, recent);
+    return true;
   }
+  recent.push(now);
+  rateBuckets.set(userId, recent);
+  return false;
+}
 
-  const bodyText = base
-    ? `${opener}\n\n${base}`
-    : `${opener}\n\nTake a close look at the highlighted correct answer above and trace why it fits best compared to the other options.`;
+function sanitizeName(raw?: string): string {
+  if (!raw) return "Scholar";
+  const cleaned = raw
+    .replace(/[\r\n\t`"'{}[\]<>]/g, " ")
+    .replace(/[^\p{L}\p{N}\s.-]/gu, "")
+    .trim()
+    .slice(0, 40);
+  return cleaned || "Scholar";
+}
+
+function stripEmDashes(text: string): string {
+  return text.replace(/\u2014/g, ", ").replace(/\s+,/g, ",");
+}
+
+function pickOpener(opts: {
+  isCorrect: boolean;
+  pidginMode: boolean;
+  school?: string;
+  gender?: "guy" | "girl" | "prefer_not_to_say";
+  difficulty?: "easy" | "medium" | "hard";
+  lastOpenerId?: string;
+}): OpenerOption {
+  const isFuta = (opts.school || "").toUpperCase().includes("FUTA");
+  const isEasy = opts.difficulty === "easy";
+
+  const pool = opts.pidginMode
+    ? opts.isCorrect
+      ? PIDGIN_CORRECT_OPENERS
+      : PIDGIN_WRONG_OPENERS
+    : opts.isCorrect
+      ? PLAIN_CORRECT_OPENERS
+      : PLAIN_WRONG_OPENERS;
+
+  const eligible = pool.filter((item) => {
+    if (item.futaOnly && !isFuta) return false;
+    if (item.easyOnly && !isEasy) return false;
+    if (item.gender && item.gender !== opts.gender) return false;
+    return true;
+  });
+
+  const nonRepeating = eligible.filter((item) => item.id !== opts.lastOpenerId);
+  const candidates = nonRepeating.length > 0 ? nonRepeating : eligible;
+  const index = Math.floor(Math.random() * candidates.length);
+  return candidates[index] || eligible[0];
+}
+
+function buildFallbackResponse(
+  body: ExplainRequestBody,
+  chosenOpener: OpenerOption
+) {
+  const base = stripEmDashes((body.baseExplanation || "").trim());
+  const feedback =
+    base ||
+    (body.isCorrect
+      ? "You picked the exact mechanism here. Take a quick note of why the other options fall short."
+      : "Look closely at the highlighted correct option above and trace why the distractor misses the rule.");
 
   const firstSentence = base
     ? base.split(/(?<=[.!?])\s+/)[0]
     : typeof body.correctAnswer === "string"
-      ? `Key fact: ${body.correctAnswer}`
-      : "Review each statement carefully and note the exact distinguishing rule.";
+      ? `Core fact: ${body.correctAnswer}`
+      : "Review each statement and note the distinguishing rule.";
 
   return {
-    feedback: bodyText,
-    keyTakeaway: firstSentence,
+    opener: chosenOpener.text,
+    openerId: chosenOpener.id,
+    feedback: stripEmDashes(feedback),
+    keyTakeaway: stripEmDashes(firstSentence),
     source: "companion-fallback" as const,
   };
 }
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json().catch(() => ({}))) as ExplainRequestBody;
+    // 1. Verify authenticated Supabase session
+    const authHeader = req.headers.get("authorization") || "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
 
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return NextResponse.json(
+        { error: "Server configuration missing." },
+        { status: 500 }
+      );
+    }
+
+    if (!token) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const authClient = createClient(supabaseUrl, supabaseAnonKey);
+    const { data: userData, error: userError } = await authClient.auth.getUser(token);
+    if (userError || !userData?.user) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    // 2. Per-user rate limit
+    if (isRateLimited(userData.user.id)) {
+      return NextResponse.json(
+        { error: "Too many explanation requests. Please wait a moment." },
+        { status: 429 }
+      );
+    }
+
+    const body = (await req.json().catch(() => ({}))) as ExplainRequestBody;
     if (!body.question) {
       return NextResponse.json(
         { error: "Missing question payload." },
@@ -57,16 +220,23 @@ export async function POST(req: Request) {
       );
     }
 
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const name = sanitizeName(body.studentName);
+    const pidginMode = body.pidginMode !== false;
+    const chosenOpener = pickOpener({
+      isCorrect: Boolean(body.isCorrect),
+      pidginMode,
+      school: body.school,
+      gender: body.gender,
+      difficulty: body.difficulty,
+      lastOpenerId: body.lastOpenerId,
+    });
 
-    // If no API key is configured yet, return the warm personalized companion fallback
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
-      return NextResponse.json(buildFallbackResponse(body));
+      return NextResponse.json(buildFallbackResponse(body, chosenOpener));
     }
 
-    const name = (body.studentName || "Scholar").trim();
     const isMtf = body.questionType === "mtf";
-
     let answerSummary = "";
     if (isMtf && Array.isArray(body.options) && Array.isArray(body.correctAnswer)) {
       const picks =
@@ -82,30 +252,34 @@ export async function POST(req: Request) {
         })
         .join("\n");
     } else {
-      answerSummary = `Student picked: "${body.selectedAnswer ?? "None"}"\nCorrect answer: "${body.correctAnswer ?? ""}"`;
+      answerSummary = `Student picked: "${String(body.selectedAnswer ?? "None").slice(0, 300)}"\nCorrect answer: "${String(body.correctAnswer ?? "").slice(0, 300)}"`;
     }
 
-    const prompt = `You are Quizzy's Academic Companion — a deeply caring, warm, brilliant university lecturer who genuinely wants your student (${name}) to pass in flying colors and truly understand the material.
+    const toneNote = pidginMode
+      ? `Warm, relatable Nigerian university academic mentor (mix light, natural Nigerian warmth like "ooo" or "ehnehn" sparingly without overdoing it, and keep the biochemistry 100% accurate and clear).`
+      : `Warm, encouraging university academic mentor using clear plain English.`;
 
-Context:
-- Student First Name: ${name}
-- Course: ${body.courseTitle || "Medical / Science CBT"}
-- Learning Module: ${body.moduleTitle || "General"}
-- Question Type: ${isMtf ? "Multiple True/False (MTF with negative marking)" : "Multiple Choice (MCQ)"}
-- Question: "${body.question}"
-- Performance: ${body.isCorrect ? "FULLY CORRECT" : isMtf && (body.earnedScore ?? 0) > 0 ? `PARTIALLY CORRECT (${body.earnedScore}/1)` : "INCORRECT"}
-- Breakdown:
+    const prompt = `You are Quizzy's Academic Companion.
+The UI already displays this exact opener headline above your reply: "${chosenOpener.text}"
+Do NOT repeat that opener headline in your "feedback" text. Continue naturally right after it.
+
+Student first name: ${name}
+Tone: ${toneNote}
+Course: ${String(body.courseTitle || "University Course").slice(0, 120)}
+Topic: ${String(body.moduleTitle || "General").slice(0, 120)}
+Question: "${String(body.question).slice(0, 800)}"
+Outcome: ${body.isCorrect ? "CORRECT" : isMtf && (body.earnedScore ?? 0) > 0 ? `PARTIAL (${body.earnedScore}/1)` : "INCORRECT"}
+Answer breakdown:
 ${answerSummary}
-- Verified Reference Explanation (ground truth — do NOT contradict this): "${body.baseExplanation || "Use standard textbook biochemistry/medical science."}"
+Ground truth explanation (do not contradict): "${String(body.baseExplanation || "").slice(0, 1200)}"
 
-Instructions:
-1. Address ${name} directly and warmly (academic love — encouraging, mentor-like, never condescending or robotic).
-2. If CORRECT: celebrate ${name} warmly, then deepen their mastery with a memorable mechanism, clinical link, or exam trap to watch out for.
-3. If WRONG or PARTIAL: reassure ${name} kindly (remind them that catching this now is how distinction students are made), clearly explain WHY the wrong choice(s) are traps and WHY the correct answer works.
-4. Keep the explanation crystal-clear, engaging, and structured in 2 short paragraphs (around 80–130 words) so ${name} feels inspired to jot notes down.
-5. Also return a crisp 1-sentence "keyTakeaway" pearl that ${name} should literally write in their notebook.
+Strict rules:
+1. NEVER use em dashes anywhere (no "\u2014"). Use commas, periods, or colons instead.
+2. Address ${name} naturally at most once inside "feedback".
+3. Write 2 to 3 crisp, engaging sentences that teach the "why" so ${name} wants to jot it down.
+4. Provide a 1-sentence "keyTakeaway" memory pearl (without the prefix "Key takeaway:", the UI adds that).
 
-Respond ONLY as valid JSON matching this exact shape:
+Respond ONLY as valid JSON:
 {
   "feedback": "string",
   "keyTakeaway": "string"
@@ -116,14 +290,14 @@ Respond ONLY as valid JSON matching this exact shape:
       model: "gemini-2.5-flash",
       contents: prompt,
       config: {
-        temperature: 0.65,
+        temperature: 0.78,
         responseMimeType: "application/json",
       },
     });
 
     const rawText = response.text?.trim();
     if (!rawText) {
-      return NextResponse.json(buildFallbackResponse(body));
+      return NextResponse.json(buildFallbackResponse(body, chosenOpener));
     }
 
     try {
@@ -133,23 +307,27 @@ Respond ONLY as valid JSON matching this exact shape:
       };
       if (parsed.feedback && parsed.keyTakeaway) {
         return NextResponse.json({
-          feedback: parsed.feedback,
-          keyTakeaway: parsed.keyTakeaway,
+          opener: chosenOpener.text,
+          openerId: chosenOpener.id,
+          feedback: stripEmDashes(parsed.feedback),
+          keyTakeaway: stripEmDashes(parsed.keyTakeaway),
           source: "ai" as const,
         });
       }
     } catch {
-      // Fall through to fallback if JSON parse fails
+      // Fall through cleanly
     }
 
-    return NextResponse.json(buildFallbackResponse(body));
+    return NextResponse.json(buildFallbackResponse(body, chosenOpener));
   } catch (err) {
     console.error("Quizzy /api/explain error:", err);
     return NextResponse.json(
       {
+        opener: "Let's check this together.",
+        openerId: "err-fallback",
         feedback:
-          "Take a moment to review the highlighted correct answer and explanation — every careful review builds exam-day mastery.",
-        keyTakeaway: "Review the mechanism behind the correct option and jot it down.",
+          "Take a closer look at the highlighted answer above and note the underlying mechanism.",
+        keyTakeaway: "Write down the distinguishing rule behind the correct option.",
         source: "companion-fallback" as const,
       },
       { status: 200 }

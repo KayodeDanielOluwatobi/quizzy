@@ -1,0 +1,107 @@
+Let's do it in such a way that question have references to the particular pdf and page or past questions.If a question is general and doesn't really have a reference, just don't put any references 
+
+And wait.... I hope you analyzed the past questions too when generating questions then
+
+Chemical formulas should be displayed appropriately, find a way to do this
+
+When I said I need a UI UX revamp, I said I need a UiUx revamp. You didn't do enough to my expectations really. I don't like the font, the color, even the logo, lol.... And install hugeicons free, let's use it instead of lucideicons, also, you are a very had UIUX designer lol.... You need to know that there are some certain information that the user do not need to see in the UI at all. Things like Personal Academic Companion: Feedback addresses you by name with warm, crystal-clear explanations worth jotting down. And Stacked Knowledge Order: Tutor Mode walks you through topics sequentially so every question builds on the last. And Secured via Supabase Google Authentication. I think the first two deserves to be in an onboarding page not a sign up page
+
+Make the UI beautiful duhhh, if possible research beautiful UIs from mobbin, dribble, behance and all. Don't use this biting pale green color again. Make the light theme the default theme.
+
+I uploaded a pic from telegram app UI, I like the way they implemented this glassmorphism there. 
+
+Funny enough, there is an app I just saw yesterday night that I liked...https://grade-u.vercel.app.  I just love how sleek, the microanimations, the subtle touch and drag physics, the color theme, the fluidity of the animations...if possible, scour GitHub thoroughly for the repository so that you might analyze how and why fluid their animations are. Don't forget about the research of beautiful and functional uis from the social medias suggested before tho
+
+I would even prefer we make this Into a proper app workflow. User signs in with Google but we ask a few other questions like their school (FUTA will be the default), their level, department. You get me. Don't let us just make a generic app. Let's build a good product. (If possible sef with Duolingo style of branding, not talking about the green and owl mascot now, but how they have this reward system, track users studies and lessons, streaks, a reason to come back to the app and all of that. Omo....now I'm thinking of hyper scaling this app Intonak actual product, a massive one....anyways, we start from somewhere tho
+
+Then if they choose FUTA, then we will have an illustration of FUTA as the background, all these cowrywise building branding illustration (research on them). with sth like, welcome to FUTA, enter now to blah blah sha 
+
+Right there we could even sell MEE materials, drawing board and all of those engineering drawing shiiii 😂😂😂😂. May god help me and ideas flowing for night everytime 
+
+In short...I wouldn't want this app to be a very generic and boring cbt app lol
+
+Imagine tailoring the courses, questions etc to the school, faculty and department....I see a vision for this product. Let's hope we get it somewhere sha.
+
+This might even be an app where it doesn't only have to be cbe and all of that. There could be fill in the gap type of questions too. I'm even thinking of changing the name from Quizzy cos future upgrades might not only be quizzes but actual course learning. I might aggregate YouTube links relevant to courses or have blogs relevant to some courses too. Anyone can have an account and write blogs, I could even create a system whereby the more people read your writeup, the more your reward (in cash maybe 🤪)  will be ...omoooo...ideas just dey flowwww this night 😂😂. I'm even thinking of monetizing the app for 1 dollar for subscription 🤪🤪 (it's too small abi 🤧)
+Then, you will see how much your blog post is making you right on the blog page. Just an idea, might not be feasible, cos...where I wan see money to give them at first 😂💔
+
+
+
+Avoid em dashes in all responses 
+
+Also, I'm seeing repetitive patterns in the feedback sth
+Stuffs like Brilliant work, Daniel! You nailed this one — your understanding is really coming together., it appeared a lot of times.... Maybe cos it's hard cider sha and we've not really worked with the Gemini API reply stuff. Maybe we'll work on that now. Just show me the steps
+
+Now, note that even when we implement the Gemini API stuff it need to be diverse and not just sticking to a reply pattern. It should be friendly, accommodating.... Use a little pidgin, a little ooo, ehnehn
+
+
+GitGuardian has detected the following Google API Key exposed within your GitHub account.
+Details
+
+- Secret type: Google API Key
+
+- Repository: KayodeDanielOluwatobi/quizzy
+
+- Pushed date: December 6th 2026, 12:23:35 UTC
+
+Fix this secret leak
+Read our guide to remediate an exposed secret.
+
+GitGuardian is the credential layer security platform for the DevOps generation, trusted by 700,000 developers worldwide.
+
+Unsubscribe from these alerts.
+
+
+
+I notice that most, if not all, of the correct answers for BCH 301 are options that have way more words. Before you know it, a very smart user will notice the pattern and start picking them. I barely know the answers to most of the question x cos I'm an electrical and Electronics Engineering student, but I was able to guess based on making an assumption that the wordiest option is likely to be the correct answer. Fix this intelligently
+
+
+
+So, for the AI feedback sth. I was saying that I would love a very very relatable reply. Now, I'll be typing some concepts here, observe them and also suggest other relatable and little goofy replies
+
+
+
+When someone gets an answer correct, it could start with...
+- "omoooo, you got it sha🌚....." 
+- "wow....you guide academically ooo😹😹....."
+- "hmm....nice. you got it🌝...." 
+- "perfect🥹......." 
+- "you sabi......" 
+- "iwe futasu 🙌......" (Ìwé futasu is a slang used among FUTA students to whine people that are brilliant. note that you may not be able to relate to most of these sentences cos it's like a language that we use daily as a student in FUTA., you might not be trained on data like this, although your search capabilities could work....that's even if the information is publicly available)
+
+
+
+When someone gets an answer incorrect, it could start with...
+- " as howww???🤨🤨......." (Use this when someone gets an extremely simple question wrong)
+- " ahhhh, rara ooo💀......"
+- " no jhor😭....."
+- " no nauuu😭...."
+- "burst my braiin😂😂😂....."
+- "uhnnn🤨..."
+- "  hmmm....no🌚" 
+- 'you just dey gbaaaa 😂😂😭. Sorry, just kidding for real..."
+- " let's be guided ooo, ehnehn....."
+- " iwe futasu 😂😂, but no..." (This iee futasu can also be used in the negative sense. Trust me we as Nigerians understand it)
+- " fokonbale guy...No be like that 😂...."
+
+So, you can research more on this vibe of language, if possible,that doesn't mean that only this relatable vibe tone will be used in the feedback context tho. We could have the  normal professional ones roo
+
+Note that BCH 301 is not actually a cbe or cnt course. But I wanna believe it can help one with reading and learning. You get. So, for courses like this, we want to make it easier for the user to know that it is not cbe based.
+
+Also, this is for Claude, how are we gonna integrate the paragraph above into the UI. Also I noticed that the test page UI, the text size for the question is too big, I like it that way honestly, but what if the question is way longer than that, how do we resolve this in UI and in code even after revieing the UI, then for the options too, I can see that they are one worded, but I bet it with you that I have options that can be up to 5 lines 😂😂. How do we resolve this in code, if we decide to use this UI even after you address the issue
+
+Hi Claude, I can see that you added a pill in the UI to signify the source of the question eg the BCH 301 notes, p.12...my question is...when a user clicks on that pill, what should we tell the user, we can't just link the user to the pdf or picture right?we need to tell the user that this so so so question was found in blah blah blah note, past question 2023 2024 sth like that, you get me? Thank you. Sorry ehn, we will have a lot of work to do concerning the UI
+
+Timetables for students will be known for the user, push notifications will be sent to the user about their lectures, assignments and all of that. I can imagine the first set of users wondering how the app knows they have a class or an assignment. I don't know how we are gonna incorporate that yet, but I know that the simplest way I can do it in reality is to aggregate people's timetable then make sure the ai does it's job of matching the timetable to the user. For the assignments....I'll have to be gathering that data manually ni 😂😂. Let's say this was a multimillion company....how would they do this feature
+
+
+Something is telling me that in the long run, we will be needing algorithms 😂😂, cos I'll want this app to be so personalized to the user, that even the user will be a lil scared that how does this app knows me?? 
+
+As a user clicks their fav colors that page changes its theme in unison to match 
+
+
+
+
+(BTW...ALL WHAT IS WRITTEN HERE WERE LATE LITE THOUGHTS LOL, 😂😂😭😭😭😭, ILL BE PASTING THEM INTO ANTIGRAVITY TOMORROW MORNING)
+
+I'm thinking of switching the db to neon sef, what dyu think 

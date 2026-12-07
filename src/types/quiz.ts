@@ -1,4 +1,14 @@
 export type QuestionType = "mcq" | "mtf";
+export type CourseFormat = "cbt" | "theory" | "practical";
+
+export interface QuestionSource {
+  type: "lecture_note" | "past_question" | "textbook";
+  title: string;
+  page?: string;
+  session?: string;
+  question_number?: string;
+  excerpt?: string;
+}
 
 export interface McqQuestion {
   id?: number | string;
@@ -7,6 +17,8 @@ export interface McqQuestion {
   options: string[];
   correct: string;
   explanation?: string;
+  sources?: QuestionSource[];
+  difficulty?: "easy" | "medium" | "hard";
 }
 
 export interface MtfQuestion {
@@ -16,6 +28,8 @@ export interface MtfQuestion {
   options: string[];
   correct: ("T" | "F")[];
   explanation?: string;
+  sources?: QuestionSource[];
+  difficulty?: "easy" | "medium" | "hard";
 }
 
 export type QuizQuestion = McqQuestion | MtfQuestion;
@@ -30,6 +44,8 @@ export interface CourseSection {
 export interface CourseSummary {
   code: string;
   title: string;
+  deptBadge: string;
+  format: CourseFormat;
   sectionCount: number;
   questionCount: number;
   hasMtf: boolean;
@@ -50,9 +66,28 @@ export type MtfAnswerMap = Record<number, "T" | "F">;
 export type UserAnswerValue = string | MtfAnswerMap;
 
 export interface AiFeedbackResponse {
+  opener: string;
+  openerId: string;
   feedback: string;
   keyTakeaway: string;
   source: "ai" | "companion-fallback";
+}
+
+export interface UserProfile {
+  id: string;
+  school: string;
+  department: string;
+  level: string;
+  gender: "guy" | "girl" | "prefer_not_to_say";
+  accent_color: string;
+  pidgin_mode: boolean;
+  haptics_enabled: boolean;
+  xp: number;
+  streak_count: number;
+  last_study_date: string | null;
+  daily_questions_count: number;
+  daily_goal: number;
+  onboarded: boolean;
 }
 
 export function isMtfQuestion(q: QuizQuestion): q is MtfQuestion {

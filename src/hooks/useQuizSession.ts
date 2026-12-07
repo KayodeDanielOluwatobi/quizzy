@@ -1,0 +1,473 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/components/AuthProvider";
+import { triggerHaptic } from "@/lib/haptics";
+import { getCourseMeta } from "@/lib/brand";
+import {
+  isMtfQuestion,
+  scoreQuestion,
+  type AiFeedbackResponse,
+  type CourseFormat,
+  type CourseSection,
+  type FlatQuestion,
+  type MtfAnswerMap,
+  type UserAnswerValue,
+} from "@/types/quiz";
+
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function useQuizSession(params: {
+  courseCode: string;
+  courseTitle: string;
+  sectionFilter: string | null;
+  mode: "tutor" | "exam";
+  durationMinutes: number;
+  formatParam: string | null;
+}) {
+  const router = useRouter();
+  const { user, session, profile, firstName, fullName, recordAttempt } = useAuth();
+
+  const {
+    courseCode,
+    courseTitle,
+    sectionFilter,
+    mode,
+    durationMinutes,
+    formatParam,
+  } = params;
+
+  const meta = getCourseMeta(courseCode, courseTitle);
+  const courseFormat: CourseFormat =
+    (formatParam as CourseFormat) || meta.format;
+  const resolvedTitle = courseTitle || meta.title;
+  const storagePrefix = `quizzy_${courseCode.replace(/\s+/g, "_")}_${mode}`;
+
+  const [sections, setSections] = useState<CourseSection[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [userAnswers, setUserAnswers] = useState<Record<number, UserAnswerValue>>({});
+  const [checkedMap, setCheckedMap] = useState<Record<number, boolean>>({});
+  const [flaggedMap, setFlaggedMap] = useState<Record<number, boolean>>({});
+  const [feedbackMap, setFeedbackMap] = useState<Record<number, AiFeedbackResponse>>({});
+  const [loadingFeedbackIdx, setLoadingFeedbackIdx] = useState<number | null>(null);
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [sessionXp, setSessionXp] = useState(0);
+
+  const lastOpenerIdRef = useRef<string>("");
+  const hasAutoSubmittedRef = useRef(false);
+  const sessionStartRef = useRef<number>(Date.now());
+  const questionStartRef = useRef<number>(Date.now());
+
+  useEffect(() => {
+    questionStartRef.current = Date.now();
+  }, [currentIdx]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    async function fetchSections() {
+      setIsLoading(true);
+      setLoadError(null);
+
+      let query = supabase
+        .from("course_sections")
+        .select("id, course_code, section_title, questions")
+        .eq("course_code", courseCode)
+        .order("id", { ascending: true });
+
+      if (sectionFilter) {
+        query = query.eq("section_title", sectionFilter);
+      }
+
+      const { data, error } = await query;
+      if (!active) return;
+
+      if (error) {
+        setLoadError(error.message);
+        setIsLoading(false);
+        return;
+      }
+
+      const rawSections = (data as CourseSection[] | null) || [];
+      if (rawSections.length === 0) {
+        setLoadError(`No questions found for ${courseCode}.`);
+        setIsLoading(false);
+        return;
+      }
+
+      // Randomize MCQ option order at render time while preserving stacked question order in Tutor mode
+      const withShuffledOptions = rawSections.map((sec) => ({
+        ...sec,
+        questions: sec.questions.map((q) =>
+          isMtfQuestion(q)
+            ? q
+            : {
+                ...q,
+                options: shuffleArray(q.options),
+              }
+        ),
+      }));
+
+      if (mode === "exam" && typeof window !== "undefined") {
+        const savedSections = localStorage.getItem(`${storagePrefix}_sections`);
+        const savedAnswers = localStorage.getItem(`${storagePrefix}_answers`);
+        const savedTime = localStorage.getItem(`${storagePrefix}_timeLeft`);
+        const savedIdx = localStorage.getItem(`${storagePrefix}_currentIdx`);
+        const savedFlags = localStorage.getItem(`${storagePrefix}_flagged`);
+
+        if (savedSections && savedTime && !sectionFilter) {
+          try {
+            setSections(JSON.parse(savedSections));
+            if (savedAnswers) setUserAnswers(JSON.parse(savedAnswers));
+            if (savedFlags) setFlaggedMap(JSON.parse(savedFlags));
+            if (savedIdx) setCurrentIdx(parseInt(savedIdx, 10) || 0);
+            setTimeLeft(parseInt(savedTime, 10) || durationMinutes * 60);
+            setIsLoading(false);
+            return;
+          } catch {
+            // Fall through cleanly
+          }
+        }
+
+        const prepared = withShuffledOptions.map((sec) => ({
+          ...sec,
+          questions: shuffleArray(sec.questions),
+        }));
+        setSections(prepared);
+        setTimeLeft(durationMinutes * 60);
+        if (!sectionFilter) {
+          localStorage.setItem(`${storagePrefix}_sections`, JSON.stringify(prepared));
+        }
+      } else {
+        setSections(withShuffledOptions);
+      }
+
+      setIsLoading(false);
+    }
+
+    fetchSections();
+    return () => {
+      active = false;
+    };
+  }, [user, courseCode, sectionFilter, mode, durationMinutes, storagePrefix]);
+
+  // Autosave exam mode state
+  useEffect(() => {
+    if (mode !== "exam" || isLoading || sectionFilter || typeof window === "undefined") {
+      return;
+    }
+    localStorage.setItem(`${storagePrefix}_answers`, JSON.stringify(userAnswers));
+    localStorage.setItem(`${storagePrefix}_currentIdx`, String(currentIdx));
+    localStorage.setItem(`${storagePrefix}_flagged`, JSON.stringify(flaggedMap));
+  }, [mode, isLoading, sectionFilter, storagePrefix, userAnswers, currentIdx, flaggedMap]);
+
+  useEffect(() => {
+    if (mode !== "exam" || timeLeft === null || sectionFilter || typeof window === "undefined") {
+      return;
+    }
+    localStorage.setItem(`${storagePrefix}_timeLeft`, String(timeLeft));
+  }, [mode, timeLeft, sectionFilter, storagePrefix]);
+
+  const flatQuestions = useMemo<FlatQuestion[]>(() => {
+    const out: FlatQuestion[] = [];
+    let g = 0;
+    sections.forEach((sec, sIdx) => {
+      sec.questions.forEach((q, qIdx) => {
+        out.push({
+          question: q,
+          sectionId: sec.id,
+          sectionTitle: sec.section_title,
+          sectionIndex: sIdx,
+          questionIndexInSection: qIdx,
+          globalIndex: g,
+        });
+        g++;
+      });
+    });
+    return out;
+  }, [sections]);
+
+  const totalQuestions = flatQuestions.length;
+  const activeItem = flatQuestions[currentIdx] || null;
+  const question = activeItem?.question || null;
+  const selectedAnswer = userAnswers[currentIdx];
+  const isChecked = mode === "tutor" && Boolean(checkedMap[currentIdx]);
+
+  const finalizeSession = useCallback(() => {
+    let earnedTotal = 0;
+    flatQuestions.forEach((item) => {
+      const res = scoreQuestion(item.question, userAnswers[item.globalIndex]);
+      earnedTotal += res.earned;
+    });
+
+    const elapsedSeconds = Math.max(
+      1,
+      Math.round((Date.now() - sessionStartRef.current) / 1000)
+    );
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem(
+        "quizzy_lastReview",
+        JSON.stringify({
+          courseCode,
+          courseTitle: resolvedTitle,
+          courseFormat,
+          mode,
+          studentName: firstName || fullName || "Scholar",
+          sections,
+          userAnswers,
+          elapsedSeconds,
+          xpEarned: sessionXp || Math.round(earnedTotal * 10),
+          lastOpener:
+            feedbackMap[currentIdx]?.opener ||
+            (earnedTotal / Math.max(1, totalQuestions) >= 0.7
+              ? "omoooo, you sabi"
+              : "clean effort, keep pushing"),
+          completedAt: new Date().toISOString(),
+        })
+      );
+
+      localStorage.removeItem(`${storagePrefix}_sections`);
+      localStorage.removeItem(`${storagePrefix}_answers`);
+      localStorage.removeItem(`${storagePrefix}_timeLeft`);
+      localStorage.removeItem(`${storagePrefix}_currentIdx`);
+      localStorage.removeItem(`${storagePrefix}_flagged`);
+    }
+
+    const paramsOut = new URLSearchParams({
+      course: courseCode,
+      title: resolvedTitle,
+      format: courseFormat,
+      mode,
+      score: earnedTotal.toFixed(2),
+      total: String(totalQuestions),
+    });
+    router.push(`/results?${paramsOut.toString()}`);
+  }, [
+    flatQuestions,
+    userAnswers,
+    courseCode,
+    resolvedTitle,
+    courseFormat,
+    mode,
+    firstName,
+    fullName,
+    sections,
+    sessionXp,
+    feedbackMap,
+    currentIdx,
+    totalQuestions,
+    storagePrefix,
+    router,
+  ]);
+
+  // Timer countdown for exam mode
+  useEffect(() => {
+    if (mode !== "exam" || timeLeft === null) return;
+    if (timeLeft <= 0) {
+      if (!hasAutoSubmittedRef.current && totalQuestions > 0) {
+        hasAutoSubmittedRef.current = true;
+        finalizeSession();
+      }
+      return;
+    }
+    const id = setInterval(() => {
+      setTimeLeft((prev) => (prev !== null && prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [mode, timeLeft, totalQuestions, finalizeSession]);
+
+  const selectMcqOption = useCallback(
+    (opt: string) => {
+      if (isChecked) return;
+      triggerHaptic("tap", profile?.haptics_enabled ?? true);
+      setUserAnswers((prev) => ({ ...prev, [currentIdx]: opt }));
+    },
+    [isChecked, currentIdx, profile?.haptics_enabled]
+  );
+
+  const selectMtfOption = useCallback(
+    (stmtIdx: number, val: "T" | "F") => {
+      if (isChecked) return;
+      triggerHaptic("tap", profile?.haptics_enabled ?? true);
+      setUserAnswers((prev) => {
+        const existing =
+          prev[currentIdx] && typeof prev[currentIdx] === "object"
+            ? ({ ...(prev[currentIdx] as MtfAnswerMap) } as MtfAnswerMap)
+            : {};
+        if (existing[stmtIdx] === val) {
+          delete existing[stmtIdx];
+        } else {
+          existing[stmtIdx] = val;
+        }
+        return { ...prev, [currentIdx]: existing };
+      });
+    },
+    [isChecked, currentIdx, profile?.haptics_enabled]
+  );
+
+  const checkCurrentAnswer = useCallback(async () => {
+    if (!question || !activeItem || isChecked) return;
+    const result = scoreQuestion(question, selectedAnswer);
+    if (!result.isAnswered) return;
+
+    setCheckedMap((prev) => ({ ...prev, [currentIdx]: true }));
+    setLoadingFeedbackIdx(currentIdx);
+
+    const hapticsOn = profile?.haptics_enabled ?? true;
+    triggerHaptic(result.isFullyCorrect ? "correct" : "wrong", hapticsOn);
+    setSessionXp((prev) => prev + (result.isFullyCorrect ? 10 : 3));
+
+    const timeSpentMs = Date.now() - questionStartRef.current;
+    recordAttempt({
+      courseCode,
+      sectionTitle: activeItem.sectionTitle,
+      questionIndex: activeItem.questionIndexInSection,
+      isCorrect: result.isFullyCorrect,
+      earnedScore: result.earned,
+      timeSpentMs,
+    });
+
+    const fallbackText =
+      question.explanation ||
+      "Look closely at the highlighted correct answer and trace why it fits best.";
+    const fallbackTakeaway =
+      fallbackText.split(/(?<=[.!?])\s+/)[0] ||
+      "Write down the key rule behind the correct option.";
+
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const idxAtCall = currentIdx;
+
+    // Cap loading shimmer under 1.5s per Screen Specs
+    fallbackTimer = setTimeout(() => {
+      setFeedbackMap((prev) => {
+        if (prev[idxAtCall]) return prev;
+        return {
+          ...prev,
+          [idxAtCall]: {
+            opener: result.isFullyCorrect
+              ? "omoooo, you got it sha 🌚"
+              : "no nauuu 😭",
+            openerId: "fast-fallback",
+            feedback: fallbackText,
+            keyTakeaway: fallbackTakeaway,
+            source: "companion-fallback",
+          },
+        };
+      });
+      setLoadingFeedbackIdx((curr) => (curr === idxAtCall ? null : curr));
+    }, 1450);
+
+    try {
+      const res = await fetch("/api/explain", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {}),
+        },
+        body: JSON.stringify({
+          studentName: firstName || "Scholar",
+          courseTitle: `${courseCode} · ${resolvedTitle}`,
+          moduleTitle: activeItem.sectionTitle,
+          question: question.question,
+          questionType: isMtfQuestion(question) ? "mtf" : "mcq",
+          selectedAnswer,
+          correctAnswer: question.correct,
+          options: question.options,
+          isCorrect: result.isFullyCorrect,
+          earnedScore: result.earned,
+          baseExplanation: question.explanation || "",
+          pidginMode: profile?.pidgin_mode ?? true,
+          school: profile?.school || "FUTA, Akure",
+          gender: profile?.gender || "prefer_not_to_say",
+          difficulty: question.difficulty || "medium",
+          lastOpenerId: lastOpenerIdRef.current,
+        }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as AiFeedbackResponse;
+        if (data?.feedback) {
+          lastOpenerIdRef.current = data.openerId;
+          setFeedbackMap((prev) => ({ ...prev, [idxAtCall]: data }));
+        }
+      }
+    } catch {
+      // Fallback already populated if timer elapsed
+    } finally {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      setLoadingFeedbackIdx((curr) => (curr === idxAtCall ? null : curr));
+    }
+  }, [
+    question,
+    activeItem,
+    isChecked,
+    selectedAnswer,
+    currentIdx,
+    profile,
+    recordAttempt,
+    courseCode,
+    resolvedTitle,
+    session?.access_token,
+    firstName,
+  ]);
+
+  const goNext = useCallback(() => {
+    triggerHaptic("tap", profile?.haptics_enabled ?? true);
+    if (currentIdx < totalQuestions - 1) {
+      setCurrentIdx((p) => p + 1);
+    } else {
+      finalizeSession();
+    }
+  }, [currentIdx, totalQuestions, finalizeSession, profile?.haptics_enabled]);
+
+  const goPrev = useCallback(() => {
+    if (currentIdx > 0) {
+      setCurrentIdx((p) => p - 1);
+    }
+  }, [currentIdx]);
+
+  return {
+    sections,
+    flatQuestions,
+    totalQuestions,
+    activeItem,
+    question,
+    currentIdx,
+    setCurrentIdx,
+    userAnswers,
+    selectedAnswer,
+    checkedMap,
+    isChecked,
+    flaggedMap,
+    setFlaggedMap,
+    feedbackMap,
+    loadingFeedbackIdx,
+    isLoading,
+    loadError,
+    timeLeft,
+    courseFormat,
+    resolvedTitle,
+    selectMcqOption,
+    selectMtfOption,
+    checkCurrentAnswer,
+    goNext,
+    goPrev,
+    finalizeSession,
+  };
+}
