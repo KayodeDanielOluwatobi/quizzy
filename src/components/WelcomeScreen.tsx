@@ -292,13 +292,13 @@ export function WelcomeScreen() {
             transition={{ type: "spring", stiffness: 300, damping: 25 }}
             onClick={handleFallbackSignIn}
             disabled={signingIn}
-            className="flex w-full items-center justify-center gap-3 rounded-full bg-ink px-6 py-4 text-[15px] font-bold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-3 rounded-full bg-ink px-6 py-4 text-[15px] font-bold text-paper shadow-sm transition-opacity hover:opacity-95 disabled:opacity-60"
           >
             {signingIn ? (
               <HugeiconsIcon
                 icon={Loading03Icon}
                 size={20}
-                className="animate-spin text-white"
+                className="animate-spin text-paper"
               />
             ) : (
               <GoogleIcon />

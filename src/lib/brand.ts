@@ -59,6 +59,14 @@ export const ACCENT_SWATCHES: AccentSwatch[] = [
     onAccent: "#FFFFFF",
     glow: "rgba(13, 148, 136, 0.34)",
   },
+  {
+    id: "black",
+    name: "Black",
+    hex: "#1C1B19",
+    tint: "#E6E4DF",
+    onAccent: "#FFFFFF",
+    glow: "rgba(28, 27, 25, 0.22)",
+  },
 ];
 
 export function getAccentSwatch(hex?: string | null): AccentSwatch {
@@ -148,16 +156,31 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Biochemistry",
     format: "cbt",
     deptBadge: "BCH",
+    eligibility: {
+      departments: [
+        "Biochemistry",
+        "Physiology",
+        "Anatomy",
+        "Medicine and Surgery",
+        "Microbiology",
+      ],
+    },
   },
   "INCOURSE 01": {
     title: "Anatomy MCQ & MTF 01",
     format: "cbt",
     deptBadge: "ANA",
+    eligibility: {
+      departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
+    },
   },
   "INCOURSE 02": {
     title: "Anatomy MCQ & MTF 02",
     format: "cbt",
     deptBadge: "ANA",
+    eligibility: {
+      departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
+    },
   },
 };
 

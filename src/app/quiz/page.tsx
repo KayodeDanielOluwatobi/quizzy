@@ -169,7 +169,13 @@ function QuizWorkspace() {
       <header className="relative z-20 mx-auto flex w-full max-w-md shrink-0 items-center gap-3 px-4 pt-4 pb-2.5">
         <button
           type="button"
-          onClick={() => router.push("/")}
+          onClick={() => {
+            if (typeof window !== "undefined" && window.history.length > 1) {
+              router.back();
+            } else {
+              router.push("/");
+            }
+          }}
           aria-label="Close quiz"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-surface text-ink transition-transform active:scale-95"
         >

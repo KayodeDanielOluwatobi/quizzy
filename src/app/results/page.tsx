@@ -285,7 +285,16 @@ function ResultsContent() {
       <header className="relative z-10 mx-auto flex w-full max-w-md items-center gap-3 px-5 pt-5 pb-2">
         <button
           type="button"
-          onClick={() => router.push("/")}
+          onClick={() => {
+            if (typeof window !== "undefined") {
+              try {
+                sessionStorage.setItem("quizzy_active_tab", "home");
+              } catch {
+                // Ignore storage errors
+              }
+            }
+            router.replace("/?tab=home");
+          }}
           aria-label="Close results"
           className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/20 bg-surface text-ink transition-transform active:scale-95"
         >

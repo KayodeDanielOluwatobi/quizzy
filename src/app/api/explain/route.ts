@@ -19,6 +19,7 @@ interface ExplainRequestBody {
   gender?: "guy" | "girl" | "prefer_not_to_say";
   difficulty?: "easy" | "medium" | "hard";
   lastOpenerId?: string;
+  recentOpenerIds?: string[];
 }
 
 interface OpenerOption {
@@ -30,20 +31,21 @@ interface OpenerOption {
 }
 
 const PIDGIN_CORRECT_OPENERS: OpenerOption[] = [
-  { id: "pc1", text: "omoooo, you got it sha 🌚" },
+  // { id: "pc1", text: "omoooo, you got it sha 🌚" },
   { id: "pc2", text: "wow, you guide academically ooo 😹😹" },
   { id: "pc3", text: "hmm, nice. you got it 🌝" },
   { id: "pc4", text: "perfect 🥹" },
   { id: "pc5", text: "you sabi" },
   { id: "pc6", text: "iwe futasu 🙌", futaOnly: true },
   { id: "pc7", text: "sharp🔥" },
-  { id: "pc8", text: "e don set, you try" },
+  //{ id: "pc8", text: "e don set, you try" },
   { id: "pc9", text: "ehen, that's the one 😎" },
   { id: "pc10", text: "clean work 🙌" },
   { id: "pc11", text: "correct!" },
-  { id: "pc12", text: "omo, na you be the guy", gender: "guy" },
-  { id: "pc13", text: "omo, na you be the girl", gender: "girl" },
+  // { id: "pc12", text: "omo, na you be the guy", gender: "guy" },
+  // { id: "pc13", text: "omo, na you be the girl", gender: "girl" },
   { id: "pc14", text: "ogbonn!" },
+  { id: "pc14", text: "good!😎" },
 ];
 
 const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
@@ -60,13 +62,13 @@ const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
     easyOnly: true,
   },
   { id: "pw9", text: "let's be guided ooo, ehnehn" },
-  { id: "pw10", text: "iwe futasuuuu 😂😂, but no...", futaOnly: true },
+  { id: "pw10", text: "iwe futasuuuu 😂, but no...", futaOnly: true },
   { id: "pw11", text: "fokonbale guy, no be like that...", gender: "guy" },
   { id: "pw12", text: "hmm... o tun gbe mi de be..." },
   { id: "pw13", text: "abeg, no oo 😭" },
   { id: "pw14", text: "no no no" },
   { id: "pw15", text: "close, but not that one 🌚" },
-  { id: "pw16", text: "ah ah, wetin happen? 😂", easyOnly: true },
+  { id: "pw16", text: "ah ah, wetin sup? 😂", easyOnly: true },
   { id: "pw17", text: "omo, make we go back small, no stress" },
   { id: "pw18", text: "dey play" },
 ];
@@ -112,7 +114,7 @@ function sanitizeName(raw?: string): string {
     .replace(/[\r\n\t`"'{}[\]<>]/g, " ")
     .replace(/[^\p{L}\p{N}\s.-]/gu, "")
     .trim()
-    .slice(0, 40);
+    .slice(0, 30);
   return cleaned || "Scholar";
 }
 
@@ -209,6 +211,7 @@ function pickOpener(opts: {
   gender?: "guy" | "girl" | "prefer_not_to_say";
   difficulty?: "easy" | "medium" | "hard";
   lastOpenerId?: string;
+  recentOpenerIds?: string[];
 }): OpenerOption {
   const isFuta = (opts.school || "").toUpperCase().includes("FUTA");
   const isEasy = opts.difficulty === "easy";
@@ -228,10 +231,35 @@ function pickOpener(opts: {
     return true;
   });
 
-  const nonRepeating = eligible.filter((item) => item.id !== opts.lastOpenerId);
-  const candidates = nonRepeating.length > 0 ? nonRepeating : eligible;
-  const index = Math.floor(Math.random() * candidates.length);
-  return candidates[index] || eligible[0];
+  const recentWindow = (opts.recentOpenerIds || []).slice(-15);
+  if (opts.lastOpenerId && !recentWindow.includes(opts.lastOpenerId)) {
+    recentWindow.push(opts.lastOpenerId);
+  }
+  const recentSet = new Set(recentWindow);
+
+  const nonRepeating = eligible.filter((item) => !recentSet.has(item.id));
+  if (nonRepeating.length > 0) {
+    const index = Math.floor(Math.random() * nonRepeating.length);
+    return nonRepeating[index];
+  }
+
+  // If every eligible opener appeared within the last 15 questions, pick the least recently used
+  let oldestLastSeen = Infinity;
+  let leastRecentCandidates: OpenerOption[] = [];
+  for (const item of eligible) {
+    const pos = recentWindow.lastIndexOf(item.id);
+    if (pos < oldestLastSeen) {
+      oldestLastSeen = pos;
+      leastRecentCandidates = [item];
+    } else if (pos === oldestLastSeen) {
+      leastRecentCandidates.push(item);
+    }
+  }
+
+  const fallbackPool =
+    leastRecentCandidates.length > 0 ? leastRecentCandidates : eligible;
+  const index = Math.floor(Math.random() * fallbackPool.length);
+  return fallbackPool[index] || eligible[0];
 }
 
 function buildFallbackResponse(
@@ -313,6 +341,9 @@ export async function POST(req: Request) {
       gender: body.gender,
       difficulty: body.difficulty,
       lastOpenerId: body.lastOpenerId,
+      recentOpenerIds: Array.isArray(body.recentOpenerIds)
+        ? body.recentOpenerIds.slice(-15)
+        : undefined,
     });
 
     const groqKey = process.env.GROQ_API_KEY?.trim();

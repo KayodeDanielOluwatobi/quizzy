@@ -220,7 +220,7 @@ export function HomeHeroCarousel({
         {/* SLIDE 1: Streak Ring + 7-Day Checkmarks */}
         <section
           aria-label="Streak and daily progress"
-          className="flex w-full shrink-0 snap-center flex-col justify-between rounded-[22px] bg-ink p-5 text-white shadow-sm"
+          className="flex w-full shrink-0 snap-center flex-col justify-between rounded-[22px] bg-card-strong p-5 text-white shadow-sm"
         >
           <div className="flex items-center gap-4">
             {/* Circular accent progress ring around flame */}
@@ -243,7 +243,7 @@ export function HomeHeroCarousel({
                   cy="40"
                   r={radius}
                   fill="none"
-                  stroke="var(--accent-color)"
+                  stroke="var(--accent-on-dark)"
                   strokeWidth="6.5"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
@@ -256,7 +256,8 @@ export function HomeHeroCarousel({
                 <HugeiconsIcon
                   icon={FireIcon}
                   size={25}
-                  className="text-accent accent-transition"
+                  className="accent-transition"
+                  style={{ color: "var(--accent-on-dark)" }}
                 />
               </div>
             </div>
@@ -283,11 +284,21 @@ export function HomeHeroCarousel({
                 <div
                   className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
                     day.done
-                      ? "accent-transition bg-accent text-on-accent"
+                      ? "accent-transition"
                       : day.isToday
-                        ? "border border-accent/65 bg-white/[0.08] text-white/35"
+                        ? "border bg-white/[0.08] text-white/35"
                         : "border border-white/15 bg-white/[0.06] text-white/25"
                   }`}
+                  style={
+                    day.done
+                      ? {
+                          backgroundColor: "var(--accent-on-dark)",
+                          color: "var(--on-accent-dark)",
+                        }
+                      : day.isToday
+                        ? { borderColor: "var(--accent-on-dark)" }
+                        : undefined
+                  }
                   aria-label={`${day.label}: ${day.done ? "studied" : "no study recorded"}`}
                 >
                   <HugeiconsIcon
@@ -318,13 +329,16 @@ export function HomeHeroCarousel({
         {/* SLIDE 2: Live Exam Countdown & Focus Sniper */}
         <section
           aria-label="Exam countdown and focus"
-          className="flex w-full shrink-0 snap-center flex-col justify-between rounded-[22px] bg-ink p-5 text-white shadow-sm"
+          className="flex w-full shrink-0 snap-center flex-col justify-between rounded-[22px] bg-card-strong p-5 text-white shadow-sm"
         >
           {editing || !examTarget ? (
             <div className="flex h-full flex-col justify-between space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-accent">
+                  <div
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"
+                    style={{ color: "var(--accent-on-dark)" }}
+                  >
                     <HugeiconsIcon icon={Calendar03Icon} size={18} />
                   </div>
                   <div>
@@ -355,7 +369,7 @@ export function HomeHeroCarousel({
                   maxLength={36}
                   placeholder="e.g. BCH 301 Exam"
                   aria-label="Exam title"
-                  className="w-full rounded-[12px] border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white placeholder:text-white/45 focus:border-accent focus:outline-none"
+                  className="w-full rounded-[12px] border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white placeholder:text-white/45 focus:border-white/50 focus:outline-none"
                 />
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -377,9 +391,17 @@ export function HomeHeroCarousel({
                         }}
                         className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
                           active
-                            ? "bg-accent text-on-accent"
+                            ? ""
                             : "bg-white/10 text-white/80 hover:bg-white/15"
                         }`}
+                        style={
+                          active
+                            ? {
+                                backgroundColor: "var(--accent-on-dark)",
+                                color: "var(--on-accent-dark)",
+                              }
+                            : undefined
+                        }
                       >
                         {preset.label}
                       </button>
@@ -398,7 +420,8 @@ export function HomeHeroCarousel({
                     <HugeiconsIcon
                       icon={Calendar03Icon}
                       size={13}
-                      className="shrink-0 text-accent"
+                      className="shrink-0"
+                      style={{ color: "var(--accent-on-dark)" }}
                     />
                     <span>{formatTargetDate(draftDate)}</span>
                     <HugeiconsIcon
@@ -413,7 +436,11 @@ export function HomeHeroCarousel({
               <button
                 type="button"
                 onClick={() => saveExamTarget(draftTitle, draftDate)}
-                className="accent-transition w-full rounded-full bg-accent py-2.5 text-xs font-extrabold text-on-accent"
+                className="accent-transition w-full rounded-full py-2.5 text-xs font-extrabold"
+                style={{
+                  backgroundColor: "var(--accent-on-dark)",
+                  color: "var(--on-accent-dark)",
+                }}
               >
                 Save countdown
               </button>
@@ -421,9 +448,15 @@ export function HomeHeroCarousel({
           ) : (
             <div className="flex h-full flex-col justify-between">
               <div className="flex items-center gap-4">
-                <div className="flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center rounded-full border-[5px] border-accent/85 bg-white/5">
+                <div
+                  className="flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center rounded-full border-[5px] bg-white/5"
+                  style={{ borderColor: "var(--accent-on-dark)" }}
+                >
                   {daysLeft === 0 ? (
-                    <span className="font-display text-sm font-extrabold text-accent">
+                    <span
+                      className="font-display text-sm font-extrabold"
+                      style={{ color: "var(--accent-on-dark)" }}
+                    >
                       Today
                     </span>
                   ) : (
@@ -482,14 +515,18 @@ export function HomeHeroCarousel({
                       <HugeiconsIcon
                         icon={Target02Icon}
                         size={15}
-                        className="shrink-0 text-accent"
+                        className="shrink-0"
+                        style={{ color: "var(--accent-on-dark)" }}
                       />
                       <span className="truncate text-xs font-semibold text-white">
                         Weakest: {weakestTopic.courseCode} ·{" "}
                         {weakestTopic.sectionTitle} ({weakestTopic.accuracy}%)
                       </span>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-extrabold text-accent">
+                    <span
+                      className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-extrabold"
+                      style={{ color: "var(--accent-on-dark)" }}
+                    >
                       Drill
                       <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
                     </span>
@@ -504,7 +541,10 @@ export function HomeHeroCarousel({
                       <span className="truncate text-xs font-semibold text-white">
                         Ready to drill {defaultCourse.code}?
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-extrabold text-accent">
+                      <span
+                        className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-extrabold"
+                        style={{ color: "var(--accent-on-dark)" }}
+                      >
                         Practice
                         <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
                       </span>

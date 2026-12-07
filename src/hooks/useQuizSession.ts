@@ -26,6 +26,48 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
+const FALLBACK_CORRECT_OPENERS = [
+  { id: "pc1", text: "omoooo, you got it sha 🌚" },
+  { id: "pc3", text: "hmm, nice. you got it 🌝" },
+  { id: "pc5", text: "you sabi" },
+  { id: "pc10", text: "clean work 🙌" },
+  { id: "sc1", text: "Spot on!" },
+  { id: "sc2", text: "Clean answer." },
+  { id: "sc3", text: "Nicely done!" },
+];
+
+const FALLBACK_WRONG_OPENERS = [
+  { id: "pw3", text: "no jhor 😭" },
+  { id: "pw4", text: "no nauuu 😭" },
+  { id: "pw7", text: "hmmm, no 🌚" },
+  { id: "pw15", text: "close, but not that one 🌚" },
+  { id: "sw1", text: "Not quite this one." },
+  { id: "sw2", text: "Good try, let's clear this up." },
+  { id: "sw5", text: "Close, here is why." },
+];
+
+function pickFallbackOpener(
+  isCorrect: boolean,
+  recentIds: string[]
+): { id: string; text: string } {
+  const pool = isCorrect ? FALLBACK_CORRECT_OPENERS : FALLBACK_WRONG_OPENERS;
+  const recentSet = new Set(recentIds.slice(-15));
+  const fresh = pool.filter((item) => !recentSet.has(item.id));
+  if (fresh.length > 0) {
+    return fresh[Math.floor(Math.random() * fresh.length)];
+  }
+  let oldestPos = Infinity;
+  let candidate = pool[0];
+  for (const item of pool) {
+    const pos = recentIds.lastIndexOf(item.id);
+    if (pos < oldestPos) {
+      oldestPos = pos;
+      candidate = item;
+    }
+  }
+  return candidate;
+}
+
 export function useQuizSession(params: {
   courseCode: string;
   courseTitle: string;
@@ -70,170 +112,188 @@ export function useQuizSession(params: {
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [sessionXp, setSessionXp] = useState(0);
 
-  const lastOpenerIdRef = useRef<string>("");
+  const recentOpenerIdsRef = useRef<string[]>([]);
   const hasAutoSubmittedRef = useRef(false);
+  const loadedSessionKeyRef = useRef<string | null>(null);
   const sessionStartRef = useRef<number>(Date.now());
   const questionStartRef = useRef<number>(Date.now());
+
+  const userId = user?.id ?? null;
 
   useEffect(() => {
     questionStartRef.current = Date.now();
   }, [currentIdx]);
 
   useEffect(() => {
-    if (!user) return;
-    const userId = user.id;
+    if (!userId) return;
+    const sessionKey = `${userId}|${courseCode}|${sectionFilter || ""}|${mode}|${fresh ? "1" : "0"}`;
+    // Prevent re-fetching and showing the loading spinner when the app resumes from background
+    if (loadedSessionKeyRef.current === sessionKey) {
+      return;
+    }
+
     let active = true;
 
     async function fetchSections() {
       setIsLoading(true);
       setLoadError(null);
 
-      let query = supabase
-        .from("course_sections")
-        .select("id, course_code, section_title, questions")
-        .eq("course_code", courseCode)
-        .order("id", { ascending: true });
+      try {
+        let query = supabase
+          .from("course_sections")
+          .select("id, course_code, section_title, questions")
+          .eq("course_code", courseCode)
+          .order("id", { ascending: true });
 
-      if (sectionFilter) {
-        query = query.eq("section_title", sectionFilter);
-      }
-
-      const { data, error } = await query;
-      if (!active) return;
-
-      if (error) {
-        setLoadError(error.message);
-        setIsLoading(false);
-        return;
-      }
-
-      const rawSections = (data as CourseSection[] | null) || [];
-      if (rawSections.length === 0) {
-        setLoadError(`No questions found for ${courseCode}.`);
-        setIsLoading(false);
-        return;
-      }
-
-      // Randomize MCQ option order at render time while preserving stacked question order in Tutor mode
-      const withShuffledOptions = rawSections.map((sec) => ({
-        ...sec,
-        questions: sec.questions.map((q) =>
-          isMtfQuestion(q)
-            ? q
-            : {
-                ...q,
-                options: shuffleArray(q.options),
-              }
-        ),
-      }));
-
-      if (mode === "exam" && typeof window !== "undefined") {
-        const savedSections = localStorage.getItem(`${storagePrefix}_sections`);
-        const savedAnswers = localStorage.getItem(`${storagePrefix}_answers`);
-        const savedTime = localStorage.getItem(`${storagePrefix}_timeLeft`);
-        const savedIdx = localStorage.getItem(`${storagePrefix}_currentIdx`);
-        const savedFlags = localStorage.getItem(`${storagePrefix}_flagged`);
-
-        if (savedSections && savedTime && !sectionFilter) {
-          try {
-            setSections(JSON.parse(savedSections));
-            if (savedAnswers) setUserAnswers(JSON.parse(savedAnswers));
-            if (savedFlags) setFlaggedMap(JSON.parse(savedFlags));
-            if (savedIdx) setCurrentIdx(parseInt(savedIdx, 10) || 0);
-            setTimeLeft(parseInt(savedTime, 10) || durationMinutes * 60);
-            setIsLoading(false);
-            return;
-          } catch {
-            // Fall through cleanly
-          }
+        if (sectionFilter) {
+          query = query.eq("section_title", sectionFilter);
         }
 
-        const prepared = withShuffledOptions.map((sec) => ({
+        const { data, error } = await query;
+        if (!active) return;
+
+        if (error) {
+          setLoadError(error.message);
+          setIsLoading(false);
+          return;
+        }
+
+        const rawSections = (data as CourseSection[] | null) || [];
+        if (rawSections.length === 0) {
+          setLoadError(`No questions found for ${courseCode}.`);
+          setIsLoading(false);
+          return;
+        }
+
+        // Randomize MCQ option order at render time while preserving stacked question order in Tutor mode
+        const withShuffledOptions = rawSections.map((sec) => ({
           ...sec,
-          questions: shuffleArray(sec.questions),
+          questions: sec.questions.map((q) =>
+            isMtfQuestion(q)
+              ? q
+              : {
+                  ...q,
+                  options: shuffleArray(q.options),
+                }
+          ),
         }));
-        setSections(prepared);
-        setTimeLeft(durationMinutes * 60);
-        if (!sectionFilter) {
-          localStorage.setItem(`${storagePrefix}_sections`, JSON.stringify(prepared));
-        }
-      } else {
-        setSections(withShuffledOptions);
 
-        const totalQ = withShuffledOptions.reduce(
-          (acc, sec) => acc + sec.questions.length,
-          0
-        );
+        if (mode === "exam" && typeof window !== "undefined") {
+          const savedSections = localStorage.getItem(`${storagePrefix}_sections`);
+          const savedAnswers = localStorage.getItem(`${storagePrefix}_answers`);
+          const savedTime = localStorage.getItem(`${storagePrefix}_timeLeft`);
+          const savedIdx = localStorage.getItem(`${storagePrefix}_currentIdx`);
+          const savedFlags = localStorage.getItem(`${storagePrefix}_flagged`);
 
-        if (fresh && tutorStorageKey && typeof window !== "undefined") {
-          localStorage.removeItem(tutorStorageKey);
-        } else if (!sectionFilter && tutorStorageKey && typeof window !== "undefined") {
-          let restoredFromLocal = false;
-          const savedTutorRaw = localStorage.getItem(tutorStorageKey);
-          if (savedTutorRaw) {
+          if (savedSections && savedTime && !sectionFilter) {
             try {
-              const saved = JSON.parse(savedTutorRaw) as {
-                currentIdx?: number;
-                userAnswers?: Record<number, UserAnswerValue>;
-                checkedMap?: Record<number, boolean>;
-                feedbackMap?: Record<number, AiFeedbackResponse>;
-              };
-              const safeIdx = Math.max(
-                0,
-                Math.min(Math.max(0, totalQ - 1), saved.currentIdx || 0)
-              );
-              setCurrentIdx(safeIdx);
-              if (saved.userAnswers) setUserAnswers(saved.userAnswers);
-              if (saved.checkedMap) setCheckedMap(saved.checkedMap);
-              if (saved.feedbackMap) setFeedbackMap(saved.feedbackMap);
-              restoredFromLocal = true;
+              setSections(JSON.parse(savedSections));
+              if (savedAnswers) setUserAnswers(JSON.parse(savedAnswers));
+              if (savedFlags) setFlaggedMap(JSON.parse(savedFlags));
+              if (savedIdx) setCurrentIdx(parseInt(savedIdx, 10) || 0);
+              setTimeLeft(parseInt(savedTime, 10) || durationMinutes * 60);
+              loadedSessionKeyRef.current = sessionKey;
+              setIsLoading(false);
+              return;
             } catch {
-              // Ignore malformed saved tutor progress
+              // Fall through cleanly
             }
           }
 
-          if (!restoredFromLocal && totalQ > 0) {
-            const { data: attemptRows } = await supabase
-              .from("question_attempts")
-              .select("section_title, question_index")
-              .eq("user_id", userId)
-              .eq("course_code", courseCode);
+          const prepared = withShuffledOptions.map((sec) => ({
+            ...sec,
+            questions: shuffleArray(sec.questions),
+          }));
+          setSections(prepared);
+          setTimeLeft(durationMinutes * 60);
+          if (!sectionFilter) {
+            localStorage.setItem(`${storagePrefix}_sections`, JSON.stringify(prepared));
+          }
+        } else {
+          setSections(withShuffledOptions);
 
-            if (!active) return;
+          const totalQ = withShuffledOptions.reduce(
+            (acc, sec) => acc + sec.questions.length,
+            0
+          );
 
-            if (attemptRows && attemptRows.length > 0) {
-              const attemptedSet = new Set(
-                attemptRows.map((r) => `${r.section_title}::${r.question_index}`)
-              );
-              let g = 0;
-              let firstUnanswered = -1;
-              let highestAttempted = 0;
+          if (fresh && tutorStorageKey && typeof window !== "undefined") {
+            localStorage.removeItem(tutorStorageKey);
+          } else if (!sectionFilter && tutorStorageKey && typeof window !== "undefined") {
+            let restoredFromLocal = false;
+            const savedTutorRaw = localStorage.getItem(tutorStorageKey);
+            if (savedTutorRaw) {
+              try {
+                const saved = JSON.parse(savedTutorRaw) as {
+                  currentIdx?: number;
+                  userAnswers?: Record<number, UserAnswerValue>;
+                  checkedMap?: Record<number, boolean>;
+                  feedbackMap?: Record<number, AiFeedbackResponse>;
+                };
+                const safeIdx = Math.max(
+                  0,
+                  Math.min(Math.max(0, totalQ - 1), saved.currentIdx || 0)
+                );
+                setCurrentIdx(safeIdx);
+                if (saved.userAnswers) setUserAnswers(saved.userAnswers);
+                if (saved.checkedMap) setCheckedMap(saved.checkedMap);
+                if (saved.feedbackMap) setFeedbackMap(saved.feedbackMap);
+                restoredFromLocal = true;
+              } catch {
+                // Ignore malformed saved tutor progress
+              }
+            }
 
-              withShuffledOptions.forEach((sec) => {
-                sec.questions.forEach((_q, qIdx) => {
-                  const key = `${sec.section_title}::${qIdx}`;
-                  if (attemptedSet.has(key)) {
-                    highestAttempted = Math.max(highestAttempted, g);
-                  } else if (firstUnanswered === -1) {
-                    firstUnanswered = g;
-                  }
-                  g++;
+            if (!restoredFromLocal && totalQ > 0) {
+              const { data: attemptRows } = await supabase
+                .from("question_attempts")
+                .select("section_title, question_index")
+                .eq("user_id", userId)
+                .eq("course_code", courseCode);
+
+              if (!active) return;
+
+              if (attemptRows && attemptRows.length > 0) {
+                const attemptedSet = new Set(
+                  attemptRows.map((r) => `${r.section_title}::${r.question_index}`)
+                );
+                let g = 0;
+                let firstUnanswered = -1;
+                let highestAttempted = 0;
+
+                withShuffledOptions.forEach((sec) => {
+                  sec.questions.forEach((_q, qIdx) => {
+                    const key = `${sec.section_title}::${qIdx}`;
+                    if (attemptedSet.has(key)) {
+                      highestAttempted = Math.max(highestAttempted, g);
+                    } else if (firstUnanswered === -1) {
+                      firstUnanswered = g;
+                    }
+                    g++;
+                  });
                 });
-              });
 
-              const resumeIdx =
-                firstUnanswered !== -1
-                  ? firstUnanswered
-                  : Math.min(totalQ - 1, highestAttempted);
-              if (resumeIdx > 0) {
-                setCurrentIdx(resumeIdx);
+                const resumeIdx =
+                  firstUnanswered !== -1
+                    ? firstUnanswered
+                    : Math.min(totalQ - 1, highestAttempted);
+                if (resumeIdx > 0) {
+                  setCurrentIdx(resumeIdx);
+                }
               }
             }
           }
         }
-      }
 
-      setIsLoading(false);
+        loadedSessionKeyRef.current = sessionKey;
+      } catch (err) {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error ? err.message : "Failed to load course questions."
+        );
+      } finally {
+        if (active) setIsLoading(false);
+      }
     }
 
     fetchSections();
@@ -241,7 +301,7 @@ export function useQuizSession(params: {
       active = false;
     };
   }, [
-    user,
+    userId,
     courseCode,
     sectionFilter,
     mode,
@@ -517,17 +577,26 @@ export function useQuizSession(params: {
     let fallbackApplied = false;
     const idxAtCall = currentIdx;
 
+    const rememberOpenerId = (id?: string) => {
+      if (!id) return;
+      recentOpenerIdsRef.current = [...recentOpenerIdsRef.current, id].slice(-15);
+    };
+
     const applyFallback = () => {
+      if (fallbackApplied) return;
       fallbackApplied = true;
+      const chosen = pickFallbackOpener(
+        result.isFullyCorrect,
+        recentOpenerIdsRef.current
+      );
+      rememberOpenerId(chosen.id);
       setFeedbackMap((prev) => {
         if (prev[idxAtCall]) return prev;
         return {
           ...prev,
           [idxAtCall]: {
-            opener: result.isFullyCorrect
-              ? "omoooo, you got it sha 🌚"
-              : "no nauuu 😭",
-            openerId: "fast-fallback",
+            opener: chosen.text,
+            openerId: chosen.id,
             feedback: fallbackText,
             keyTakeaway: fallbackTakeaway,
             source: "companion-fallback",
@@ -565,7 +634,10 @@ export function useQuizSession(params: {
           school: profile?.school || "FUTA, Akure",
           gender: profile?.gender || "prefer_not_to_say",
           difficulty: question.difficulty || "medium",
-          lastOpenerId: lastOpenerIdRef.current,
+          lastOpenerId:
+            recentOpenerIdsRef.current[recentOpenerIdsRef.current.length - 1] ||
+            "",
+          recentOpenerIds: recentOpenerIdsRef.current,
         }),
       });
 
@@ -573,7 +645,7 @@ export function useQuizSession(params: {
         const data = (await res.json()) as AiFeedbackResponse;
         if (data?.feedback) {
           if (!fallbackApplied) {
-            lastOpenerIdRef.current = data.openerId;
+            rememberOpenerId(data.openerId);
             setFeedbackMap((prev) => {
               if (prev[idxAtCall]) return prev;
               return { ...prev, [idxAtCall]: data };

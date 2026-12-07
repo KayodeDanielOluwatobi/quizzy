@@ -73,13 +73,22 @@ export interface AiFeedbackResponse {
   source: "ai" | "companion-fallback";
 }
 
+export type ThemePreference = "light" | "dark" | "auto";
+export type SubscriptionPlan = "free" | "premium";
+
 export interface UserProfile {
   id: string;
+  preferred_name: string | null;
+  google_name: string | null;
   school: string;
   department: string;
   level: string;
   gender: "guy" | "girl" | "prefer_not_to_say";
   accent_color: string;
+  theme: ThemePreference;
+  plan: SubscriptionPlan;
+  plan_renews_at: string | null;
+  notifications_enabled: boolean;
   pidgin_mode: boolean;
   haptics_enabled: boolean;
   xp: number;

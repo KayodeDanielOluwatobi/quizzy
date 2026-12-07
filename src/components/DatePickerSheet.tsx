@@ -241,7 +241,7 @@ export function DatePickerSheet({
                 onClick={() => handlePick(iso)}
                 className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
                   active
-                    ? "bg-ink text-white"
+                    ? "bg-ink text-paper"
                     : "bg-chip text-ink hover:bg-ink/10"
                 }`}
               >

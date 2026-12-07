@@ -75,12 +75,12 @@ export function MtfQuestionCard({
                 const active = userPick === val;
                 let btnClass = "text-muted-ink hover:text-ink";
                 if (isChecked) {
-                  if (active && isRight) btnClass = "bg-ink text-white";
+                  if (active && isRight) btnClass = "bg-ink text-paper";
                   else if (active && !isRight) btnClass = "bg-danger text-white";
                   else if (val === correctVal)
                     btnClass = "bg-ink/15 text-ink font-extrabold";
                 } else if (active) {
-                  btnClass = "bg-ink text-white";
+                  btnClass = "bg-ink text-paper";
                 }
 
                 return (

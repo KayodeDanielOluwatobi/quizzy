@@ -30,11 +30,13 @@ export default function OnboardingPage() {
     profile,
     loading,
     firstName,
+    googleName,
     updateProfile,
     applyAccentPreview,
   } = useAuth();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [draftPreferredName, setPreferredName] = useState<string | null>(null);
   const [draftSchool, setSchool] = useState<string | null>(null);
   const [draftDepartment, setDepartment] = useState<string | null>(null);
   const [draftLevel, setLevel] = useState<string | null>(null);
@@ -42,6 +44,8 @@ export default function OnboardingPage() {
   const [draftAccentColor, setAccentColor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const preferredName =
+    draftPreferredName ?? profile?.preferred_name ?? firstName ?? "";
   const school = draftSchool ?? profile?.school ?? "FUTA, Akure";
   const department =
     draftDepartment ??
@@ -88,7 +92,11 @@ export default function OnboardingPage() {
     }
 
     setSaving(true);
+    const cleanedName =
+      preferredName.trim().slice(0, 30) || firstName || "Scholar";
     await updateProfile({
+      preferred_name: cleanedName,
+      google_name: googleName || null,
       school,
       department: department.trim() || "Biochemistry",
       level,
@@ -164,6 +172,28 @@ export default function OnboardingPage() {
                 </p>
               </div>
 
+              {/* Preferred Name */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="preferred-name-input"
+                  className="block text-xs font-bold text-ink"
+                >
+                  What should we call you?
+                </label>
+                <input
+                  id="preferred-name-input"
+                  type="text"
+                  value={preferredName}
+                  onChange={(e) => setPreferredName(e.target.value)}
+                  maxLength={30}
+                  placeholder="First name or nickname"
+                  className="w-full rounded-[14px] border border-hairline bg-surface px-4 py-3 text-sm font-semibold text-ink placeholder:text-muted-ink focus:border-ink focus:outline-none"
+                />
+                <p className="text-[11px] text-muted-ink">
+                  Used in greetings and feedback. Only you see it.
+                </p>
+              </div>
+
               {/* School */}
               <div className="space-y-2">
                 <label
@@ -219,7 +249,7 @@ export default function OnboardingPage() {
                         onClick={() => setLevel(lvl)}
                         className={`rounded-full border px-4 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
                           active
-                            ? "border-ink bg-ink text-white"
+                            ? "border-ink bg-ink text-paper"
                             : "border-hairline bg-surface text-ink"
                         }`}
                       >
@@ -253,7 +283,7 @@ export default function OnboardingPage() {
                         }
                         className={`rounded-full border px-4 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
                           active
-                            ? "border-ink bg-ink text-white"
+                            ? "border-ink bg-ink text-paper"
                             : "border-hairline bg-surface text-ink"
                         }`}
                       >
@@ -274,7 +304,7 @@ export default function OnboardingPage() {
                     Used in your tests and exams
                   </p>
                 </div>
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   {ACCENT_SWATCHES.map((swatch) => {
                     const active =
                       accentColor.toLowerCase() === swatch.hex.toLowerCase();

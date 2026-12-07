@@ -30,7 +30,7 @@ export function OptionCard({
   if (isChecked) {
     if (isCorrectOpt) {
       cardClasses = "border-ink bg-accent-tint text-ink";
-      badgeClasses = "border-ink bg-ink text-white";
+      badgeClasses = "border-ink bg-ink text-paper";
     } else if (isSelected && !isCorrectOpt) {
       cardClasses = "border-danger bg-danger-tint text-danger";
       badgeClasses = "border-danger bg-danger text-white";
@@ -39,7 +39,7 @@ export function OptionCard({
     }
   } else if (isSelected) {
     cardClasses = "border-ink bg-accent-tint text-ink";
-    badgeClasses = "border-ink bg-ink text-white";
+    badgeClasses = "border-ink bg-ink text-paper";
   }
 
   const animateState =

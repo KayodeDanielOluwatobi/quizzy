@@ -14,24 +14,20 @@ import {
   Clock01Icon,
   SparklesIcon,
   Cancel01Icon,
-  Tick02Icon,
-  Logout01Icon,
   Loading03Icon,
+  Settings02Icon,
+  ArrowRight01Icon,
 } from "@hugeicons/core-free-icons";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
-import { SelectField } from "@/components/SelectField";
+import { UserAvatar } from "@/components/UserAvatar";
 import {
   HomeHeroCarousel,
   toLocalDateKey,
 } from "@/components/HomeHeroCarousel";
 import {
-  ACCENT_SWATCHES,
   CHOWDECK_GREETINGS,
-  FUTA_DEPARTMENTS,
-  LEVELS,
-  SCHOOLS,
   getCourseMeta,
   isCourseEligibleForProfile,
 } from "@/lib/brand";
@@ -39,6 +35,38 @@ import { triggerHaptic } from "@/lib/haptics";
 import type { CourseSection, CourseSummary } from "@/types/quiz";
 
 type TabId = "home" | "courses" | "progress" | "profile";
+
+const VALID_TABS: readonly TabId[] = ["home", "courses", "progress", "profile"];
+
+function readInitialTab(): TabId {
+  if (typeof window === "undefined") return "home";
+  try {
+    const param = new URLSearchParams(window.location.search).get("tab");
+    if (param && (VALID_TABS as readonly string[]).includes(param)) {
+      return param as TabId;
+    }
+    const stored = sessionStorage.getItem("quizzy_active_tab");
+    if (stored && (VALID_TABS as readonly string[]).includes(stored)) {
+      return stored as TabId;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return "home";
+}
+
+function consumeRouteBackFlag(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const flag = sessionStorage.getItem("quizzy_route_back") === "1";
+    if (flag) {
+      sessionStorage.removeItem("quizzy_route_back");
+    }
+    return flag;
+  } catch {
+    return false;
+  }
+}
 
 const TAB_ORDER: Record<TabId, number> = {
   home: 0,
@@ -109,21 +137,29 @@ export default function HomePage() {
     profile,
     loading: authLoading,
     firstName,
-    fullName,
     avatarUrl,
-    signOut,
-    updateProfile,
-    applyAccentPreview,
   } = useAuth();
 
-  const [navState, setNavState] = useState<{ tab: TabId; dir: number }>({
-    tab: "home",
-    dir: 1,
-  });
+  const [returningFromSubpage] = useState<boolean>(() =>
+    consumeRouteBackFlag()
+  );
+  const [navState, setNavState] = useState<{ tab: TabId; dir: number }>(() => ({
+    tab: readInitialTab(),
+    dir: returningFromSubpage ? -1 : 1,
+  }));
   const tab = navState.tab;
   const navDir = navState.dir;
 
   const switchTab = (next: TabId) => {
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem("quizzy_active_tab", next);
+        const targetUrl = next === "home" ? "/" : `/?tab=${next}`;
+        window.history.replaceState(window.history.state, "", targetUrl);
+      } catch {
+        // Ignore history/storage errors
+      }
+    }
     setNavState((prev) => {
       if (prev.tab === next) return prev;
       return {
@@ -156,6 +192,7 @@ export default function HomePage() {
     useState<CourseSummary | null>(null);
   const [modeChoice, setModeChoice] = useState<"tutor" | "exam">("tutor");
   const [examMinutes, setExamMinutes] = useState<number>(45);
+  const [showSavedSheet, setShowSavedSheet] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -171,20 +208,24 @@ export default function HomePage() {
     }
   }, [authLoading, user, profile, router]);
 
+  const userId = user?.id ?? null;
+  const isOnboarded = Boolean(profile?.onboarded);
+
   // Load courses & user attempt statistics
   useEffect(() => {
-    if (!user || !profile?.onboarded) return;
+    if (!userId || !isOnboarded) return;
     let active = true;
 
     async function loadDashboardData() {
       setLoadingCourses(true);
 
-      const { data: secData } = await supabase
-        .from("course_sections")
-        .select("id, course_code, section_title, questions")
-        .order("id", { ascending: true });
+      try {
+        const { data: secData } = await supabase
+          .from("course_sections")
+          .select("id, course_code, section_title, questions")
+          .order("id", { ascending: true });
 
-      if (!active) return;
+        if (!active) return;
 
       const grouped = new Map<string, CourseSummary>();
       (secData as CourseSection[] | null)?.forEach((sec) => {
@@ -232,7 +273,7 @@ export default function HomePage() {
           null;
 
         list.forEach((c) => {
-          const key = `quizzy_tutor_${user!.id}_${c.code.replace(/\s+/g, "_")}`;
+          const key = `quizzy_tutor_${userId}_${c.code.replace(/\s+/g, "_")}`;
           const raw = localStorage.getItem(key);
           if (raw) {
             try {
@@ -281,7 +322,7 @@ export default function HomePage() {
       const { data: attempts } = await supabase
         .from("question_attempts")
         .select("course_code, section_title, question_index, is_correct, created_at")
-        .eq("user_id", user!.id)
+        .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(400);
 
@@ -345,7 +386,7 @@ export default function HomePage() {
         .select(
           "id, course_code, course_title, mode, score, total_questions, accuracy_pct, elapsed_seconds, xp_earned, completed_at"
         )
-        .eq("user_id", user!.id)
+        .eq("user_id", userId)
         .order("completed_at", { ascending: false })
         .limit(20);
 
@@ -354,15 +395,16 @@ export default function HomePage() {
       if (historyRows) {
         setQuizHistory(historyRows as QuizHistoryItem[]);
       }
-
-      setLoadingCourses(false);
+      } finally {
+        if (active) setLoadingCourses(false);
+      }
     }
 
     loadDashboardData();
     return () => {
       active = false;
     };
-  }, [user, profile?.onboarded]);
+  }, [userId, isOnboarded]);
 
   const courses = useMemo(
     () =>
@@ -570,47 +612,42 @@ export default function HomePage() {
 
       {/* Main Content */}
       <main className="relative z-10 mx-auto w-full max-w-md flex-1 px-5 pt-6 pb-28">
-        {/* Top Greeting Header */}
-        <header className="mb-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={fullName}
-                referrerPolicy="no-referrer"
-                className="h-11 w-11 shrink-0 rounded-full object-cover border border-hairline"
-              />
-            ) : (
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-bold text-white">
-                {firstName.charAt(0).toUpperCase()}
+        {/* Top Greeting Header (hidden on Profile tab which has its own header) */}
+        {tab !== "profile" && (
+          <header className="mb-6 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <UserAvatar avatarUrl={avatarUrl} name={firstName} size="sm" />
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted-ink">
+                  {getTimeGreeting()}
+                </p>
+                <h1 className="truncate font-display text-xl font-extrabold text-ink">
+                  {firstName}
+                </h1>
               </div>
-            )}
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-ink">
-                {getTimeGreeting()}
-              </p>
-              <h1 className="truncate font-display text-xl font-extrabold text-ink">
-                {firstName}
-              </h1>
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={() => switchTab("progress")}
-            aria-label={`${profile.streak_count} day streak`}
-            className="accent-transition inline-flex shrink-0 items-center gap-2 rounded-full bg-accent-tint px-4 py-2.5 text-sm font-extrabold text-ink"
-          >
-            <HugeiconsIcon
-              icon={FireIcon}
-              size={18}
-              className="text-accent"
-            />
-            <span className="tabular-nums">{profile.streak_count}</span>
-          </button>
-        </header>
+            <button
+              type="button"
+              onClick={() => switchTab("progress")}
+              aria-label={`${profile.streak_count} day streak`}
+              className="accent-transition inline-flex shrink-0 items-center gap-2 rounded-full bg-accent-tint px-4 py-2.5 text-sm font-extrabold text-ink"
+            >
+              <HugeiconsIcon
+                icon={FireIcon}
+                size={18}
+                className="text-accent"
+              />
+              <span className="tabular-nums">{profile.streak_count}</span>
+            </button>
+          </header>
+        )}
 
-        <AnimatePresence mode="wait" initial={false} custom={navDir}>
+        <AnimatePresence
+          mode="wait"
+          initial={returningFromSubpage}
+          custom={navDir}
+        >
           <motion.div
             key={tab}
             custom={navDir}
@@ -618,7 +655,10 @@ export default function HomePage() {
             initial="enter"
             animate="center"
             exit="exit"
-            transition={{ duration: 0.19, ease: [0.22, 1, 0.36, 1] }}
+            transition={{
+              duration: returningFromSubpage ? 0.24 : 0.19,
+              ease: [0.22, 1, 0.36, 1],
+            }}
           >
         {/* TAB 1: HOME */}
         {tab === "home" && (
@@ -730,6 +770,16 @@ export default function HomePage() {
                     />
                   ))}
                 </div>
+              ) : courses.length === 0 ? (
+                <div className="rounded-[18px] border border-hairline bg-surface p-5 text-center">
+                  <p className="font-display text-sm font-extrabold text-ink">
+                    No courses yet for {profile.department}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-ink">
+                    We are curating department-specific packs. Switch department
+                    in Profile if you want to preview other courses.
+                  </p>
+                </div>
               ) : (
                 <div className="space-y-2.5">
                   {courses.slice(0, 4).map(renderCourseRow)}
@@ -750,7 +800,19 @@ export default function HomePage() {
                 {profile.school} · {profile.department} ({profile.level})
               </p>
             </div>
-            <div className="space-y-2.5">{courses.map(renderCourseRow)}</div>
+            {courses.length === 0 ? (
+              <div className="rounded-[18px] border border-hairline bg-surface p-6 text-center">
+                <p className="font-display text-base font-extrabold text-ink">
+                  No courses listed for {profile.department} yet
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-ink">
+                  Only courses matching your school, department, and level appear
+                  here so unrelated courses stay out of your way.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">{courses.map(renderCourseRow)}</div>
+            )}
           </div>
         )}
 
@@ -985,175 +1047,167 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* TAB 4: PROFILE & SETTINGS */}
+        {/* TAB 4: PROFILE */}
         {tab === "profile" && (
           <div className="space-y-5">
-            <div className="flex items-center gap-3.5 rounded-[18px] border border-hairline bg-surface p-4">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={fullName}
-                  referrerPolicy="no-referrer"
-                  className="h-14 w-14 rounded-full object-cover"
+            {/* Header with labeled Settings button */}
+            <header className="flex items-center justify-between gap-3">
+              <h1 className="font-display text-[28px] font-extrabold tracking-tight text-ink">
+                Profile
+              </h1>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  router.push("/settings");
+                }}
+                className="inline-flex items-center gap-2 rounded-full border border-ink/25 bg-surface-raised px-4 py-2 text-xs font-bold text-ink transition-transform active:scale-95"
+              >
+                <HugeiconsIcon icon={Settings02Icon} size={16} />
+                <span>Settings</span>
+              </button>
+            </header>
+
+            {/* Centered Avatar, Preferred Name, Studies & Edit Profile button */}
+            <div className="flex flex-col items-center pt-1 text-center">
+              <UserAvatar avatarUrl={avatarUrl} name={firstName} size="lg" />
+
+              <h2 className="mt-3 font-display text-[26px] font-extrabold leading-tight tracking-tight text-ink">
+                {firstName}
+              </h2>
+              <p className="mt-1 max-w-[300px] text-xs text-muted-ink">
+                {profile.school} · {profile.department} · {profile.level}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  router.push("/profile/edit");
+                }}
+                className="mt-4 rounded-full border border-ink/25 bg-surface-raised px-6 py-2.5 text-xs font-bold text-ink transition-transform active:scale-95"
+              >
+                Edit profile
+              </button>
+            </div>
+
+            {/* 3 Stat Cards */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
+                <p className="font-display text-[22px] font-extrabold tabular-nums text-ink">
+                  {profile.streak_count}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-muted-ink">
+                  day streak
+                </p>
+              </div>
+              <div className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
+                <p className="font-display text-[22px] font-extrabold tabular-nums text-ink">
+                  {profile.xp.toLocaleString()}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-muted-ink">
+                  XP
+                </p>
+              </div>
+              <div className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
+                <p className="font-display text-[22px] font-extrabold tabular-nums text-ink">
+                  {growthSummary.avgAccuracy}%
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-muted-ink">
+                  accuracy
+                </p>
+              </div>
+            </div>
+
+            {/* Grouped Navigation List */}
+            <div className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  switchTab("courses");
+                }}
+                className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+              >
+                <span className="text-sm font-semibold text-ink">
+                  Your courses
+                </span>
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={16}
+                  className="text-muted-ink"
                 />
-              ) : (
-                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-ink text-lg font-bold text-white">
-                  {firstName.charAt(0).toUpperCase()}
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <h2 className="truncate font-display text-lg font-extrabold text-ink">
-                  {fullName}
-                </h2>
-                <p className="truncate text-xs text-muted-ink">
-                  {profile.school} · {profile.department} · {profile.level}
-                </p>
-              </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  setShowSavedSheet(true);
+                }}
+                className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+              >
+                <span className="text-sm font-semibold text-ink">
+                  Saved questions
+                </span>
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={16}
+                  className="text-muted-ink"
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  switchTab("progress");
+                }}
+                className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+              >
+                <span className="text-sm font-semibold text-ink">
+                  Study history
+                </span>
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={16}
+                  className="text-muted-ink"
+                />
+              </button>
             </div>
 
-            {/* Favorite Color Picker */}
-            <div className="rounded-[18px] border border-hairline bg-surface p-4 space-y-3">
-              <div>
-                <p className="text-sm font-bold text-ink">Favorite color</p>
-                <p className="text-xs text-muted-ink">
-                  Changes your app and exam accent everywhere
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                {ACCENT_SWATCHES.map((swatch) => {
-                  const active =
-                    profile.accent_color.toLowerCase() ===
-                    swatch.hex.toLowerCase();
-                  return (
-                    <button
-                      key={swatch.id}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic("tap", profile.haptics_enabled);
-                        applyAccentPreview(swatch.hex);
-                        updateProfile({ accent_color: swatch.hex });
-                      }}
-                      aria-label={`Set favorite color to ${swatch.name}`}
-                      className={`flex h-9 w-9 items-center justify-center rounded-full transition-transform active:scale-90 ${
-                        active
-                          ? "ring-2 ring-ink ring-offset-2 ring-offset-surface"
-                          : ""
-                      }`}
-                      style={{ backgroundColor: swatch.hex }}
-                    >
-                      {active && (
-                        <HugeiconsIcon
-                          icon={Tick02Icon}
-                          size={15}
-                          style={{ color: swatch.onAccent }}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* School, Department & Level */}
-            <div className="rounded-[18px] border border-hairline bg-surface p-4 space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-ink mb-1.5">
-                  School
-                </label>
-                <SelectField
-                  surface="paper"
-                  value={profile.school}
-                  onChange={(e) => updateProfile({ school: e.target.value })}
-                >
-                  {SCHOOLS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ink mb-1.5">
-                  Department
-                </label>
-                <SelectField
-                  surface="paper"
-                  value={profile.department}
-                  onChange={(e) => updateProfile({ department: e.target.value })}
-                >
-                  {FUTA_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ink mb-1.5">
-                  Level
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {LEVELS.map((lvl) => (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => updateProfile({ level: lvl })}
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
-                        profile.level === lvl
-                          ? "bg-ink text-white"
-                          : "bg-paper text-ink border border-hairline"
-                      }`}
-                    >
-                      {lvl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Preferences: Android Haptics */}
-            <div className="rounded-[18px] border border-hairline bg-surface divide-y divide-hairline">
-              <div className="flex items-center justify-between p-4">
-                <div>
-                  <p className="text-sm font-bold text-ink">Haptic feedback</p>
-                  <p className="text-xs text-muted-ink">
-                    Subtle vibration on taps and checks (Android)
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={profile.haptics_enabled}
-                  aria-label="Toggle haptic feedback"
-                  onClick={() => {
-                    const nextVal = !profile.haptics_enabled;
-                    if (nextVal) {
-                      triggerHaptic("correct", true);
-                    }
-                    updateProfile({ haptics_enabled: nextVal });
-                  }}
-                  className={`relative h-7 w-12 rounded-full transition-colors ${
-                    profile.haptics_enabled ? "bg-accent" : "bg-chip"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                      profile.haptics_enabled ? "left-6" : "left-1"
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-
+            {/* Go Premium Teaser Card */}
             <button
               type="button"
-              onClick={signOut}
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-hairline bg-surface py-3.5 text-sm font-bold text-danger"
+              onClick={() => {
+                triggerHaptic("tap", profile.haptics_enabled);
+                router.push("/subscription");
+              }}
+              className="w-full rounded-[20px] bg-card-strong p-5 text-left text-[#F4F1EC] shadow-sm transition-transform active:scale-[0.98]"
             >
-              <HugeiconsIcon icon={Logout01Icon} size={17} />
-              <span>Sign out</span>
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <p className="font-display text-lg font-extrabold tracking-tight">
+                    {profile.plan === "premium"
+                      ? "Premium active"
+                      : "Go Premium"}
+                  </p>
+                  <p className="text-xs leading-relaxed text-[#F4F1EC]/75">
+                    {profile.plan === "premium" && profile.plan_renews_at
+                      ? `Renews ${formatShortDate(profile.plan_renews_at)}`
+                      : "Past question archive, offline mode and weak-topic insights."}
+                  </p>
+                </div>
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                  style={{
+                    backgroundColor: "var(--accent-on-dark)",
+                    color: "var(--on-accent-dark)",
+                  }}
+                >
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+                </span>
+              </div>
             </button>
           </div>
         )}
@@ -1325,7 +1379,7 @@ export default function HomePage() {
                         onClick={() => setExamMinutes(mins)}
                         className={`rounded-full px-3 py-1 text-xs font-bold ${
                           examMinutes === mins
-                            ? "bg-ink text-white"
+                            ? "bg-ink text-paper"
                             : "bg-paper text-ink"
                         }`}
                       >
@@ -1400,9 +1454,46 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => setFormatInfoCourse(null)}
-                className="mt-5 w-full rounded-full bg-ink py-3.5 text-sm font-bold text-white"
+                className="mt-5 w-full rounded-full bg-ink py-3.5 text-sm font-bold text-paper"
               >
                 Okay, got it
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Saved Questions Info Sheet */}
+      <AnimatePresence>
+        {showSavedSheet && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowSavedSheet(false)}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-[2px]"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 300, damping: 30 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-t-[26px] bg-paper p-6 text-ink shadow-2xl"
+            >
+              <div className="mx-auto mb-4 h-1.5 w-11 rounded-full bg-ink/15" />
+              <h2 className="font-display text-xl font-bold">Saved questions</h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted-ink">
+                Bookmarking tricky questions for quick revision is coming soon.
+                For now, your weakest topics and completed quiz history live in
+                Progress.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowSavedSheet(false)}
+                className="mt-5 w-full rounded-full bg-ink py-3.5 text-sm font-bold text-paper"
+              >
+                Got it
               </button>
             </motion.div>
           </motion.div>

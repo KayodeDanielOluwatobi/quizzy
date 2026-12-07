@@ -6,12 +6,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { getAccentSwatch } from "@/lib/brand";
-import type { UserProfile } from "@/types/quiz";
+import type { ThemePreference, UserProfile } from "@/types/quiz";
 
 interface RecordAttemptInput {
   courseCode: string;
@@ -29,13 +30,17 @@ interface AuthContextValue {
   loading: boolean;
   firstName: string;
   fullName: string;
+  googleName: string;
   avatarUrl: string | null;
+  resolvedTheme: "light" | "dark";
+  usdNgnRate: number;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
   signInWithGoogleIdToken: (idToken: string, nonce?: string) => Promise<boolean>;
   signOut: () => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<UserProfile | null>;
   applyAccentPreview: (hex: string) => void;
+  applyThemePreview: (theme: ThemePreference) => void;
   recordAttempt: (input: RecordAttemptInput) => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -77,14 +82,77 @@ function getYesterdayKey(): string {
   return getLocalDateKey(d);
 }
 
-function applyCssAccent(hex?: string | null) {
+function resolveEffectiveTheme(pref?: ThemePreference | null): "light" | "dark" {
+  if (pref === "dark") return "dark";
+  if (
+    pref === "auto" &&
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  ) {
+    return "dark";
+  }
+  return "light";
+}
+
+function applyCssAccent(
+  hex?: string | null,
+  resolvedTheme: "light" | "dark" = "light"
+) {
   if (typeof document === "undefined") return;
   const swatch = getAccentSwatch(hex);
   const root = document.documentElement;
-  root.style.setProperty("--accent", swatch.hex);
-  root.style.setProperty("--accent-tint", swatch.tint);
-  root.style.setProperty("--on-accent", swatch.onAccent);
-  root.style.setProperty("--accent-glow", swatch.glow);
+  const isDark = resolvedTheme === "dark";
+  const isBlack = swatch.id === "black";
+
+  if (isDark && isBlack) {
+    root.style.setProperty("--accent", "#F4F1EC");
+    root.style.setProperty("--accent-tint", "rgba(244, 241, 236, 0.14)");
+    root.style.setProperty("--on-accent", "#14130F");
+    root.style.setProperty("--accent-glow", "rgba(244, 241, 236, 0.14)");
+  } else {
+    root.style.setProperty("--accent", swatch.hex);
+    root.style.setProperty(
+      "--accent-tint",
+      isDark ? `color-mix(in srgb, ${swatch.hex} 18%, #1E1C18)` : swatch.tint
+    );
+    root.style.setProperty("--on-accent", swatch.onAccent);
+    root.style.setProperty("--accent-glow", swatch.glow);
+  }
+
+  root.style.setProperty(
+    "--accent-on-dark",
+    isBlack ? "#FFFFFF" : swatch.hex
+  );
+  root.style.setProperty(
+    "--on-accent-dark",
+    isBlack ? "#1C1B19" : swatch.onAccent
+  );
+}
+
+function applyThemeToDom(
+  pref?: ThemePreference | null,
+  accentHex?: string | null
+): "light" | "dark" {
+  const safePref: ThemePreference =
+    pref === "dark" || pref === "auto" ? pref : "light";
+  const resolved = resolveEffectiveTheme(safePref);
+
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.theme = resolved;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", resolved === "dark" ? "#14130F" : "#F4F1EC");
+    }
+  }
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem("quizzy_theme", safePref);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  applyCssAccent(accentHex, resolved);
+  return resolved;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -92,62 +160,144 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+  const [usdNgnRate, setUsdNgnRate] = useState<number>(1400);
+  const loadedProfileUserRef = useRef<string | null>(null);
 
-  const loadOrCreateProfile = useCallback(async (userId: string) => {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .maybeSingle();
+  // Prefetch live USD-to-NGN rate on startup and cache for 6 hours
+  useEffect(() => {
+    let active = true;
+    const fxCacheKey = "quizzy_usd_ngn_fx";
+    const ttlMs = 6 * 60 * 60 * 1000;
 
-    if (error) {
-      return null;
+    async function loadFxRate() {
+      if (typeof window !== "undefined") {
+        try {
+          const raw = localStorage.getItem(fxCacheKey);
+          if (raw) {
+            const parsed = JSON.parse(raw) as { rate?: number; ts?: number };
+            if (
+              typeof parsed.rate === "number" &&
+              parsed.rate > 100 &&
+              typeof parsed.ts === "number" &&
+              Date.now() - parsed.ts < ttlMs
+            ) {
+              const cachedRate = parsed.rate;
+              await Promise.resolve();
+              if (active) setUsdNgnRate(cachedRate);
+              return;
+            }
+          }
+        } catch {
+          // Ignore invalid cache
+        }
+      }
+
+      try {
+        const res = await fetch("/api/fx/usd-ngn");
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as { rate?: number };
+        if (typeof data.rate === "number" && data.rate > 100 && active) {
+          setUsdNgnRate(data.rate);
+          if (typeof window !== "undefined") {
+            try {
+              localStorage.setItem(
+                fxCacheKey,
+                JSON.stringify({ rate: data.rate, ts: Date.now() })
+              );
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
+        }
+      } catch {
+        // Keep default 1400 fallback
+      }
     }
 
-    if (data) {
-      const p = data as UserProfile;
-      // Reset daily count visually if last_study_date is not today
-      const today = getLocalDateKey();
-      const normalized: UserProfile =
-        p.last_study_date === today
-          ? p
-          : { ...p, daily_questions_count: 0 };
-      setProfile(normalized);
-      applyCssAccent(normalized.accent_color);
-      return normalized;
-    }
-
-    const defaultRow: Partial<UserProfile> & { id: string } = {
-      id: userId,
-      school: "FUTA, Akure",
-      department: "Electrical and Electronics Engineering",
-      level: "300L",
-      gender: "prefer_not_to_say",
-      accent_color: "#FF6A2B",
-      pidgin_mode: true,
-      haptics_enabled: true,
-      xp: 0,
-      streak_count: 0,
-      last_study_date: null,
-      daily_questions_count: 0,
-      daily_goal: 10,
-      onboarded: false,
+    void loadFxRate();
+    return () => {
+      active = false;
     };
-
-    const { data: inserted } = await supabase
-      .from("profiles")
-      .upsert(defaultRow)
-      .select("*")
-      .single();
-
-    if (inserted) {
-      const p = inserted as UserProfile;
-      setProfile(p);
-      applyCssAccent(p.accent_color);
-      return p;
-    }
-    return null;
   }, []);
+
+  const loadOrCreateProfile = useCallback(
+    async (userId: string, authUser?: User | null) => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (error) {
+        return null;
+      }
+
+      const { firstName: defaultFirst, fullName: defaultFull } = extractNames(
+        authUser ?? null
+      );
+
+      if (data) {
+        const p = data as UserProfile;
+        // Reset daily count visually if last_study_date is not today
+        const today = getLocalDateKey();
+        const normalized: UserProfile = {
+          ...p,
+          theme: p.theme || "light",
+          plan: p.plan || "free",
+          notifications_enabled: Boolean(p.notifications_enabled),
+          preferred_name: p.preferred_name ?? (defaultFirst || null),
+          google_name: p.google_name ?? (defaultFull || null),
+          daily_questions_count:
+            p.last_study_date === today ? p.daily_questions_count : 0,
+        };
+        setProfile(normalized);
+        loadedProfileUserRef.current = userId;
+        setResolvedTheme(
+          applyThemeToDom(normalized.theme, normalized.accent_color)
+        );
+        return normalized;
+      }
+
+      const defaultRow: Partial<UserProfile> & { id: string } = {
+        id: userId,
+        preferred_name: defaultFirst || "Scholar",
+        google_name: defaultFull || null,
+        school: "FUTA, Akure",
+        department: "Electrical and Electronics Engineering",
+        level: "300L",
+        gender: "prefer_not_to_say",
+        accent_color: "#FF6A2B",
+        theme: "light",
+        plan: "free",
+        notifications_enabled: false,
+        pidgin_mode: true,
+        haptics_enabled: true,
+        xp: 0,
+        streak_count: 0,
+        last_study_date: null,
+        daily_questions_count: 0,
+        daily_goal: 10,
+        onboarded: false,
+      };
+
+      const { data: inserted } = await supabase
+        .from("profiles")
+        .upsert(defaultRow)
+        .select("*")
+        .single();
+
+      if (inserted) {
+        const p = inserted as UserProfile;
+        setProfile(p);
+        loadedProfileUserRef.current = userId;
+        setResolvedTheme(applyThemeToDom(p.theme, p.accent_color));
+        return p;
+      }
+      return null;
+    },
+    []
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -160,10 +310,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const currentSession = data.session ?? null;
         setSession(currentSession);
         if (currentSession?.user?.id) {
-          await loadOrCreateProfile(currentSession.user.id);
+          await loadOrCreateProfile(currentSession.user.id, currentSession.user);
         } else {
           setProfile(null);
-          applyCssAccent("#FF6A2B");
+          setResolvedTheme(applyThemeToDom("light", "#FF6A2B"));
         }
       } catch (err) {
         if (mounted) {
@@ -180,16 +330,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
       setSession(nextSession);
-      if (nextSession?.user?.id) {
-        await loadOrCreateProfile(nextSession.user.id);
-      } else {
+
+      const nextUserId = nextSession?.user?.id ?? null;
+      if (!nextUserId) {
+        loadedProfileUserRef.current = null;
         setProfile(null);
-        applyCssAccent("#FF6A2B");
+        setResolvedTheme(applyThemeToDom("light", "#FF6A2B"));
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+
+      // Skip redundant profile fetch on background JWT refresh if already loaded
+      if (
+        event === "TOKEN_REFRESHED" &&
+        loadedProfileUserRef.current === nextUserId
+      ) {
+        setLoading(false);
+        return;
+      }
+
+      // Defer Supabase DB queries outside onAuthStateChange to prevent auth lock deadlock
+      setTimeout(() => {
+        if (!mounted) return;
+        void loadOrCreateProfile(nextUserId, nextSession?.user).finally(() => {
+          if (mounted) setLoading(false);
+        });
+      }, 0);
     });
 
     return () => {
@@ -198,9 +367,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadOrCreateProfile]);
 
-  const applyAccentPreview = useCallback((hex: string) => {
-    applyCssAccent(hex);
-    setProfile((prev) => (prev ? { ...prev, accent_color: hex } : prev));
+  const activeThemePref: ThemePreference = profile?.theme || "light";
+  const activeAccentHex = profile?.accent_color || "#FF6A2B";
+
+  useEffect(() => {
+    if (activeThemePref !== "auto" || typeof window === "undefined") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => {
+      setResolvedTheme(applyThemeToDom("auto", activeAccentHex));
+    };
+    mq.addEventListener("change", handleChange);
+    return () => mq.removeEventListener("change", handleChange);
+  }, [activeThemePref, activeAccentHex]);
+
+  const applyAccentPreview = useCallback(
+    (hex: string) => {
+      setProfile((prev) => {
+        const themePref = prev?.theme || "light";
+        setResolvedTheme(applyThemeToDom(themePref, hex));
+        return prev ? { ...prev, accent_color: hex } : prev;
+      });
+    },
+    []
+  );
+
+  const applyThemePreview = useCallback((theme: ThemePreference) => {
+    setProfile((prev) => {
+      const hex = prev?.accent_color || "#FF6A2B";
+      setResolvedTheme(applyThemeToDom(theme, hex));
+      return prev ? { ...prev, theme } : prev;
+    });
   }, []);
 
   const updateProfile = useCallback(
@@ -208,8 +404,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userId = session?.user?.id;
       if (!userId) return null;
 
-      if (patch.accent_color) {
-        applyCssAccent(patch.accent_color);
+      if (patch.accent_color || patch.theme) {
+        setResolvedTheme(
+          applyThemeToDom(
+            patch.theme ?? profile?.theme ?? "light",
+            patch.accent_color ?? profile?.accent_color ?? "#FF6A2B"
+          )
+        );
       }
 
       const { data, error } = await supabase
@@ -225,12 +426,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!error && data) {
         const updated = data as UserProfile;
         setProfile(updated);
-        applyCssAccent(updated.accent_color);
+        setResolvedTheme(applyThemeToDom(updated.theme, updated.accent_color));
         return updated;
       }
       return null;
     },
-    [session?.user?.id]
+    [session?.user?.id, profile?.theme, profile?.accent_color]
   );
 
   const recordAttempt = useCallback(
@@ -291,9 +492,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = useCallback(async () => {
     if (session?.user?.id) {
-      await loadOrCreateProfile(session.user.id);
+      await loadOrCreateProfile(session.user.id, session.user);
     }
-  }, [session?.user?.id, loadOrCreateProfile]);
+  }, [session?.user, loadOrCreateProfile]);
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
@@ -342,12 +543,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) {
       setAuthError(error.message);
     }
+    loadedProfileUserRef.current = null;
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem("quizzy_active_tab");
+      } catch {
+        // Ignore storage errors
+      }
+    }
     setProfile(null);
-    applyCssAccent("#FF6A2B");
+    setResolvedTheme(applyThemeToDom("light", "#FF6A2B"));
   }, []);
 
   const user = session?.user ?? null;
-  const { firstName, fullName } = useMemo(() => extractNames(user), [user]);
+  const { firstName: googleFirstName, fullName: googleFullName } = useMemo(
+    () => extractNames(user),
+    [user]
+  );
+  const firstName =
+    (profile?.preferred_name || "").trim().slice(0, 30) ||
+    googleFirstName ||
+    "Scholar";
+  const googleName = profile?.google_name || googleFullName;
+  const fullName = firstName;
   const avatarUrl =
     (user?.user_metadata?.avatar_url as string | undefined) ||
     (user?.user_metadata?.picture as string | undefined) ||
@@ -361,13 +579,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loading,
       firstName,
       fullName,
+      googleName,
       avatarUrl,
+      resolvedTheme,
+      usdNgnRate,
       authError,
       signInWithGoogle,
       signInWithGoogleIdToken,
       signOut,
       updateProfile,
       applyAccentPreview,
+      applyThemePreview,
       recordAttempt,
       refreshProfile,
     }),
@@ -378,13 +600,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loading,
       firstName,
       fullName,
+      googleName,
       avatarUrl,
+      resolvedTheme,
+      usdNgnRate,
       authError,
       signInWithGoogle,
       signInWithGoogleIdToken,
       signOut,
       updateProfile,
       applyAccentPreview,
+      applyThemePreview,
       recordAttempt,
       refreshProfile,
     ]
