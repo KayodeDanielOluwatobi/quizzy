@@ -36,13 +36,14 @@ const PIDGIN_CORRECT_OPENERS: OpenerOption[] = [
   { id: "pc4", text: "perfect 🥹" },
   { id: "pc5", text: "you sabi" },
   { id: "pc6", text: "iwe futasu 🙌", futaOnly: true },
-  { id: "pc7", text: "sharp brain ooo 🔥" },
+  { id: "pc7", text: "sharp🔥" },
   { id: "pc8", text: "e don set, you try" },
   { id: "pc9", text: "ehen, that's the one 😎" },
   { id: "pc10", text: "clean work 🙌" },
-  { id: "pc11", text: "who sent you? 😂 correct!" },
+  { id: "pc11", text: "correct!" },
   { id: "pc12", text: "omo, na you be the guy", gender: "guy" },
   { id: "pc13", text: "omo, na you be the girl", gender: "girl" },
+  { id: "pc14", text: "ogbonn!" },
 ];
 
 const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
@@ -50,22 +51,22 @@ const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
   { id: "pw2", text: "ahhhh, rara ooo 💀" },
   { id: "pw3", text: "no jhor 😭" },
   { id: "pw4", text: "no nauuu 😭" },
-  { id: "pw5", text: "burst my brain 😂😂😂" },
+  { id: "pw5", text: "burst my brain 😂" },
   { id: "pw6", text: "uhnnn 🤨" },
   { id: "pw7", text: "hmmm, no 🌚" },
   {
     id: "pw8",
-    text: "you just dey gbaaaa 😂😂😭. Sorry, just kidding for real...",
+    text: "you dey gb___ 😂😂😭. Sorry, just kidding for real...",
     easyOnly: true,
   },
   { id: "pw9", text: "let's be guided ooo, ehnehn" },
   { id: "pw10", text: "iwe futasuuuu 😂😂, but no...", futaOnly: true },
-  { id: "pw11", text: "fokonbale guy, no be like that 😂", gender: "guy" },
+  { id: "pw11", text: "fokonbale guy, no be like that...", gender: "guy" },
   { id: "pw12", text: "hmm... o tun gbe mi de be..." },
-  { id: "pw13", text: "abeg, try again 😭" },
+  { id: "pw13", text: "abeg, no oo 😭" },
   { id: "pw14", text: "e no reach there o 💀" },
   { id: "pw15", text: "close, but not that one 🌚" },
-  { id: "pw16", text: "ah ah, wetin happen? 😂" },
+  { id: "pw16", text: "ah ah, wetin happen? 😂", easyOnly: true },
   { id: "pw17", text: "omo, make we go back small, no stress" },
 ];
 
@@ -175,7 +176,7 @@ async function callGemini(
   try {
     const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       contents: prompt,
       config: {
         temperature: 0.78,
@@ -339,7 +340,7 @@ export async function POST(req: Request) {
     }
 
     const toneNote = pidginMode
-      ? `Warm, relatable Nigerian university academic mentor (mix light, natural Nigerian warmth like "ooo" or "ehnehn" sparingly without overdoing it, and keep the biochemistry 100% accurate and clear).`
+      ? `Warm, relatable Nigerian university academic mentor (mix light, natural Nigerian warmth like "ooo" or "ehnehn" sparingly without overdoing it, and keep the subject matter 100% accurate and clear).`
       : `Warm, encouraging university academic mentor using clear plain English.`;
 
     const prompt = `You are Quizzy's Academic Companion.

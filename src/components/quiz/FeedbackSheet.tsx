@@ -36,7 +36,7 @@ export function FeedbackSheet({
         aria-hidden="true"
       />
 
-      <div className="glass-light flex max-h-[48dvh] flex-col rounded-[26px] p-5">
+      <div className="glass-sheet flex max-h-[48dvh] flex-col rounded-[26px] p-5">
         <div className="custom-scrollbar flex-1 overflow-y-auto pr-1">
           {isLoading && !feedback ? (
             <div className="flex items-center gap-2 py-4">

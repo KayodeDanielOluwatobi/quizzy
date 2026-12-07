@@ -3,7 +3,29 @@
 import React from "react";
 
 const TOKEN_REGEX =
-  /(Cn\(H2O\)n|C6H12O6|C3H3O3-|CH3|CH2|COO-|OH-|H2O2|H2O|CO2|O2|FADH2|NADP\+|NAD\+|Mg2\+|Mn2\+|Fe2\+|Fe3\+|Ca2\+|Zn2\+|Cu2\+|K\+|H\+|PPi|Pi|delta G°'|delta G|<=>|->)/g;
+  /(Cn\(H2O\)n|C3H3O3-|NADP\+|NAD\+|Mg2\+|Mn2\+|Fe2\+|Fe3\+|Ca2\+|Zn2\+|Cu2\+|K\+|H\+|PPi|Pi|COO-|OH-|delta G°'|delta G|<=>|->|\b(?:[A-Z][a-z]?\d*){2,}\b|\b[A-Z][a-z]?\d+\b)/g;
+
+const FORMULA_PART_REGEX = /([A-Z][a-z]?)(\d*)/g;
+
+function renderGeneralFormula(formula: string, key: number): React.ReactNode {
+  const nodes: React.ReactNode[] = [];
+  let idx = 0;
+  let match: RegExpExecArray | null;
+  FORMULA_PART_REGEX.lastIndex = 0;
+
+  while ((match = FORMULA_PART_REGEX.exec(formula)) !== null) {
+    const [, elem, count] = match;
+    if (!elem) continue;
+    nodes.push(
+      <React.Fragment key={`${key}-${idx++}`}>
+        {elem}
+        {count ? <sub>{count}</sub> : null}
+      </React.Fragment>
+    );
+  }
+
+  return <span key={key}>{nodes}</span>;
+}
 
 function renderToken(token: string, key: number): React.ReactNode {
   switch (token) {
@@ -13,29 +35,11 @@ function renderToken(token: string, key: number): React.ReactNode {
           C<sub>n</sub>(H<sub>2</sub>O)<sub>n</sub>
         </span>
       );
-    case "C6H12O6":
-      return (
-        <span key={key}>
-          C<sub>6</sub>H<sub>12</sub>O<sub>6</sub>
-        </span>
-      );
     case "C3H3O3-":
       return (
         <span key={key}>
           C<sub>3</sub>H<sub>3</sub>O<sub>3</sub>
           <sup>&minus;</sup>
-        </span>
-      );
-    case "CH3":
-      return (
-        <span key={key}>
-          CH<sub>3</sub>
-        </span>
-      );
-    case "CH2":
-      return (
-        <span key={key}>
-          CH<sub>2</sub>
         </span>
       );
     case "COO-":
@@ -48,36 +52,6 @@ function renderToken(token: string, key: number): React.ReactNode {
       return (
         <span key={key}>
           OH<sup>&minus;</sup>
-        </span>
-      );
-    case "H2O2":
-      return (
-        <span key={key}>
-          H<sub>2</sub>O<sub>2</sub>
-        </span>
-      );
-    case "H2O":
-      return (
-        <span key={key}>
-          H<sub>2</sub>O
-        </span>
-      );
-    case "CO2":
-      return (
-        <span key={key}>
-          CO<sub>2</sub>
-        </span>
-      );
-    case "O2":
-      return (
-        <span key={key}>
-          O<sub>2</sub>
-        </span>
-      );
-    case "FADH2":
-      return (
-        <span key={key}>
-          FADH<sub>2</sub>
         </span>
       );
     case "NADP+":
@@ -171,6 +145,14 @@ function renderToken(token: string, key: number): React.ReactNode {
     case "->":
       return <span key={key}>&rarr;</span>;
     default:
+      if (
+        /\d/.test(token) &&
+        !/^(G6P|F6P|G1P|R5P|E4P|F1P|Q\d+[a-z]?|C\d+|BCH|EEE|MTH|GET|ANA)$/i.test(
+          token
+        )
+      ) {
+        return renderGeneralFormula(token, key);
+      }
       return token;
   }
 }

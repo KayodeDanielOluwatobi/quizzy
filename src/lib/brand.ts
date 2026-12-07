@@ -100,13 +100,33 @@ export const SCHOOLS = [
   { id: "UNILAG, Lagos", short: "U", name: "UNILAG, Lagos", isFuta: false },
   { id: "OAU, Ile-Ife", short: "O", name: "OAU, Ile-Ife", isFuta: false },
   { id: "UI, Ibadan", short: "I", name: "UI, Ibadan", isFuta: false },
-  { id: "Other University", short: "S", name: "Other University", isFuta: false },
+  { id: "UNN, Nsukka", short: "N", name: "UNN, Nsukka", isFuta: false },
+  { id: "ABU, Zaria", short: "A", name: "ABU, Zaria", isFuta: false },
+  { id: "UNILORIN, Ilorin", short: "L", name: "UNILORIN, Ilorin", isFuta: false },
+  { id: "UNIBEN, Benin", short: "B", name: "UNIBEN, Benin", isFuta: false },
+  { id: "UNIPORT, Port Harcourt", short: "P", name: "UNIPORT, Port Harcourt", isFuta: false },
+  { id: "LASU, Lagos", short: "S", name: "LASU, Lagos", isFuta: false },
+  { id: "FUNAAB, Abeokuta", short: "F", name: "FUNAAB, Abeokuta", isFuta: false },
+  { id: "FUTMINNA, Minna", short: "M", name: "FUTMINNA, Minna", isFuta: false },
+  { id: "FUTO, Owerri", short: "O", name: "FUTO, Owerri", isFuta: false },
+  { id: "BUK, Kano", short: "K", name: "BUK, Kano", isFuta: false },
+  { id: "AAUA, Akungba", short: "A", name: "AAUA, Akungba", isFuta: false },
+  { id: "EKSU, Ado-Ekiti", short: "E", name: "EKSU, Ado-Ekiti", isFuta: false },
+  { id: "Covenant University", short: "C", name: "Covenant University", isFuta: false },
+  { id: "Other University", short: "U", name: "Other University", isFuta: false },
 ];
+
+export interface CourseEligibility {
+  schoolContains?: string;
+  departments?: string[];
+  levels?: string[];
+}
 
 export interface CourseMeta {
   title: string;
   format: "cbt" | "theory" | "practical";
   deptBadge: string;
+  eligibility?: CourseEligibility;
 }
 
 export const COURSE_METADATA: Record<string, CourseMeta> = {
@@ -114,6 +134,11 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Carbohydrate Metabolism",
     format: "theory",
     deptBadge: "BCH",
+    eligibility: {
+      schoolContains: "FUTA",
+      departments: ["Physiology"],
+      levels: ["300L"],
+    },
   },
   "BCH 201": {
     title: "Biochemistry",
@@ -141,4 +166,43 @@ export function getCourseMeta(code: string, fallbackTitle: string): CourseMeta {
     format: "cbt",
     deptBadge: badge,
   };
+}
+
+export function isCourseEligibleForProfile(
+  code: string,
+  profile: { school?: string; department?: string; level?: string } | null
+): boolean {
+  const meta = COURSE_METADATA[code];
+  const rule = meta?.eligibility;
+  if (!rule) return true;
+  if (!profile) return false;
+
+  if (
+    rule.schoolContains &&
+    !(profile.school || "")
+      .toUpperCase()
+      .includes(rule.schoolContains.toUpperCase())
+  ) {
+    return false;
+  }
+
+  if (
+    rule.departments &&
+    !rule.departments.some(
+      (d) => d.toLowerCase() === (profile.department || "").toLowerCase()
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    rule.levels &&
+    !rule.levels.some(
+      (l) => l.toLowerCase() === (profile.level || "").toLowerCase()
+    )
+  ) {
+    return false;
+  }
+
+  return true;
 }

@@ -19,7 +19,23 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: `${APP_NAME} · ${APP_TAGLINE}`,
   description:
-    "Questions tailored to your school, faculty, and department. Learn in stacked order with friendly explanations, real source references, and daily streaks.",
+    "Learn smarter, remember deeper, and walk into every exam ready.",
+  applicationName: APP_NAME,
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: APP_NAME,
+  },
 };
 
 export const viewport: Viewport = {

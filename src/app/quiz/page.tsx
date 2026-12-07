@@ -198,8 +198,8 @@ function QuizWorkspace() {
             <span>{formatTimer(timeLeft)}</span>
           </div>
         ) : (
-          <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip px-3 py-1.5 text-xs font-bold text-ink">
-            <HugeiconsIcon icon={FireIcon} size={13} className="text-accent" />
+          <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip px-3.5 py-2 text-xs sm:text-sm font-extrabold text-ink">
+            <HugeiconsIcon icon={FireIcon} size={16} className="text-accent" />
             <span className="tabular-nums">{streakCount} day streak</span>
           </div>
         )}
@@ -211,10 +211,13 @@ function QuizWorkspace() {
           isChecked ? "pb-[52dvh]" : "pb-28"
         }`}
       >
-        {/* Eyebrow: Course + Module + non-CBT badge */}
+        {/* Eyebrow: Course + Module + Q position + non-CBT badge */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-muted-ink">
-            {courseCode} · {activeItem.sectionTitle}
+            {courseCode} · {activeItem.sectionTitle} ·{" "}
+            <span className="tabular-nums text-ink">
+              {currentIdx + 1}/{totalQuestions}
+            </span>
           </p>
           {courseFormat !== "cbt" && (
             <span className="rounded-full bg-accent-tint px-2.5 py-0.5 text-[10px] font-bold text-ink">

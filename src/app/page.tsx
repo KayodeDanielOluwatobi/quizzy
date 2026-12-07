@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -21,12 +21,15 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
+import { SelectField } from "@/components/SelectField";
 import {
   ACCENT_SWATCHES,
   CHOWDECK_GREETINGS,
   FUTA_DEPARTMENTS,
   LEVELS,
+  SCHOOLS,
   getCourseMeta,
+  isCourseEligibleForProfile,
 } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
 import type { CourseSection, CourseSummary } from "@/types/quiz";
@@ -63,7 +66,7 @@ export default function HomePage() {
   } = useAuth();
 
   const [tab, setTab] = useState<TabId>("home");
-  const [courses, setCourses] = useState<CourseSummary[]>([]);
+  const [allCourses, setAllCourses] = useState<CourseSummary[]>([]);
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [courseAccuracy, setCourseAccuracy] = useState<Record<string, number>>({});
   const [topicStats, setTopicStats] = useState<TopicProgress[]>([]);
@@ -149,7 +152,7 @@ export default function HomePage() {
         if (b.code === "BCH 301") return 1;
         return a.code.localeCompare(b.code);
       });
-      setCourses(list);
+      setAllCourses(list);
 
       // Read local Tutor Mode resume checkpoints
       if (typeof window !== "undefined") {
@@ -271,6 +274,12 @@ export default function HomePage() {
       active = false;
     };
   }, [user, profile?.onboarded]);
+
+  const courses = useMemo(
+    () =>
+      allCourses.filter((c) => isCourseEligibleForProfile(c.code, profile)),
+    [allCourses, profile]
+  );
 
   if (authLoading) {
     return (
@@ -445,11 +454,11 @@ export default function HomePage() {
             type="button"
             onClick={() => setTab("progress")}
             aria-label={`${profile.streak_count} day streak`}
-            className="accent-transition inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent-tint px-3.5 py-2 text-xs font-extrabold text-ink"
+            className="accent-transition inline-flex shrink-0 items-center gap-2 rounded-full bg-accent-tint px-4 py-2.5 text-sm font-extrabold text-ink"
           >
             <HugeiconsIcon
               icon={FireIcon}
-              size={15}
+              size={18}
               className="text-accent"
             />
             <span className="tabular-nums">{profile.streak_count}</span>
@@ -730,23 +739,40 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Department & Level */}
+            {/* School, Department & Level */}
             <div className="rounded-[18px] border border-hairline bg-surface p-4 space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-ink mb-1.5">
+                  School
+                </label>
+                <SelectField
+                  surface="paper"
+                  value={profile.school}
+                  onChange={(e) => updateProfile({ school: e.target.value })}
+                >
+                  {SCHOOLS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-ink mb-1.5">
                   Department
                 </label>
-                <select
+                <SelectField
+                  surface="paper"
                   value={profile.department}
                   onChange={(e) => updateProfile({ department: e.target.value })}
-                  className="w-full rounded-[12px] border border-hairline bg-paper px-3 py-2.5 text-sm font-semibold text-ink"
                 >
                   {FUTA_DEPARTMENTS.map((dept) => (
                     <option key={dept} value={dept}>
                       {dept}
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </div>
 
               <div>

@@ -14,6 +14,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { FutaIllustration } from "@/components/FutaIllustration";
+import { SelectField } from "@/components/SelectField";
 import {
   ACCENT_SWATCHES,
   FUTA_DEPARTMENTS,
@@ -165,48 +166,23 @@ export default function OnboardingPage() {
 
               {/* School */}
               <div className="space-y-2">
-                <label className="block text-xs font-bold text-ink">
+                <label
+                  htmlFor="school-select"
+                  className="block text-xs font-bold text-ink"
+                >
                   School
                 </label>
-                <div className="space-y-2">
-                  {SCHOOLS.slice(0, 2).map((s) => {
-                    const active = school === s.id;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setSchool(s.id)}
-                        className={`accent-transition flex w-full items-center justify-between rounded-[16px] border px-4 py-3 text-left ${
-                          active
-                            ? "border-ink bg-accent-tint"
-                            : "border-hairline bg-surface"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">
-                            {s.short}
-                          </span>
-                          <span className="text-sm font-semibold">{s.name}</span>
-                        </div>
-                        {active && (
-                          <HugeiconsIcon icon={Tick02Icon} size={18} />
-                        )}
-                      </button>
-                    );
-                  })}
-                  <select
-                    value={school}
-                    onChange={(e) => setSchool(e.target.value)}
-                    aria-label="Choose another school"
-                    className="w-full rounded-[16px] border border-hairline bg-surface px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-accent"
-                  >
-                    {SCHOOLS.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SelectField
+                  id="school-select"
+                  value={school}
+                  onChange={(e) => setSchool(e.target.value)}
+                >
+                  {SCHOOLS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </SelectField>
               </div>
 
               {/* Department */}
@@ -217,18 +193,17 @@ export default function OnboardingPage() {
                 >
                   Department
                 </label>
-                <select
+                <SelectField
                   id="dept-select"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  className="w-full rounded-[16px] border border-hairline bg-surface px-4 py-3.5 text-sm font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-accent"
                 >
                   {FUTA_DEPARTMENTS.map((dept) => (
                     <option key={dept} value={dept}>
                       {dept}
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </div>
 
               {/* Level */}
