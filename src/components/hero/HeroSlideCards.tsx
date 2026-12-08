@@ -107,9 +107,48 @@ function GlassCardShell({
   bottomRimColor?: string;
   children: React.ReactNode;
 }) {
+  const shellRef = useRef<HTMLElement | null>(null);
+  const spotlightRef = useRef<HTMLDivElement | null>(null);
+
+  const updateSpotlight = (clientX: number, clientY: number) => {
+    const shell = shellRef.current;
+    const spot = spotlightRef.current;
+    if (!shell || !spot) return;
+    const rect = shell.getBoundingClientRect();
+    spot.style.setProperty("--spot-x", `${clientX - rect.left}px`);
+    spot.style.setProperty("--spot-y", `${clientY - rect.top}px`);
+    spot.style.opacity = "1";
+  };
+
+  const hideSpotlight = () => {
+    const spot = spotlightRef.current;
+    if (!spot) return;
+    spot.style.opacity = "0";
+  };
+
   return (
     <section
+      ref={shellRef}
       aria-label={ariaLabel}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "touch") updateSpotlight(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "touch") updateSpotlight(e.clientX, e.clientY);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "touch") hideSpotlight();
+      }}
+      onTouchStart={(e) => {
+        const t = e.touches[0];
+        if (t) updateSpotlight(t.clientX, t.clientY);
+      }}
+      onTouchMove={(e) => {
+        const t = e.touches[0];
+        if (t) updateSpotlight(t.clientX, t.clientY);
+      }}
+      onTouchEnd={hideSpotlight}
+      onTouchCancel={hideSpotlight}
       className="relative flex h-full min-h-[282px] w-full flex-col justify-between overflow-hidden rounded-[28px] p-5 text-white backdrop-blur-xl"
       style={{
         background:
@@ -119,18 +158,17 @@ function GlassCardShell({
           : undefined,
       }}
     >
-      {/* Subtle animated micro-dot grid (soft radial vignette + seamless drift + drag parallax) */}
+      {/* Quiet resting micro-dot matrix + interactive touch/cursor accent spotlight */}
       <div
         aria-hidden="true"
-        className="hero-dot-grid-mask pointer-events-none absolute inset-0 overflow-hidden"
-      >
-        <motion.div
-          className="pointer-events-none absolute inset-0"
-          style={ambientX ? { x: ambientX } : undefined}
-        >
-          <div className="hero-dot-grid-plane pointer-events-none absolute -inset-10" />
-        </motion.div>
-      </div>
+        className="hero-dot-grid-base pointer-events-none absolute inset-0"
+      />
+      <div
+        ref={spotlightRef}
+        aria-hidden="true"
+        className="hero-dot-grid-spotlight pointer-events-none absolute inset-0"
+        style={{ opacity: 0 }}
+      />
 
       {/* Parallax light-catch + ambient glow layer */}
       <motion.div
@@ -1415,7 +1453,7 @@ export function ReadinessIndexCard({
             <span className="font-display text-[34px] leading-none font-extrabold text-white">
               <AnimatedNumber value={score} />
             </span>
-            <span className="-mt-0.5 text-[11px] font-medium leading-tight tracking-normal text-white/55">
+            <span className="-mt-0.5 text-[9.5px] font-medium leading-tight tracking-normal text-white/55">
               of 100
             </span>
           </div>
