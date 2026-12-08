@@ -169,7 +169,7 @@ export const InteractiveDotGrid = forwardRef<InteractiveDotGridHandle>(
             light = Math.min(1, Math.max(prox, dispEnergy * 0.65));
           }
 
-          const alpha = 0.045 + light * 0.24;
+          const alpha = 0.075 + light * 0.28;
           const radius = 0.8 + light * 0.25;
 
           ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
