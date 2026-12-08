@@ -17,6 +17,8 @@ import {
   Loading03Icon,
   Settings02Icon,
   ArrowRight01Icon,
+  Moon02Icon,
+  Sun03Icon,
 } from "@hugeicons/core-free-icons";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
@@ -140,6 +142,9 @@ export default function HomePage() {
     loading: authLoading,
     firstName,
     avatarUrl,
+    resolvedTheme,
+    applyThemePreview,
+    updateProfile,
   } = useAuth();
 
   const [returningFromSubpage] = useState<boolean>(() =>
@@ -169,6 +174,13 @@ export default function HomePage() {
         dir: TAB_ORDER[next] > TAB_ORDER[prev.tab] ? 1 : -1,
       };
     });
+  };
+
+  const handleQuickThemeToggle = () => {
+    const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
+    triggerHaptic("tap", profile?.haptics_enabled ?? true);
+    applyThemePreview(nextTheme);
+    void updateProfile({ theme: nextTheme });
   };
   const [allCourses, setAllCourses] = useState<CourseSummary[]>([]);
   const [loadingCourses, setLoadingCourses] = useState(true);
@@ -637,19 +649,37 @@ export default function HomePage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => switchTab("progress")}
-              aria-label={`${profile.streak_count} day streak`}
-              className="accent-transition inline-flex shrink-0 items-center gap-2 rounded-full bg-accent-tint px-4 py-2.5 text-sm font-extrabold text-ink"
-            >
-              <HugeiconsIcon
-                icon={FireIcon}
-                size={18}
-                className="text-accent"
-              />
-              <span className="tabular-nums">{profile.streak_count}</span>
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={handleQuickThemeToggle}
+                aria-label={
+                  resolvedTheme === "dark"
+                    ? "Switch to light theme"
+                    : "Switch to dark theme"
+                }
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
+              >
+                <HugeiconsIcon
+                  icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon}
+                  size={18}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchTab("progress")}
+                aria-label={`${profile.streak_count} day streak`}
+                className="accent-transition inline-flex shrink-0 items-center gap-2 rounded-full bg-accent-tint px-4 py-2.5 text-sm font-extrabold text-ink"
+              >
+                <HugeiconsIcon
+                  icon={FireIcon}
+                  size={18}
+                  className="text-accent"
+                />
+                <span className="tabular-nums">{profile.streak_count}</span>
+              </button>
+            </div>
           </header>
         )}
 

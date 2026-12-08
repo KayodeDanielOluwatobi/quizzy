@@ -110,22 +110,30 @@ function applyCssAccent(
     root.style.setProperty("--on-accent", "#14130F");
     root.style.setProperty("--accent-glow", "rgba(244, 241, 236, 0.14)");
   } else {
-    root.style.setProperty("--accent", swatch.hex);
+    const effectiveHex = isDark && swatch.darkHex ? swatch.darkHex : swatch.hex;
+    const effectiveOnAccent =
+      isDark && swatch.darkOnAccent ? swatch.darkOnAccent : swatch.onAccent;
+    const effectiveGlow =
+      isDark && swatch.darkGlow ? swatch.darkGlow : swatch.glow;
+
+    root.style.setProperty("--accent", effectiveHex);
     root.style.setProperty(
       "--accent-tint",
-      isDark ? `color-mix(in srgb, ${swatch.hex} 18%, #1E1C18)` : swatch.tint
+      isDark
+        ? `color-mix(in srgb, ${effectiveHex} 20%, #1E1C18)`
+        : swatch.tint
     );
-    root.style.setProperty("--on-accent", swatch.onAccent);
-    root.style.setProperty("--accent-glow", swatch.glow);
+    root.style.setProperty("--on-accent", effectiveOnAccent);
+    root.style.setProperty("--accent-glow", effectiveGlow);
   }
 
   root.style.setProperty(
     "--accent-on-dark",
-    isBlack ? "#FFFFFF" : swatch.hex
+    isBlack ? "#FFFFFF" : swatch.darkHex ?? swatch.hex
   );
   root.style.setProperty(
     "--on-accent-dark",
-    isBlack ? "#1C1B19" : swatch.onAccent
+    isBlack ? "#1C1B19" : swatch.darkOnAccent ?? swatch.onAccent
   );
 }
 

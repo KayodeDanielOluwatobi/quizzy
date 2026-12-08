@@ -68,7 +68,15 @@ export function YouTubeMarquee({ videos }: YouTubeMarqueeProps) {
         </span>
       </div>
 
-      <div className="no-scrollbar -mx-5 overflow-x-auto px-5">
+      <div
+        className="no-scrollbar -mx-5 overflow-x-auto px-5"
+        style={{
+          maskImage:
+            "linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%)",
+          WebkitMaskImage:
+            "linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%)",
+        }}
+      >
         <div
           className={`flex w-max gap-3 py-0.5 ${
             shouldMarquee

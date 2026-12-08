@@ -2,11 +2,12 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
   BookOpen01Icon,
+  Cancel01Icon,
   Idea01Icon,
   Loading03Icon,
   SparklesIcon,
@@ -20,6 +21,7 @@ import { triggerHaptic } from "@/lib/haptics";
 import type {
   QuestionSource,
   StudyOverviewResponse,
+  StudyWikimediaImage,
 } from "@/types/quiz";
 
 interface StoredStudyContext {
@@ -91,6 +93,26 @@ function StudyTopicContent() {
   const [data, setData] = useState<StudyOverviewResponse | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [viewerImage, setViewerImage] = useState<StudyWikimediaImage | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+
+  useEffect(() => {
+    if (!viewerImage) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setViewerImage(null);
+        setZoomed(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [viewerImage]);
 
   const courseCode = studyCtx?.courseCode || courseParam;
   const courseTitle = studyCtx?.courseTitle || courseCode;
@@ -362,7 +384,21 @@ function StudyTopicContent() {
                 {errorMsg || "Unable to load guide."}
               </div>
             ) : (
-              <div className="space-y-4">
+              <motion.div
+                key={overview.title}
+                initial={{
+                  opacity: 0,
+                  y: -8,
+                  clipPath: "inset(0 0 100% 0 round 22px)",
+                }}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                  clipPath: "inset(0 0 0% 0 round 22px)",
+                }}
+                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-4"
+              >
                 <div className="rounded-[22px] border border-hairline bg-surface-raised p-5 space-y-5">
                   <h3 className="font-display text-xl font-extrabold leading-snug text-ink">
                     <ChemText text={overview.title} />
@@ -429,11 +465,14 @@ function StudyTopicContent() {
 
                   {/* Wikimedia Commons Educational Visual */}
                   {overview.wikimediaImage && (
-                    <a
-                      href={overview.wikimediaImage.pageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block overflow-hidden rounded-[18px] border border-hairline bg-white"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic("tap", hapticsOn);
+                        setZoomed(false);
+                        setViewerImage(overview.wikimediaImage!);
+                      }}
+                      className="block w-full overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
                     >
                       <div className="flex max-h-60 items-center justify-center bg-white p-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -444,16 +483,21 @@ function StudyTopicContent() {
                           className="max-h-52 w-auto object-contain"
                         />
                       </div>
-                      <div className="border-t border-black/10 bg-surface-raised px-3.5 py-2.5">
-                        <p className="truncate text-xs font-bold text-ink">
-                          {overview.wikimediaImage.title}
-                        </p>
-                        <p className="mt-0.5 truncate text-[10px] text-muted-ink">
-                          {overview.wikimediaImage.attribution ||
-                            "Wikimedia Commons"}
-                        </p>
+                      <div className="flex items-center justify-between gap-2 border-t border-black/10 bg-surface-raised px-3.5 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold text-ink">
+                            {overview.wikimediaImage.title}
+                          </p>
+                          <p className="mt-0.5 truncate text-[10px] text-muted-ink">
+                            {overview.wikimediaImage.attribution ||
+                              "Wikimedia Commons"}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-chip px-2.5 py-1 text-[10px] font-bold text-ink">
+                          Tap to view
+                        </span>
                       </div>
-                    </a>
+                    </button>
                   )}
 
                   {/* Analogy */}
@@ -475,7 +519,7 @@ function StudyTopicContent() {
 
                   {/* Unforgettable Memory Anchor */}
                   {overview.memoryAnchor && (
-                    <div className="rounded-[16px] bg-card-strong p-4 text-[#F4F1EC]">
+                    <div className="rounded-[16px] border border-white/12 bg-[#171612] p-4 text-[#F4F1EC]">
                       <p
                         className="text-[10px] font-extrabold uppercase tracking-wider"
                         style={{ color: "var(--accent-on-dark)" }}
@@ -508,11 +552,89 @@ function StudyTopicContent() {
                     </div>
                   </div>
                 )}
-              </div>
+              </motion.div>
             )}
           </section>
         </div>
       </div>
+
+      <AnimatePresence>
+        {viewerImage && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[90] flex flex-col bg-black/92 backdrop-blur-md"
+            role="dialog"
+            aria-modal="true"
+            aria-label={viewerImage.title}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
+              <p className="min-w-0 truncate font-display text-sm font-bold text-white">
+                {viewerImage.title}
+              </p>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("tap", hapticsOn);
+                    setZoomed((z) => !z);
+                  }}
+                  className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/20"
+                >
+                  {zoomed ? "Reset 1x" : "Zoom 2x"}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close image viewer"
+                  onClick={() => {
+                    triggerHaptic("tap", hapticsOn);
+                    setViewerImage(null);
+                    setZoomed(false);
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20"
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto p-4">
+              <div
+                className="flex min-h-full items-center justify-center"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) {
+                    setViewerImage(null);
+                    setZoomed(false);
+                  }
+                }}
+              >
+                <div className="rounded-[18px] bg-white p-3 shadow-2xl">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={viewerImage.imageUrl}
+                    alt={viewerImage.title}
+                    onClick={() => {
+                      triggerHaptic("tap", hapticsOn);
+                      setZoomed((z) => !z);
+                    }}
+                    className={
+                      zoomed
+                        ? "h-auto w-[175vw] max-w-[1100px] cursor-zoom-out object-contain"
+                        : "max-h-[74dvh] w-auto max-w-full cursor-zoom-in object-contain"
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t border-white/10 px-4 py-3 text-center text-[11px] text-white/75">
+              {viewerImage.attribution || "Wikimedia Commons"}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

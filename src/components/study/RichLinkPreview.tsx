@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowRight01Icon,
@@ -23,6 +24,33 @@ type ProviderKind =
   | "pdf"
   | "web";
 
+function getFaviconUrl(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "http:" && u.protocol !== "https:") {
+      return null;
+    }
+
+    const host = u.hostname.toLowerCase();
+    let target = u.origin;
+
+    if (host === "docs.google.com") {
+      const firstSegment = u.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+      if (
+        firstSegment === "document" ||
+        firstSegment === "presentation" ||
+        firstSegment === "spreadsheets"
+      ) {
+        target = `${u.origin}/${firstSegment}`;
+      }
+    }
+
+    return `https://www.google.com/s2/favicons?sz=128&domain_url=${encodeURIComponent(target)}`;
+  } catch {
+    return null;
+  }
+}
+
 function detectProvider(rawUrl: string): {
   kind: ProviderKind;
   label: string;
@@ -43,14 +71,16 @@ function detectProvider(rawUrl: string): {
       };
     }
     if (host === "docs.google.com") {
+      const isSlides = path.includes("/presentation/");
+      const isSheets = path.includes("/spreadsheets/");
       return {
         kind: "google_docs",
-        label: "Google Docs",
-        subtag: path.includes("/presentation/")
-          ? "Slides"
-          : path.includes("/spreadsheets/")
-            ? "Sheet"
-            : "Document",
+        label: isSlides
+          ? "Google Slides"
+          : isSheets
+            ? "Google Sheets"
+            : "Google Docs",
+        subtag: isSlides ? "Slides" : isSheets ? "Spreadsheet" : "Document",
         hostname: host,
       };
     }
@@ -62,11 +92,63 @@ function detectProvider(rawUrl: string): {
         hostname: host,
       };
     }
+    if (host === "pubmed.ncbi.nlm.nih.gov") {
+      return {
+        kind: "ncbi",
+        label: "PubMed",
+        subtag: "Research",
+        hostname: host,
+      };
+    }
     if (host.includes("ncbi.nlm.nih.gov")) {
       return {
         kind: "ncbi",
         label: "NCBI Bookshelf",
         subtag: "Medical text",
+        hostname: host,
+      };
+    }
+    if (host === "khanacademy.org" || host.endsWith(".khanacademy.org")) {
+      return {
+        kind: "web",
+        label: "Khan Academy",
+        subtag: "Study guide",
+        hostname: host,
+      };
+    }
+    if (host === "dropbox.com" || host.endsWith(".dropbox.com")) {
+      return {
+        kind: "web",
+        label: "Dropbox",
+        subtag: "Shared file",
+        hostname: host,
+      };
+    }
+    if (host === "onedrive.live.com" || host === "1drv.ms") {
+      return {
+        kind: "web",
+        label: "OneDrive",
+        subtag: "Cloud file",
+        hostname: host,
+      };
+    }
+    if (host.endsWith("notion.so") || host.endsWith("notion.site")) {
+      return {
+        kind: "web",
+        label: "Notion",
+        subtag: "Notes",
+        hostname: host,
+      };
+    }
+    if (
+      host === "youtube.com" ||
+      host.endsWith(".youtube.com") ||
+      host === "youtu.be"
+    ) {
+      return {
+        kind: "web",
+        label: "YouTube",
+        subtag: "Video",
         hostname: host,
       };
     }
@@ -94,50 +176,40 @@ function detectProvider(rawUrl: string): {
   }
 }
 
-function GoogleDriveLogo() {
-  return (
-    <svg
-      className="h-6 w-6"
-      viewBox="0 0 87.3 78"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <path
-        d="M6.6 66.85l3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H0c0 1.55.4 3.1 1.2 4.5z"
-        fill="#0066DA"
-      />
-      <path
-        d="M43.65 25L29.9 1.2c-1.35.8-2.5 1.9-3.3 3.3L1.2 48.5C.4 49.9 0 51.45 0 53h27.5z"
-        fill="#00AC47"
-      />
-      <path
-        d="M73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5H59.8l5.85 11.4z"
-        fill="#EA4335"
-      />
-      <path
-        d="M43.65 25L57.4 1.2C56.05.4 54.5 0 52.9 0H34.4c-1.6 0-3.15.45-4.5 1.2z"
-        fill="#00832D"
-      />
-      <path
-        d="M59.8 53H27.5L13.75 76.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z"
-        fill="#2684FC"
-      />
-      <path
-        d="M73.4 26.5l-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z"
-        fill="#FFBA00"
-      />
-    </svg>
-  );
-}
+function ProviderBadge({
+  kind,
+  url,
+  label,
+}: {
+  kind: ProviderKind;
+  url: string;
+  label: string;
+}) {
+  const faviconUrl = getFaviconUrl(url);
+  const [imgFailed, setImgFailed] = useState(false);
 
-function ProviderBadge({ kind }: { kind: ProviderKind }) {
-  if (kind === "google_drive") {
+  if (faviconUrl && !imgFailed) {
     return (
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] border border-hairline bg-paper">
-        <GoogleDriveLogo />
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] border border-black/10 bg-white shadow-xs">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={faviconUrl}
+          alt={`${label} logo`}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="h-7 w-7 rounded-[4px] object-contain"
+          onError={() => setImgFailed(true)}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth === 0) {
+              setImgFailed(true);
+            }
+          }}
+        />
       </div>
     );
   }
+
   if (kind === "google_docs") {
     return (
       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] border border-blue-500/25 bg-blue-500/10 text-blue-600">
@@ -173,6 +245,12 @@ export function RichLinkPreview({
   badge,
 }: RichLinkPreviewProps) {
   const provider = detectProvider(url);
+  const trimmedBadge = badge?.trim();
+  const displayBadge =
+    trimmedBadge &&
+    trimmedBadge.toLowerCase() !== provider.label.toLowerCase()
+      ? trimmedBadge
+      : provider.subtag;
 
   return (
     <a
@@ -181,7 +259,12 @@ export function RichLinkPreview({
       rel="noopener noreferrer"
       className="group flex items-center gap-3.5 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left transition-all hover:border-ink/25 active:scale-[0.99]"
     >
-      <ProviderBadge kind={provider.kind} />
+      <ProviderBadge
+        key={url}
+        kind={provider.kind}
+        url={url}
+        label={provider.label}
+      />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -189,7 +272,7 @@ export function RichLinkPreview({
             {provider.label}
           </span>
           <span className="rounded-full bg-chip px-2 py-0.5 text-[10px] font-semibold text-muted-ink">
-            {badge || provider.subtag}
+            {displayBadge}
           </span>
         </div>
 

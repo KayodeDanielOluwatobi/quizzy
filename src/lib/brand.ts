@@ -8,6 +8,9 @@ export interface AccentSwatch {
   tint: string;
   onAccent: string;
   glow: string;
+  darkHex?: string;
+  darkOnAccent?: string;
+  darkGlow?: string;
 }
 
 export const ACCENT_SWATCHES: AccentSwatch[] = [
@@ -42,6 +45,9 @@ export const ACCENT_SWATCHES: AccentSwatch[] = [
     tint: "#EAE1FF",
     onAccent: "#FFFFFF",
     glow: "rgba(109, 40, 217, 0.34)",
+    darkHex: "#A78BFA",
+    darkOnAccent: "#14130F",
+    darkGlow: "rgba(167, 139, 250, 0.36)",
   },
   {
     id: "sunflower",
