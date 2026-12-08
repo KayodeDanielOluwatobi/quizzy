@@ -135,8 +135,9 @@ async function callGroq(
       },
       body: JSON.stringify({
         model: "openai/gpt-oss-20b",
+        reasoning_effort: "low",
         temperature: 0.78,
-        max_tokens: 600,
+        max_tokens: 500,
         response_format: { type: "json_object" },
         messages: [
           {
