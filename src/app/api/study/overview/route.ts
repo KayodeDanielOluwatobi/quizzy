@@ -1,0 +1,701 @@
+import { createHash } from "crypto";
+import { NextResponse } from "next/server";
+import { GoogleGenAI } from "@google/genai";
+import { createClient } from "@supabase/supabase-js";
+import type {
+  StudyMaterial,
+  StudyOverviewContent,
+  StudyReferenceLink,
+  StudyWikimediaImage,
+  StudyYouTubeVideo,
+} from "@/types/quiz";
+
+interface StudyOverviewRequestBody {
+  courseCode?: string;
+  courseTitle?: string;
+  sectionTitle?: string;
+  question?: string;
+  correctAnswer?: string | string[];
+  options?: string[];
+  baseExplanation?: string;
+}
+
+function stripEmDashes(text: string): string {
+  return text.replace(/\u2014/g, ", ").replace(/\s+,/g, ",");
+}
+
+function sanitizeDeep<T>(val: T): T {
+  if (typeof val === "string") {
+    return stripEmDashes(val) as unknown as T;
+  }
+  if (Array.isArray(val)) {
+    return val.map((item) => sanitizeDeep(item)) as unknown as T;
+  }
+  if (val && typeof val === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val)) {
+      out[k] = sanitizeDeep(v);
+    }
+    return out as T;
+  }
+  return val;
+}
+
+function buildCacheKey(
+  courseCode: string,
+  sectionTitle: string,
+  question: string
+): string {
+  const norm = `${courseCode.trim().toLowerCase()}|${sectionTitle
+    .trim()
+    .toLowerCase()}|${question.trim().replace(/\s+/g, " ").toLowerCase()}`;
+  return createHash("sha256").update(norm).digest("hex");
+}
+
+function sanitizeSafeUrl(raw?: string): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol === "https:" || u.protocol === "http:") {
+      return u.toString();
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+  return null;
+}
+
+async function callGroqOverview(
+  prompt: string,
+  apiKey: string
+): Promise<StudyOverviewContent | null> {
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: "openai/gpt-oss-20b",
+        reasoning_effort: "low",
+        temperature: 0.65,
+        max_tokens: 1800,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are the best, warmest university educator in the world. Return ONLY valid JSON matching the requested schema. Never use em dashes.",
+          },
+          { role: "user", content: prompt },
+        ],
+      }),
+    });
+
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const raw = data?.choices?.[0]?.message?.content?.trim();
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as Partial<StudyOverviewContent>;
+    if (!parsed.title || !Array.isArray(parsed.sections)) return null;
+    return normalizeOverview(parsed);
+  } catch {
+    return null;
+  }
+}
+
+async function callGeminiOverview(
+  prompt: string,
+  apiKey: string
+): Promise<StudyOverviewContent | null> {
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash-lite",
+      contents: prompt,
+      config: {
+        temperature: 0.65,
+        responseMimeType: "application/json",
+      },
+    });
+    const raw = response.text?.trim();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StudyOverviewContent>;
+    if (!parsed.title || !Array.isArray(parsed.sections)) return null;
+    return normalizeOverview(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeOverview(
+  raw: Partial<StudyOverviewContent>
+): StudyOverviewContent {
+  const safeRefs: StudyReferenceLink[] = Array.isArray(raw.referenceLinks)
+    ? raw.referenceLinks
+        .map((r) => {
+          const url = sanitizeSafeUrl(r?.url);
+          if (!url || !r?.title) return null;
+          return {
+            title: String(r.title).slice(0, 140),
+            url,
+            source: String(r.source || "Reference").slice(0, 60),
+            snippet: r.snippet ? String(r.snippet).slice(0, 220) : undefined,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x))
+        .slice(0, 4)
+    : [];
+
+  const diagramSteps = Array.isArray(raw.diagram?.steps)
+    ? raw.diagram.steps
+        .filter((s) => s?.label && s?.detail)
+        .slice(0, 6)
+        .map((s) => ({
+          label: String(s.label).slice(0, 80),
+          detail: String(s.detail).slice(0, 180),
+        }))
+    : [];
+
+  return sanitizeDeep({
+    title: String(raw.title || "Topic Deep Dive").slice(0, 140),
+    prerequisites: Array.isArray(raw.prerequisites)
+      ? raw.prerequisites
+          .filter((p) => p?.concept && p?.explanation)
+          .slice(0, 4)
+          .map((p) => ({
+            concept: String(p.concept).slice(0, 100),
+            explanation: String(p.explanation).slice(0, 500),
+          }))
+      : [],
+    sections: Array.isArray(raw.sections)
+      ? raw.sections
+          .filter((s) => s?.heading && s?.body)
+          .slice(0, 5)
+          .map((s) => ({
+            heading: String(s.heading).slice(0, 120),
+            body: String(s.body).slice(0, 1400),
+            bullets: Array.isArray(s.bullets)
+              ? s.bullets.map((b) => String(b).slice(0, 300)).slice(0, 6)
+              : undefined,
+            callout: s.callout ? String(s.callout).slice(0, 320) : undefined,
+          }))
+      : [],
+    analogy: String(
+      raw.analogy ||
+        "Think of this pathway like an assembly line where each enzyme acts as a specialized station keeping flow moving."
+    ).slice(0, 600),
+    memoryAnchor: String(
+      raw.memoryAnchor || "Anchor the key rate-limiting rule before memorizing details."
+    ).slice(0, 260),
+    diagram:
+      diagramSteps.length >= 2
+        ? {
+            title: String(raw.diagram?.title || "Step-by-step concept flow").slice(
+              0,
+              100
+            ),
+            steps: diagramSteps,
+          }
+        : undefined,
+    referenceLinks: safeRefs,
+    youtubeSearchQuery: raw.youtubeSearchQuery
+      ? String(raw.youtubeSearchQuery).slice(0, 100)
+      : undefined,
+    wikimediaSearchTerm: raw.wikimediaSearchTerm
+      ? String(raw.wikimediaSearchTerm).slice(0, 80)
+      : undefined,
+  });
+}
+
+async function fetchYouTubeWithApiKey(
+  query: string,
+  apiKey: string
+): Promise<StudyYouTubeVideo[]> {
+  try {
+    const url = new URL("https://www.googleapis.com/youtube/v3/search");
+    url.searchParams.set("part", "snippet");
+    url.searchParams.set("type", "video");
+    url.searchParams.set("videoDuration", "medium");
+    url.searchParams.set("relevanceLanguage", "en");
+    url.searchParams.set("safeSearch", "strict");
+    url.searchParams.set("maxResults", "8");
+    url.searchParams.set("q", query);
+    url.searchParams.set("key", apiKey);
+
+    const res = await fetch(url.toString());
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      items?: {
+        id?: { videoId?: string };
+        snippet?: {
+          title?: string;
+          channelTitle?: string;
+          thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
+        };
+      }[];
+    };
+
+    const out: StudyYouTubeVideo[] = [];
+    for (const item of data.items || []) {
+      const videoId = item.id?.videoId;
+      const title = item.snippet?.title;
+      if (!videoId || !title || /#shorts/i.test(title)) continue;
+      out.push({
+        videoId,
+        title: stripEmDashes(title),
+        channelTitle: stripEmDashes(item.snippet?.channelTitle || "YouTube"),
+        thumbnailUrl:
+          item.snippet?.thumbnails?.high?.url ||
+          item.snippet?.thumbnails?.medium?.url ||
+          `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        url: `https://www.youtube.com/watch?v=${videoId}`,
+      });
+      if (out.length >= 5) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchYouTubeFallbackSearch(
+  query: string
+): Promise<StudyYouTubeVideo[]> {
+  try {
+    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
+      query
+    )}`;
+    const res = await fetch(searchUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+    });
+    if (!res.ok) return [];
+    const html = await res.text();
+    const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+    if (!match) return [];
+
+    const initialData = JSON.parse(match[1]) as unknown;
+    const videos: StudyYouTubeVideo[] = [];
+    const seen = new Set<string>();
+
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== "object" || videos.length >= 5) return;
+      const record = node as Record<string, unknown>;
+      if (record.videoRenderer && typeof record.videoRenderer === "object") {
+        const v = record.videoRenderer as {
+          videoId?: string;
+          title?: { runs?: { text?: string }[] };
+          lengthText?: { simpleText?: string };
+          ownerText?: { runs?: { text?: string }[] };
+          navigationEndpoint?: {
+            commandMetadata?: { webCommandMetadata?: { url?: string } };
+          };
+        };
+        const vid = v.videoId;
+        const title = v.title?.runs?.map((r) => r.text || "").join("") || "";
+        const duration = v.lengthText?.simpleText || "";
+        const channelTitle = v.ownerText?.runs?.[0]?.text || "YouTube";
+        const navUrl =
+          v.navigationEndpoint?.commandMetadata?.webCommandMetadata?.url || "";
+
+        if (
+          vid &&
+          !seen.has(vid) &&
+          title &&
+          duration &&
+          !navUrl.startsWith("/shorts/") &&
+          !/#shorts/i.test(title)
+        ) {
+          seen.add(vid);
+          videos.push({
+            videoId: vid,
+            title: stripEmDashes(title),
+            channelTitle: stripEmDashes(channelTitle),
+            duration,
+            thumbnailUrl: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+            url: `https://www.youtube.com/watch?v=${vid}`,
+          });
+        }
+      }
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+      } else {
+        for (const value of Object.values(record)) walk(value);
+      }
+    };
+
+    walk(initialData);
+    return videos;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchWikimediaImage(
+  term?: string
+): Promise<StudyWikimediaImage | null> {
+  if (!term) return null;
+  try {
+    const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
+      term
+    )}&gsrlimit=6&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=800&format=json&origin=*`;
+
+    const res = await fetch(apiUrl, {
+      headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+    });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          {
+            title?: string;
+            imageinfo?: {
+              url?: string;
+              thumburl?: string;
+              descriptionurl?: string;
+              mime?: string;
+              extmetadata?: {
+                Artist?: { value?: string };
+              };
+            }[];
+          }
+        >;
+      };
+    };
+
+    const pages = Object.values(data.query?.pages || {});
+    for (const page of pages) {
+      const info = page.imageinfo?.[0];
+      if (!info) continue;
+      if (
+        info.mime !== "image/png" &&
+        info.mime !== "image/jpeg" &&
+        info.mime !== "image/svg+xml"
+      ) {
+        continue;
+      }
+      const imageUrl = info.thumburl || info.url;
+      if (!imageUrl) continue;
+      const cleanTitle = (page.title || term)
+        .replace(/^File:/i, "")
+        .replace(/\.[^.]+$/, "")
+        .replace(/_/g, " ");
+      const rawArtist = info.extmetadata?.Artist?.value
+        ?.replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      return {
+        title: stripEmDashes(cleanTitle).slice(0, 120),
+        imageUrl,
+        pageUrl: info.descriptionurl || imageUrl,
+        attribution: rawArtist
+          ? `Wikimedia Commons (${rawArtist.slice(0, 50)})`
+          : "Wikimedia Commons",
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchWikipediaLinks(
+  term: string
+): Promise<StudyReferenceLink[]> {
+  try {
+    const url = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(
+      term
+    )}&limit=2&namespace=0&format=json`;
+    const res = await fetch(url, {
+      headers: { "User-Agent": "QuizzyEduApp/1.0" },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as [
+      string,
+      string[],
+      string[],
+      string[],
+    ];
+    const titles = data[1] || [];
+    const urls = data[3] || [];
+    const links: StudyReferenceLink[] = [];
+    for (let i = 0; i < titles.length; i++) {
+      const safeUrl = sanitizeSafeUrl(urls[i]);
+      if (titles[i] && safeUrl) {
+        links.push({
+          title: stripEmDashes(titles[i]),
+          url: safeUrl,
+          source: "Wikipedia",
+          snippet: `Reference article on ${stripEmDashes(titles[i])}.`,
+        });
+      }
+    }
+    return links;
+  } catch {
+    return [];
+  }
+}
+
+function buildLocalFallbackOverview(
+  body: StudyOverviewRequestBody
+): StudyOverviewContent {
+  const base = stripEmDashes((body.baseExplanation || "").trim());
+  const correctText = Array.isArray(body.correctAnswer)
+    ? body.correctAnswer.join(", ")
+    : String(body.correctAnswer || "");
+
+  return {
+    title: stripEmDashes(body.sectionTitle || "Core Concept Breakdown"),
+    prerequisites: [
+      {
+        concept: "Core foundation",
+        explanation:
+          "Start by identifying the main structure, pathway, or rule the question tests before comparing distractors.",
+      },
+    ],
+    sections: [
+      {
+        heading: "Key explanation",
+        body:
+          base ||
+          `The correct answer focuses on ${correctText || "the highlighted option"}. Review the mechanism carefully and contrast it with each alternative.`,
+        bullets: correctText ? [`Target answer: ${correctText}`] : undefined,
+      },
+    ],
+    analogy:
+      "Think of each concept as a checklist item: verify what starts the process, what regulates it, and what comes out at the end.",
+    memoryAnchor:
+      base.split(/(?<=[.!?])\s+/)[0] ||
+      "Focus on the distinguishing mechanism rather than guessing.",
+    referenceLinks: [],
+  };
+}
+
+export async function POST(req: Request) {
+  try {
+    const authHeader = req.headers.get("authorization") || "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return NextResponse.json(
+        { error: "Server configuration missing." },
+        { status: 500 }
+      );
+    }
+
+    if (!token) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const authClient = createClient(supabaseUrl, supabaseAnonKey);
+    const { data: userData, error: userError } =
+      await authClient.auth.getUser(token);
+    if (userError || !userData?.user) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const body = (await req.json().catch(() => ({}))) as StudyOverviewRequestBody;
+    const courseCode = String(body.courseCode || "COURSE").trim().slice(0, 40);
+    const sectionTitle = String(body.sectionTitle || "General")
+      .trim()
+      .slice(0, 140);
+    const questionText = String(body.question || "").trim();
+
+    if (!questionText) {
+      return NextResponse.json(
+        { error: "Missing question context." },
+        { status: 400 }
+      );
+    }
+
+    const scopedClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    // Fetch rich source materials for this course/section
+    const { data: materialRows } = await scopedClient
+      .from("study_materials")
+      .select("id, course_code, section_title, title, url, material_type, description")
+      .eq("course_code", courseCode)
+      .order("created_at", { ascending: true });
+
+    const materials = ((materialRows as StudyMaterial[] | null) || []).filter(
+      (m) => !m.section_title || m.section_title === sectionTitle
+    );
+
+    const cacheKey = buildCacheKey(courseCode, sectionTitle, questionText);
+
+    // 1. Global shared cache lookup (zero AI/YouTube cost on any cache hit)
+    const { data: cachedRow } = await scopedClient
+      .from("study_overviews")
+      .select("overview_json, youtube_videos, model_used")
+      .eq("cache_key", cacheKey)
+      .maybeSingle();
+
+    if (cachedRow?.overview_json) {
+      return NextResponse.json({
+        cached: true,
+        materials,
+        overview: cachedRow.overview_json as StudyOverviewContent,
+        youtubeVideos: (cachedRow.youtube_videos as StudyYouTubeVideo[]) || [],
+        modelUsed: cachedRow.model_used || "cached",
+      });
+    }
+
+    // 2. Generate comprehensive "Best Teacher Ever" AI overview once
+    const answerText = Array.isArray(body.correctAnswer)
+      ? body.correctAnswer.join(", ")
+      : String(body.correctAnswer || "");
+
+    const prompt = `Imagine you are the best, most caring university teacher ever known.
+Teach this topic so deeply, clearly, and lovingly that any student absorbs it fast, understands the "why" to the core, and remembers it forever.
+Before teaching the core concept, ALWAYS explain what the student needs to know first (prerequisites / foundational building blocks) so nothing feels confusing or skipped.
+
+Course: ${courseCode} (${String(body.courseTitle || courseCode).slice(0, 120)})
+Topic / Module: ${sectionTitle}
+Question: "${questionText.slice(0, 900)}"
+Correct Answer: "${answerText.slice(0, 400)}"
+Existing Reference Explanation: "${String(body.baseExplanation || "").slice(0, 1200)}"
+
+Formatting & accuracy rules:
+1. NEVER use em dashes anywhere (no "\u2014"). Use commas, periods, or colons instead.
+2. You may use **bold** emphasis inside body and bullets for key enzymes, rules, or terms, and write chemical formulas cleanly (e.g. C6H12O6, ATP, NAD+, Mg2+, CO2).
+3. Make "prerequisites" 2 to 3 warm, crystal-clear foundational concepts needed before understanding this question.
+4. Make "sections" 2 to 4 structured teaching blocks ("heading", "body", optional "bullets", optional "callout" warning about exam traps).
+5. Provide "diagram": a short step-by-step concept flow ("title" + 3 to 5 "steps" with "label" and "detail").
+6. Provide "youtubeSearchQuery": 5 to 8 focused keywords to find the best university lecture video for this exact topic.
+7. Provide "wikimediaSearchTerm": 2 to 4 simple scientific keywords for a labelled educational diagram on Wikimedia Commons (e.g. "Glycolysis pathway", "Brachial plexus", "Citric acid cycle").
+8. In "referenceLinks", include 1 to 2 reputable educational URLs (such as https://en.wikipedia.org/wiki/... or https://www.ncbi.nlm.nih.gov/books/... or https://bio.libretexts.org/...) if confident they exist; otherwise leave empty.
+
+Return ONLY valid JSON:
+{
+  "title": "string",
+  "prerequisites": [
+    { "concept": "string", "explanation": "string" }
+  ],
+  "sections": [
+    {
+      "heading": "string",
+      "body": "string",
+      "bullets": ["string"],
+      "callout": "string"
+    }
+  ],
+  "analogy": "string",
+  "memoryAnchor": "string",
+  "diagram": {
+    "title": "string",
+    "steps": [
+      { "label": "string", "detail": "string" }
+    ]
+  },
+  "referenceLinks": [
+    { "title": "string", "url": "https://...", "source": "string", "snippet": "string" }
+  ],
+  "youtubeSearchQuery": "string",
+  "wikimediaSearchTerm": "string"
+}`;
+
+    const groqKey = process.env.GROQ_API_KEY?.trim();
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+
+    let overview: StudyOverviewContent | null = null;
+    let modelUsed = "fallback";
+
+    if (groqKey) {
+      overview = await callGroqOverview(prompt, groqKey);
+      if (overview) modelUsed = "groq:gpt-oss-20b";
+    }
+    if (!overview && geminiKey) {
+      overview = await callGeminiOverview(prompt, geminiKey);
+      if (overview) modelUsed = "gemini:3.5-flash-lite";
+    }
+
+    const ytQuery =
+      overview?.youtubeSearchQuery ||
+      `${courseCode} ${sectionTitle} lecture explained`;
+    const wmTerm = overview?.wikimediaSearchTerm || sectionTitle;
+    const ytKey = process.env.YOUTUBE_API_KEY?.trim();
+
+    const [ytVideos, wmImage, wikiLinks] = await Promise.all([
+      ytKey
+        ? fetchYouTubeWithApiKey(ytQuery, ytKey).then((v) =>
+            v.length > 0 ? v : fetchYouTubeFallbackSearch(ytQuery)
+          )
+        : fetchYouTubeFallbackSearch(ytQuery),
+      fetchWikimediaImage(wmTerm),
+      fetchWikipediaLinks(wmTerm),
+    ]);
+
+    if (!overview) {
+      const fallbackOverview = buildLocalFallbackOverview(body);
+      fallbackOverview.wikimediaImage = wmImage;
+      fallbackOverview.referenceLinks = wikiLinks;
+      return NextResponse.json({
+        cached: false,
+        materials,
+        overview: fallbackOverview,
+        youtubeVideos: ytVideos,
+        modelUsed: "fallback",
+      });
+    }
+
+    overview.wikimediaImage = wmImage;
+    if (wikiLinks.length > 0) {
+      const existingUrls = new Set(
+        overview.referenceLinks.map((r) => r.url.toLowerCase())
+      );
+      for (const link of wikiLinks) {
+        if (!existingUrls.has(link.url.toLowerCase())) {
+          overview.referenceLinks.push(link);
+        }
+      }
+      overview.referenceLinks = overview.referenceLinks.slice(0, 4);
+    }
+
+    // 3. Persist to global cache so every subsequent user worldwide skips AI/YouTube calls
+    await scopedClient.from("study_overviews").upsert(
+      {
+        cache_key: cacheKey,
+        course_code: courseCode,
+        section_title: sectionTitle,
+        question_text: questionText.slice(0, 1200),
+        overview_json: overview,
+        youtube_videos: ytVideos,
+        model_used: modelUsed,
+      },
+      { onConflict: "cache_key", ignoreDuplicates: true }
+    );
+
+    return NextResponse.json({
+      cached: false,
+      materials,
+      overview,
+      youtubeVideos: ytVideos,
+      modelUsed,
+    });
+  } catch (err) {
+    console.error("Quizzy /api/study/overview error:", err);
+    return NextResponse.json(
+      { error: "Unable to load topic study overview." },
+      { status: 500 }
+    );
+  }
+}

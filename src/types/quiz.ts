@@ -8,6 +8,7 @@ export interface QuestionSource {
   session?: string;
   question_number?: string;
   excerpt?: string;
+  url?: string;
 }
 
 export interface McqQuestion {
@@ -77,6 +78,80 @@ export interface AiFeedbackResponse {
 
 export type ThemePreference = "light" | "dark" | "auto";
 export type SubscriptionPlan = "free" | "premium";
+
+export interface StudyMaterial {
+  id: string;
+  course_code: string;
+  section_title: string | null;
+  title: string;
+  url: string;
+  material_type: string;
+  description: string | null;
+}
+
+export interface StudyYouTubeVideo {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  duration?: string;
+  thumbnailUrl: string;
+  url: string;
+}
+
+export interface StudyPrerequisite {
+  concept: string;
+  explanation: string;
+}
+
+export interface StudyOverviewSection {
+  heading: string;
+  body: string;
+  bullets?: string[];
+  callout?: string;
+}
+
+export interface StudyDiagramStep {
+  label: string;
+  detail: string;
+}
+
+export interface StudyReferenceLink {
+  title: string;
+  url: string;
+  source: string;
+  snippet?: string;
+}
+
+export interface StudyWikimediaImage {
+  title: string;
+  imageUrl: string;
+  pageUrl: string;
+  attribution?: string;
+}
+
+export interface StudyOverviewContent {
+  title: string;
+  prerequisites: StudyPrerequisite[];
+  sections: StudyOverviewSection[];
+  analogy: string;
+  memoryAnchor: string;
+  diagram?: {
+    title: string;
+    steps: StudyDiagramStep[];
+  };
+  wikimediaImage?: StudyWikimediaImage | null;
+  referenceLinks: StudyReferenceLink[];
+  youtubeSearchQuery?: string;
+  wikimediaSearchTerm?: string;
+}
+
+export interface StudyOverviewResponse {
+  cached: boolean;
+  materials: StudyMaterial[];
+  overview: StudyOverviewContent;
+  youtubeVideos: StudyYouTubeVideo[];
+  modelUsed: string;
+}
 
 export interface UserProfile {
   id: string;

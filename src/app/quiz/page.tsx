@@ -411,8 +411,27 @@ function QuizWorkspace() {
             onClose={() => setShowSourceSheet(false)}
             onStudyTopic={() => {
               setShowSourceSheet(false);
+              if (typeof window !== "undefined") {
+                try {
+                  sessionStorage.setItem(
+                    "quizzy_study_ctx",
+                    JSON.stringify({
+                      courseCode,
+                      courseTitle: resolvedTitle,
+                      sectionTitle: activeItem.sectionTitle,
+                      question: question.question,
+                      correctAnswer: question.correct,
+                      options: question.options,
+                      baseExplanation: question.explanation || "",
+                      sources,
+                    })
+                  );
+                } catch {
+                  // Ignore storage quota errors
+                }
+              }
               router.push(
-                `/quiz?course=${encodeURIComponent(courseCode)}&title=${encodeURIComponent(resolvedTitle)}&section=${encodeURIComponent(activeItem.sectionTitle)}&mode=tutor&format=${courseFormat}`
+                `/study?course=${encodeURIComponent(courseCode)}&section=${encodeURIComponent(activeItem.sectionTitle)}`
               );
             }}
           />
