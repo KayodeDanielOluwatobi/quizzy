@@ -1,6 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { ChemText } from "@/components/ChemText";
 import type { AiFeedbackResponse } from "@/types/quiz";
 
@@ -17,6 +18,36 @@ export function FeedbackSheet({
   isCorrect,
   onContinue,
 }: FeedbackSheetProps) {
+  const [showDebug, setShowDebug] = useState(false);
+  const lastTapRef = useRef(0);
+
+  useEffect(() => {
+    if (!showDebug) return;
+    const id = setTimeout(() => setShowDebug(false), 2400);
+    return () => clearTimeout(id);
+  }, [showDebug]);
+
+  const resolvedProvider =
+    feedback?.provider ??
+    (feedback?.source === "companion-fallback" ? "fallback" : undefined);
+
+  const dotColorClass =
+    resolvedProvider === "groq"
+      ? "bg-emerald-500"
+      : resolvedProvider === "gemini"
+        ? "bg-blue-500"
+        : "bg-muted-ink/70";
+
+  const handleOpenerTap = () => {
+    const now = Date.now();
+    if (now - lastTapRef.current <= 320) {
+      setShowDebug((prev) => !prev);
+      lastTapRef.current = 0;
+    } else {
+      lastTapRef.current = now;
+    }
+  };
+
   return (
     <motion.div
       initial={{ y: 40, opacity: 0 }}
@@ -36,7 +67,14 @@ export function FeedbackSheet({
         aria-hidden="true"
       />
 
-      <div className="glass-sheet flex max-h-[48dvh] flex-col rounded-[26px] p-5">
+      <div className="glass-sheet relative flex max-h-[48dvh] flex-col rounded-[26px] p-5">
+        {!isLoading && feedback && resolvedProvider && (
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-3.5 right-4 h-1 w-1 rounded-full opacity-40 ${dotColorClass}`}
+          />
+        )}
+
         <div className="custom-scrollbar flex-1 overflow-y-auto pr-1">
           {isLoading && !feedback ? (
             <div className="flex items-center gap-2 py-4">
@@ -46,10 +84,31 @@ export function FeedbackSheet({
             </div>
           ) : (
             <div className="space-y-2.5">
-              <h3 className="font-display text-[20px] font-extrabold leading-snug text-ink">
+              <h3
+                onClick={handleOpenerTap}
+                className="font-display cursor-default select-none text-[20px] font-extrabold leading-snug text-ink"
+              >
                 {feedback?.opener ||
                   (isCorrect ? "omoooo, you got it sha 🌚" : "no nauuu 😭")}
               </h3>
+              <AnimatePresence>
+                {showDebug && resolvedProvider && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-chip px-2.5 py-0.5 text-[10px] font-bold text-muted-ink tabular-nums"
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${dotColorClass}`} />
+                    <span>
+                      {resolvedProvider}
+                      {typeof feedback?.latencyMs === "number"
+                        ? ` · ${feedback.latencyMs}ms`
+                        : ""}
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               <p className="text-[15px] leading-relaxed text-ink/85">
                 <ChemText text={feedback?.feedback || ""} />
               </p>

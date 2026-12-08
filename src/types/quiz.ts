@@ -71,6 +71,8 @@ export interface AiFeedbackResponse {
   feedback: string;
   keyTakeaway: string;
   source: "ai" | "companion-fallback";
+  provider?: "groq" | "gemini" | "fallback";
+  latencyMs?: number;
 }
 
 export type ThemePreference = "light" | "dark" | "auto";

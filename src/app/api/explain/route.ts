@@ -285,10 +285,12 @@ function buildFallbackResponse(
     feedback: stripEmDashes(feedback),
     keyTakeaway: stripEmDashes(firstSentence),
     source: "companion-fallback" as const,
+    provider: "fallback" as const,
   };
 }
 
 export async function POST(req: Request) {
+  const reqStartedAt = Date.now();
   try {
     // 1. Verify authenticated Supabase session
     const authHeader = req.headers.get("authorization") || "";
@@ -402,11 +404,14 @@ Respond ONLY as valid JSON:
 }`;
 
     let aiResult: { feedback: string; keyTakeaway: string } | null = null;
+    let provider: "groq" | "gemini" | "fallback" = "fallback";
     if (groqKey) {
       aiResult = await callGroq(prompt, groqKey);
+      if (aiResult) provider = "groq";
     }
     if (!aiResult && geminiKey) {
       aiResult = await callGemini(prompt, geminiKey);
+      if (aiResult) provider = "gemini";
     }
 
     if (aiResult) {
@@ -416,10 +421,15 @@ Respond ONLY as valid JSON:
         feedback: stripEmDashes(aiResult.feedback),
         keyTakeaway: stripEmDashes(aiResult.keyTakeaway),
         source: "ai" as const,
+        provider,
+        latencyMs: Date.now() - reqStartedAt,
       });
     }
 
-    return NextResponse.json(buildFallbackResponse(body, chosenOpener));
+    return NextResponse.json({
+      ...buildFallbackResponse(body, chosenOpener),
+      latencyMs: Date.now() - reqStartedAt,
+    });
   } catch (err) {
     console.error("Quizzy /api/explain error:", err);
     return NextResponse.json(
@@ -430,6 +440,8 @@ Respond ONLY as valid JSON:
           "Take a closer look at the highlighted answer above and note the underlying mechanism.",
         keyTakeaway: "Write down the distinguishing rule behind the correct option.",
         source: "companion-fallback" as const,
+        provider: "fallback" as const,
+        latencyMs: Date.now() - reqStartedAt,
       },
       { status: 200 }
     );

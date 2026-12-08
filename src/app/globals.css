@@ -32,8 +32,8 @@
   --chip: rgba(28, 27, 25, 0.08);
   --muted-ink: #6B6760;
   --hairline: rgba(28, 27, 25, 0.12);
-  --glass-bg: rgba(255, 255, 255, 0.58);
-  --glass-sheet-bg: rgba(255, 255, 255, 0.84);
+  --glass-bg: rgba(255, 255, 255, 0.84);
+  --glass-sheet-bg: rgba(255, 255, 255, 0.87);
   --glass-border: rgba(255, 255, 255, 0.75);
 
   --brand: #FF6A2B;
@@ -58,8 +58,8 @@
   --chip: rgba(255, 255, 255, 0.08);
   --muted-ink: #B9B3A8;
   --hairline: rgba(255, 255, 255, 0.12);
-  --glass-bg: rgba(255, 255, 255, 0.08);
-  --glass-sheet-bg: rgba(40, 37, 31, 0.84);
+  --glass-bg: rgba(30, 28, 24, 0.86);
+  --glass-sheet-bg: rgba(40, 37, 31, 0.87);
   --glass-border: rgba(255, 255, 255, 0.14);
 
   --danger: #FF7A70;

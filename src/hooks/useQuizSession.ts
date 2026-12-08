@@ -576,6 +576,7 @@ export function useQuizSession(params: {
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     let fallbackApplied = false;
     const idxAtCall = currentIdx;
+    const explainStartMs = Date.now();
 
     const rememberOpenerId = (id?: string) => {
       if (!id) return;
@@ -600,6 +601,8 @@ export function useQuizSession(params: {
             feedback: fallbackText,
             keyTakeaway: fallbackTakeaway,
             source: "companion-fallback",
+            provider: "fallback",
+            latencyMs: Date.now() - explainStartMs,
           },
         };
       });
@@ -646,9 +649,13 @@ export function useQuizSession(params: {
         if (data?.feedback) {
           if (!fallbackApplied) {
             rememberOpenerId(data.openerId);
+            const enriched: AiFeedbackResponse = {
+              ...data,
+              latencyMs: data.latencyMs ?? Date.now() - explainStartMs,
+            };
             setFeedbackMap((prev) => {
               if (prev[idxAtCall]) return prev;
-              return { ...prev, [idxAtCall]: data };
+              return { ...prev, [idxAtCall]: enriched };
             });
           }
         } else {
