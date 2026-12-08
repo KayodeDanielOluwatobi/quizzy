@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -113,26 +114,27 @@ export function DatePickerSheet({
     onSelect(iso);
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <motion.div
-        initial={{ y: 36, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 36, opacity: 0 }}
-        transition={{ type: "spring", stiffness: 320, damping: 30 }}
+        initial={{ y: 20, opacity: 0, scale: 0.97 }}
+        animate={{ y: 0, opacity: 1, scale: 1 }}
+        exit={{ y: 16, opacity: 0, scale: 0.97 }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Pick exam date"
-        className="w-full max-w-sm rounded-t-[28px] border border-hairline bg-paper p-5 text-ink shadow-xl sm:rounded-[28px]"
+        className="w-full max-w-sm rounded-[28px] border border-hairline bg-paper p-5 text-ink shadow-xl"
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-ink/15 sm:hidden" />
 
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
@@ -251,6 +253,7 @@ export function DatePickerSheet({
           })}
         </div>
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body
   );
 }

@@ -22,6 +22,8 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { UserAvatar } from "@/components/UserAvatar";
+import { PwaInstallToast } from "@/components/PwaInstallToast";
+import { ReportIssueSheet } from "@/components/ReportIssueSheet";
 import {
   HomeHeroCarousel,
   toLocalDateKey,
@@ -193,6 +195,14 @@ export default function HomePage() {
   const [modeChoice, setModeChoice] = useState<"tutor" | "exam">("tutor");
   const [examMinutes, setExamMinutes] = useState<number>(45);
   const [showSavedSheet, setShowSavedSheet] = useState(false);
+  const [showReportSheet, setShowReportSheet] = useState(false);
+  const [homeToast, setHomeToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!homeToast) return;
+    const id = setTimeout(() => setHomeToast(null), 2800);
+    return () => clearTimeout(id);
+  }, [homeToast]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -1174,6 +1184,24 @@ export default function HomePage() {
                   className="text-muted-ink"
                 />
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  setShowReportSheet(true);
+                }}
+                className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+              >
+                <span className="text-sm font-semibold text-ink">
+                  Report an issue
+                </span>
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={16}
+                  className="text-muted-ink"
+                />
+              </button>
             </div>
 
             {/* Go Premium Teaser Card */}
@@ -1496,6 +1524,44 @@ export default function HomePage() {
                 Got it
               </button>
             </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Report an Issue Sheet */}
+      <AnimatePresence>
+        {showReportSheet && (
+          <ReportIssueSheet
+            userId={user.id}
+            userEmail={user.email ?? null}
+            pageContext={`${profile.school} | ${profile.department} | ${profile.level}`}
+            hapticsEnabled={profile.haptics_enabled}
+            onClose={() => setShowReportSheet(false)}
+            onSubmitted={() => {
+              setShowReportSheet(false);
+              setHomeToast("Report sent. Thanks for helping improve Quizzy!");
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Subtle Install PWA Toast (only when not yet installed) */}
+      <PwaInstallToast hapticsEnabled={profile.haptics_enabled} />
+
+      {/* Confirmation Toast */}
+      <AnimatePresence>
+        {homeToast && (
+          <motion.div
+            key={homeToast}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none fixed bottom-22 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/15 bg-card-strong px-5 py-3 text-xs font-bold text-[#F4F1EC] shadow-lg"
+          >
+            {homeToast}
           </motion.div>
         )}
       </AnimatePresence>

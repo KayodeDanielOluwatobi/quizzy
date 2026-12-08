@@ -28,6 +28,8 @@ interface OpenerOption {
   futaOnly?: boolean;
   easyOnly?: boolean;
   gender?: "guy" | "girl";
+  noName?: boolean;
+  customLeadTemplate?: string;
 }
 
 const PIDGIN_CORRECT_OPENERS: OpenerOption[] = [
@@ -45,13 +47,13 @@ const PIDGIN_CORRECT_OPENERS: OpenerOption[] = [
   // { id: "pc12", text: "omo, na you be the guy", gender: "guy" },
   // { id: "pc13", text: "omo, na you be the girl", gender: "girl" },
   { id: "pc14", text: "ogbonn!" },
-  { id: "pc14", text: "good!😎" },
+  { id: "pc15", text: "good!😎" },
 ];
 
 const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
   { id: "pw1", text: "as howww??? 🤨🤨", easyOnly: true },
   { id: "pw2", text: "ahhhh, rara ooo 💀" },
-  { id: "pw3", text: "no jhor 😭" },
+  { id: "pw3", text: "no jhor 😭", noName: true },
   { id: "pw4", text: "no nauuu 😭" },
   { id: "pw5", text: "burst my brain 😂" },
   { id: "pw6", text: "uhnnn 🤨" },
@@ -61,16 +63,20 @@ const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
     text: "you dey gb___ 😂😂😭. Sorry, just kidding for real...",
     easyOnly: true,
   },
-  { id: "pw9", text: "let's be guided ooo, ehnehn" },
-  { id: "pw10", text: "iwe futasuuuu 😂, but no...", futaOnly: true },
-  { id: "pw11", text: "fokonbale guy, no be like that...", gender: "guy" },
-  { id: "pw12", text: "hmm... o tun gbe mi de be..." },
+  { id: "pw9", text: "let's be guided ooo, ehnehn", noName: true },
+  { id: "pw10", text: "iwe futasuuuu 😂, but no...", futaOnly: true, noName: true },
+  { id: "pw11", text: "fokonbale guy, no be like that...", gender: "guy", noName: true },
+  {
+    id: "pw12",
+    text: "hmm... o tun gbe mi de be...",
+    customLeadTemplate: "{name} tun gbe mi de be. But then, ",
+  },
   { id: "pw13", text: "abeg, no oo 😭" },
-  { id: "pw14", text: "no no no" },
+  { id: "pw14", text: "no no no", noName: true },
   { id: "pw15", text: "close, but not that one 🌚" },
   { id: "pw16", text: "ah ah, wetin sup? 😂", easyOnly: true },
   { id: "pw17", text: "omo, make we go back small, no stress" },
-  { id: "pw18", text: "dey play" },
+  { id: "pw18", text: "dey play", noName: true },
 ];
 
 const PLAIN_CORRECT_OPENERS: OpenerOption[] = [
@@ -265,14 +271,23 @@ function pickOpener(opts: {
 
 function buildFallbackResponse(
   body: ExplainRequestBody,
-  chosenOpener: OpenerOption
+  chosenOpener: OpenerOption,
+  studentName: string
 ) {
   const base = stripEmDashes((body.baseExplanation || "").trim());
-  const feedback =
+  const coreFeedback =
     base ||
     (body.isCorrect
       ? "You picked the exact mechanism here. Take a quick note of why the other options fall short."
       : "Look closely at the highlighted correct option above and trace why the distractor misses the rule.");
+
+  const customLead = chosenOpener.customLeadTemplate
+    ? chosenOpener.customLeadTemplate.replace("{name}", studentName)
+    : "";
+
+  const feedback = customLead
+    ? `${customLead}${coreFeedback.charAt(0).toLowerCase()}${coreFeedback.slice(1)}`
+    : coreFeedback;
 
   const firstSentence = base
     ? base.split(/(?<=[.!?])\s+/)[0]
@@ -352,7 +367,7 @@ export async function POST(req: Request) {
     const groqKey = process.env.GROQ_API_KEY?.trim();
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
     if (!groqKey && !geminiKey) {
-      return NextResponse.json(buildFallbackResponse(body, chosenOpener));
+      return NextResponse.json(buildFallbackResponse(body, chosenOpener, name));
     }
 
     const isMtf = body.questionType === "mtf";
@@ -378,12 +393,26 @@ export async function POST(req: Request) {
       ? `Warm, relatable Nigerian university academic mentor (mix light, natural Nigerian warmth like "ooo" or "ehnehn" sparingly without overdoing it, and keep the subject matter 100% accurate and clear).`
       : `Warm, encouraging university academic mentor using clear plain English.`;
 
+    const customLead = chosenOpener.customLeadTemplate
+      ? chosenOpener.customLeadTemplate.replace("{name}", name)
+      : null;
+
+    // Only include the user's name about 25% of the time unless customLead requires it, and never on noName openers
+    const allowName =
+      Boolean(customLead) || (!chosenOpener.noName && Math.random() < 0.25);
+
+    const nameLine = allowName ? `Student first name: ${name}\n` : "";
+    const nameRule = customLead
+      ? `2. Start "feedback" with this exact opening phrase word-for-word: "${customLead}" followed smoothly by your explanation. Do NOT mention ${name} again anywhere else.`
+      : allowName
+        ? `2. You may casually address ${name} at most once inside "feedback" if it fits naturally.`
+        : `2. Do NOT mention any student name anywhere in "feedback" or "keyTakeaway". Speak directly without using a name.`;
+
     const prompt = `You are Quizzy's Academic Companion.
 The UI already displays this exact opener headline above your reply: "${chosenOpener.text}"
 Do NOT repeat that opener headline in your "feedback" text. Continue naturally right after it.
 
-Student first name: ${name}
-Tone: ${toneNote}
+${nameLine}Tone: ${toneNote}
 Course: ${String(body.courseTitle || "University Course").slice(0, 120)}
 Topic: ${String(body.moduleTitle || "General").slice(0, 120)}
 Question: "${String(body.question).slice(0, 800)}"
@@ -394,8 +423,8 @@ Ground truth explanation (do not contradict): "${String(body.baseExplanation || 
 
 Strict rules:
 1. NEVER use em dashes anywhere (no "\u2014"). Use commas, periods, or colons instead.
-2. Address ${name} naturally at most once inside "feedback".
-3. Write 2 to 3 crisp, engaging sentences that teach the "why" so ${name} wants to jot it down.
+${nameRule}
+3. Write 2 to 3 crisp, engaging sentences that teach the "why" clearly enough to jot down.
 4. Provide a 1-sentence "keyTakeaway" memory pearl (without the prefix "Key takeaway:", the UI adds that).
 
 Respond ONLY as valid JSON:
@@ -416,10 +445,19 @@ Respond ONLY as valid JSON:
     }
 
     if (aiResult) {
+      let finalFeedback = stripEmDashes(aiResult.feedback).trim();
+      if (
+        customLead &&
+        !finalFeedback.toLowerCase().startsWith(name.toLowerCase())
+      ) {
+        const lowerStart =
+          finalFeedback.charAt(0).toLowerCase() + finalFeedback.slice(1);
+        finalFeedback = `${customLead}${lowerStart}`;
+      }
       return NextResponse.json({
         opener: chosenOpener.text,
         openerId: chosenOpener.id,
-        feedback: stripEmDashes(aiResult.feedback),
+        feedback: finalFeedback,
         keyTakeaway: stripEmDashes(aiResult.keyTakeaway),
         source: "ai" as const,
         provider,
@@ -428,7 +466,7 @@ Respond ONLY as valid JSON:
     }
 
     return NextResponse.json({
-      ...buildFallbackResponse(body, chosenOpener),
+      ...buildFallbackResponse(body, chosenOpener, name),
       latencyMs: Date.now() - reqStartedAt,
     });
   } catch (err) {
