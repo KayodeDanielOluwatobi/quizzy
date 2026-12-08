@@ -219,7 +219,9 @@ export function HomeHeroCarousel({
   const [examTarget, setExamTarget] = useState<ExamTarget | null>(() =>
     readStoredExamTarget(storageKey)
   );
-  const [editing, setEditing] = useState<boolean>(false);
+  const [editing, setEditing] = useState<boolean>(
+    () => !readStoredExamTarget(storageKey)
+  );
   const [draftTitle, setDraftTitle] = useState<string>(
     () =>
       readStoredExamTarget(storageKey)?.title ||

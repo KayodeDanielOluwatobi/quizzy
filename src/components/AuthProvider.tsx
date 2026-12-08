@@ -101,6 +101,7 @@ function applyCssAccent(
   if (typeof document === "undefined") return;
   const swatch = getAccentSwatch(hex);
   const root = document.documentElement;
+  root.dataset.accent = swatch.id;
   const isDark = resolvedTheme === "dark";
   const isBlack = swatch.id === "black";
 

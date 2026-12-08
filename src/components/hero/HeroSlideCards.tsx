@@ -21,6 +21,10 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { ChemText } from "@/components/ChemText";
+import {
+  InteractiveDotGrid,
+  type InteractiveDotGridHandle,
+} from "@/components/hero/InteractiveDotGrid";
 import { triggerHaptic } from "@/lib/haptics";
 import type { CourseSummary, QuestionSource } from "@/types/quiz";
 
@@ -92,8 +96,115 @@ export function AnimatedNumber({ value }: { value: number }) {
   return <span className="tabular-nums">{display}</span>;
 }
 
+type HeroMeshVariant = "streak" | "exam" | "warmup" | "readiness";
+
+function CardMeshBackdrop({
+  variant,
+  meshColor,
+}: {
+  variant: HeroMeshVariant;
+  meshColor: string;
+}) {
+  return (
+    <div className="pointer-events-none absolute -inset-16 blur-[56px] saturate-[1.18] will-change-transform">
+      {variant === "streak" && (
+        <>
+          <div
+            className="hero-mesh-drift-a pointer-events-none absolute top-[6%] right-[4%] h-[58%] w-[52%] rounded-full"
+            style={{
+              backgroundColor: meshColor,
+              opacity: "var(--hero-mesh-primary-opacity)",
+            }}
+          />
+          <div
+            className="hero-mesh-drift-b pointer-events-none absolute right-[16%] bottom-[2%] h-[52%] w-[48%] rounded-full"
+            style={{
+              backgroundColor: "var(--hero-mesh-secondary)",
+              opacity: "var(--hero-mesh-secondary-opacity)",
+            }}
+          />
+          <div
+            className="hero-mesh-drift-void pointer-events-none absolute top-[14%] left-[-4%] h-[72%] w-[58%] rounded-full"
+            style={{ backgroundColor: "#000000" }}
+          />
+        </>
+      )}
+
+      {variant === "exam" && (
+        <>
+          <div
+            className="hero-mesh-drift-a pointer-events-none absolute top-[4%] left-[26%] h-[46%] w-[42%] rounded-full"
+            style={{
+              backgroundColor: meshColor,
+              opacity: "var(--hero-mesh-exam-opacity)",
+            }}
+          />
+          <div
+            className="hero-mesh-drift-b pointer-events-none absolute top-[12%] right-[18%] h-[42%] w-[38%] rounded-full"
+            style={{
+              backgroundColor: "var(--hero-mesh-secondary)",
+              opacity: "calc(var(--hero-mesh-exam-opacity) * 0.72)",
+            }}
+          />
+          <div
+            className="hero-mesh-drift-void pointer-events-none absolute bottom-[-8%] left-[-6%] h-[68%] w-[72%] rounded-full"
+            style={{ backgroundColor: "#000000" }}
+          />
+        </>
+      )}
+
+      {variant === "warmup" && (
+        <>
+          <div
+            className="hero-mesh-drift-a pointer-events-none absolute top-[-4%] right-[-2%] h-[46%] w-[44%] rounded-full"
+            style={{
+              backgroundColor: meshColor,
+              opacity: "var(--hero-mesh-warmup-peak)",
+            }}
+          />
+          <div
+            className="hero-mesh-drift-b pointer-events-none absolute top-[8%] right-[14%] h-[42%] w-[40%] rounded-full"
+            style={{
+              backgroundColor: "var(--hero-mesh-secondary)",
+              opacity: "var(--hero-mesh-warmup-mid)",
+            }}
+          />
+          <div
+            className="hero-mesh-drift-void pointer-events-none absolute bottom-[-10%] left-[-8%] h-[76%] w-[84%] rounded-full"
+            style={{ backgroundColor: "#000000" }}
+          />
+        </>
+      )}
+
+      {variant === "readiness" && (
+        <>
+          <div
+            className="hero-mesh-drift-a pointer-events-none absolute top-[20%] left-[-6%] h-[46%] w-[38%] rounded-full"
+            style={{
+              backgroundColor: meshColor,
+              opacity: "calc(var(--hero-mesh-primary-opacity) * 0.56)",
+            }}
+          />
+          <div
+            className="hero-mesh-drift-b pointer-events-none absolute top-[-6%] left-[14%] h-[38%] w-[36%] rounded-full"
+            style={{
+              backgroundColor: "var(--hero-mesh-secondary)",
+              opacity: "calc(var(--hero-mesh-secondary-opacity) * 0.52)",
+            }}
+          />
+          <div
+            className="hero-mesh-drift-void pointer-events-none absolute right-[-8%] bottom-[-10%] h-[82%] w-[76%] rounded-full"
+            style={{ backgroundColor: "#000000" }}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 function GlassCardShell({
   ariaLabel,
+  meshVariant,
   ambientLayer,
   ambientX,
   rimAccentColor = "var(--accent-on-dark)",
@@ -101,91 +212,57 @@ function GlassCardShell({
   children,
 }: {
   ariaLabel: string;
+  meshVariant: HeroMeshVariant;
   ambientLayer?: React.ReactNode;
   ambientX?: MotionValue<number>;
   rimAccentColor?: string;
   bottomRimColor?: string;
   children: React.ReactNode;
 }) {
-  const shellRef = useRef<HTMLElement | null>(null);
-  const spotlightRef = useRef<HTMLDivElement | null>(null);
-
-  const updateSpotlight = (clientX: number, clientY: number) => {
-    const shell = shellRef.current;
-    const spot = spotlightRef.current;
-    if (!shell || !spot) return;
-    const rect = shell.getBoundingClientRect();
-    spot.style.setProperty("--spot-x", `${clientX - rect.left}px`);
-    spot.style.setProperty("--spot-y", `${clientY - rect.top}px`);
-    spot.style.opacity = "1";
-  };
-
-  const hideSpotlight = () => {
-    const spot = spotlightRef.current;
-    if (!spot) return;
-    spot.style.opacity = "0";
-  };
+  const dotGridRef = useRef<InteractiveDotGridHandle | null>(null);
 
   return (
     <section
-      ref={shellRef}
       aria-label={ariaLabel}
       onPointerEnter={(e) => {
-        if (e.pointerType !== "touch") updateSpotlight(e.clientX, e.clientY);
+        if (e.pointerType !== "touch") dotGridRef.current?.move(e.clientX, e.clientY);
       }}
       onPointerMove={(e) => {
-        if (e.pointerType !== "touch") updateSpotlight(e.clientX, e.clientY);
+        if (e.pointerType !== "touch") dotGridRef.current?.move(e.clientX, e.clientY);
       }}
       onPointerLeave={(e) => {
-        if (e.pointerType !== "touch") hideSpotlight();
+        if (e.pointerType !== "touch") dotGridRef.current?.leave();
       }}
       onTouchStart={(e) => {
         const t = e.touches[0];
-        if (t) updateSpotlight(t.clientX, t.clientY);
+        if (t) dotGridRef.current?.move(t.clientX, t.clientY);
       }}
       onTouchMove={(e) => {
         const t = e.touches[0];
-        if (t) updateSpotlight(t.clientX, t.clientY);
+        if (t) dotGridRef.current?.move(t.clientX, t.clientY);
       }}
-      onTouchEnd={hideSpotlight}
-      onTouchCancel={hideSpotlight}
-      className="relative flex h-full min-h-[282px] w-full flex-col justify-between overflow-hidden rounded-[28px] p-5 text-white backdrop-blur-xl"
+      onTouchEnd={() => dotGridRef.current?.leave()}
+      onTouchCancel={() => dotGridRef.current?.leave()}
+      className="relative flex h-full min-h-[282px] w-full flex-col justify-between overflow-hidden rounded-[28px] p-5 text-white"
       style={{
-        background:
-          "linear-gradient(155deg, #131517 0%, #0C0D0F 38%, #08090B 100%)",
+        background: "#000000",
         boxShadow: bottomRimColor
-          ? `inset 0 -3px 16px -4px color-mix(in srgb, ${bottomRimColor} 70%, transparent)`
+          ? `inset 0 -2px 10px -4px color-mix(in srgb, ${bottomRimColor} 38%, transparent)`
           : undefined,
       }}
     >
-      {/* Quiet resting micro-dot matrix + interactive touch/cursor accent spotlight */}
-      <div
-        aria-hidden="true"
-        className="hero-dot-grid-base pointer-events-none absolute inset-0"
-      />
-      <div
-        ref={spotlightRef}
-        aria-hidden="true"
-        className="hero-dot-grid-spotlight pointer-events-none absolute inset-0"
-        style={{ opacity: 0 }}
-      />
-
-      {/* Parallax light-catch + ambient glow layer */}
+      {/* Slowly drifting pure-black (#000000) OLED mesh gradient + parallax */}
       <motion.div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={ambientX ? { x: ambientX } : undefined}
       >
-        {/* Whisper-subtle top-left glass edge catch (no milky haze) */}
-        <div
-          className="pointer-events-none absolute -inset-x-6 inset-y-0"
-          style={{
-            background:
-              "radial-gradient(ellipse at 20% -6%, rgba(255,255,255,0.035) 0%, transparent 48%)",
-          }}
-        />
+        <CardMeshBackdrop variant={meshVariant} meshColor={rimAccentColor} />
         {ambientLayer}
       </motion.div>
+
+      {/* Interactive spring dot-matrix canvas layered cleanly over mesh */}
+      <InteractiveDotGrid ref={dotGridRef} />
 
       {/* Physical 1px specular glass border (crisp silver top-left, neon bottom-right) */}
       <div
@@ -204,14 +281,14 @@ function GlassCardShell({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-4 bottom-0 z-10 h-6 rounded-full opacity-30 blur-xl"
+            className="pointer-events-none absolute inset-x-4 bottom-0 z-10 h-3.5 rounded-full opacity-14 blur-lg"
             style={{ backgroundColor: bottomRimColor }}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2.5px]"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[1.5px]"
             style={{
-              background: `linear-gradient(90deg, color-mix(in srgb, ${bottomRimColor} 20%, transparent), ${bottomRimColor}, color-mix(in srgb, ${bottomRimColor} 20%, transparent))`,
+              background: `linear-gradient(90deg, color-mix(in srgb, ${bottomRimColor} 8%, transparent), color-mix(in srgb, ${bottomRimColor} 65%, transparent), color-mix(in srgb, ${bottomRimColor} 8%, transparent))`,
             }}
           />
         </>
@@ -295,21 +372,8 @@ export function StreakHeroCard({
   return (
     <GlassCardShell
       ariaLabel="Study streak and daily progress"
+      meshVariant="streak"
       ambientX={ambientX}
-      ambientLayer={
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-4 -right-8 h-48 w-36 rounded-full opacity-22 blur-3xl"
-            style={{ backgroundColor: "var(--accent-on-dark)" }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-8 -left-8 h-36 w-36 rounded-full opacity-18 blur-3xl"
-            style={{ backgroundColor: "var(--accent-on-dark)" }}
-          />
-        </>
-      }
     >
       {/* Header row */}
       <div className="flex items-center justify-between gap-3">
@@ -330,7 +394,7 @@ export function StreakHeroCard({
           style={{
             borderColor:
               "color-mix(in srgb, var(--accent-on-dark) 75%, transparent)",
-            color: "var(--accent-on-dark)",
+            color: "#FFFFFF",
             backgroundColor:
               "color-mix(in srgb, var(--accent-on-dark) 8%, transparent)",
           }}
@@ -399,7 +463,7 @@ export function StreakHeroCard({
               {Array.from({ length: remainingTicks }).map((_, idx) => (
                 <span
                   key={idx}
-                  className="h-3.5 w-[1.5px] shrink-0 rounded-full bg-white/35"
+                  className="h-3.5 w-[2px] shrink-0 rounded-full bg-white/35"
                 />
               ))}
             </div>
@@ -445,8 +509,6 @@ export function StreakHeroCard({
                       color: "var(--on-accent-dark)",
                       border:
                         "1px solid color-mix(in srgb, var(--accent-on-dark) 75%, rgba(255,255,255,0.28))",
-                      boxShadow:
-                        "0 6px 14px -4px color-mix(in srgb, var(--accent-on-dark) 55%, transparent)",
                     }
                   : undefined
               }
@@ -542,12 +604,14 @@ export function ExamWarRoomCard({
   const cx = 140;
   const cy = 96;
   const arcR = 84;
-  const dotR = 67;
+  const tickOuterR = 71.5;
+  const tickInnerR = 65.5;
+  const tickMajorInnerR = 63.5;
   const startDeg = 150;
   const sweepTotal = 240;
   const endDeg = startDeg + sweepTotal;
   const activeEndDeg = startDeg + (sweepTotal * arcPct) / 100;
-  const dotCount = 17;
+  const tickCount = 21;
 
   const sweepProgress = useMotionValue(1);
   const tipX = useTransform(sweepProgress, (p) =>
@@ -576,15 +640,9 @@ export function ExamWarRoomCard({
   return (
     <GlassCardShell
       ariaLabel="Exam countdown dial"
+      meshVariant="exam"
       ambientX={ambientX}
       rimAccentColor={dialColor}
-      ambientLayer={
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-4 left-1/2 h-48 w-64 -translate-x-1/2 rounded-full opacity-20 blur-3xl"
-          style={{ backgroundColor: dialColor }}
-        />
-      }
     >
       {editing ? (
         <>
@@ -597,13 +655,15 @@ export function ExamWarRoomCard({
                 Lock in a target and track your daily pace.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="text-xs font-bold text-white/70 hover:text-white"
-            >
-              Cancel
-            </button>
+            {examTarget && (
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="text-xs font-bold text-white/70 hover:text-white"
+              >
+                Cancel
+              </button>
+            )}
           </div>
 
           <div className="space-y-2.5">
@@ -719,17 +779,29 @@ export function ExamWarRoomCard({
               className="h-[164px] w-[280px] overflow-visible"
               aria-hidden="true"
             >
-              {/* Crisp white inner dotted scale ticks */}
-              {Array.from({ length: dotCount }).map((_, idx) => {
-                const deg = startDeg + (sweepTotal * idx) / (dotCount - 1);
-                const pt = polarToCartesian(cx, cy, dotR, deg);
+              {/* Crisp radial watch-dial tick lines */}
+              {Array.from({ length: tickCount }).map((_, idx) => {
+                const deg = startDeg + (sweepTotal * idx) / (tickCount - 1);
+                const isMajor = idx % 5 === 0;
+                const outer = polarToCartesian(cx, cy, tickOuterR, deg);
+                const inner = polarToCartesian(
+                  cx,
+                  cy,
+                  isMajor ? tickMajorInnerR : tickInnerR,
+                  deg
+                );
                 return (
-                  <circle
+                  <line
                     key={idx}
-                    cx={pt.x}
-                    cy={pt.y}
-                    r="1.8"
-                    fill="rgba(255,255,255,0.8)"
+                    x1={outer.x}
+                    y1={outer.y}
+                    x2={inner.x}
+                    y2={inner.y}
+                    stroke={
+                      isMajor ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.34)"
+                    }
+                    strokeWidth={isMajor ? "2" : "1.4"}
+                    strokeLinecap="round"
                   />
                 );
               })}
@@ -738,7 +810,7 @@ export function ExamWarRoomCard({
               <path
                 d={describeClockwiseArc(cx, cy, arcR, startDeg, endDeg)}
                 fill="none"
-                stroke="rgba(255,255,255,0.16)"
+                stroke="rgba(255,255,255,0.11)"
                 strokeWidth="10.5"
                 strokeLinecap="round"
               />
@@ -787,7 +859,7 @@ export function ExamWarRoomCard({
               </motion.g>
             </svg>
 
-            <div className="pointer-events-none absolute top-[44px] flex flex-col items-center text-center">
+            <div className="pointer-events-none absolute top-[64px] flex flex-col items-center text-center">
               <span
                 className="font-display text-[52px] leading-[0.88] font-extrabold tracking-tight"
                 style={{
@@ -803,21 +875,14 @@ export function ExamWarRoomCard({
                   <AnimatedNumber value={daysLeft} />
                 )}
               </span>
-              <span className="mt-1.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+              <span className="mt-1.5 text-[12px] font-normal tracking-normal text-white/65">
                 {!examTarget
-                  ? "No date set"
+                  ? "no date set"
                   : daysLeft === 0
-                    ? "Exam day"
+                    ? "exam day"
                     : daysLeft === 1
-                      ? "Day left"
-                      : "Days left"}
-              </span>
-              <span className="mt-0.5 max-w-[154px] truncate text-[13px] font-semibold text-white">
-                {examTarget
-                  ? examTarget.title
-                  : defaultCourse
-                    ? `${defaultCourse.code} Exam`
-                    : "Tap Set date"}
+                      ? "day left"
+                      : "days left"}
               </span>
             </div>
           </div>
@@ -831,7 +896,7 @@ export function ExamWarRoomCard({
                 </span>{" "}
                 practiced
               </p>
-              <div className="h-[9px] w-full overflow-hidden rounded-full bg-white/15">
+              <div className="h-[9px] w-full overflow-hidden rounded-full bg-white/10">
                 <div
                   className="h-full rounded-full"
                   style={{
@@ -854,7 +919,6 @@ export function ExamWarRoomCard({
                 style={{
                   backgroundColor: dialColor,
                   color: "var(--on-accent-dark)",
-                  boxShadow: `0 0 18px color-mix(in srgb, ${dialColor} 45%, transparent)`,
                 }}
               >
                 <span>Set date</span>
@@ -868,7 +932,6 @@ export function ExamWarRoomCard({
                 style={{
                   backgroundColor: dialColor,
                   color: isUrgent ? "#0B0C0E" : "var(--on-accent-dark)",
-                  boxShadow: `0 0 18px color-mix(in srgb, ${dialColor} 45%, transparent)`,
                 }}
               >
                 <span>Drill {recommendedPace} Qs</span>
@@ -979,19 +1042,11 @@ export function WarmupHeroCard({
   return (
     <GlassCardShell
       ariaLabel="Daily brain warmup"
+      meshVariant="warmup"
       ambientX={ambientX}
       bottomRimColor="var(--accent-on-dark)"
       ambientLayer={
         <>
-          {/* Tight top-right corner illumination keeping option area dark */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-x-6 inset-y-0"
-            style={{
-              background:
-                "radial-gradient(circle at calc(100% - 48px) 8%, color-mix(in srgb, var(--accent-on-dark) 88%, white 12%) 0%, color-mix(in srgb, var(--accent-on-dark) 38%, transparent) 24%, transparent 48%)",
-            }}
-          />
           {STAR_GLINTS.map((star, idx) => (
             <motion.svg
               key={idx}
@@ -1069,7 +1124,7 @@ export function WarmupHeroCard({
           style={{
             borderColor:
               "color-mix(in srgb, var(--accent-on-dark) 75%, transparent)",
-            color: "var(--accent-on-dark)",
+            color: "#FFFFFF",
             backgroundColor: "rgba(9, 10, 12, 0.58)",
           }}
         >
@@ -1331,14 +1386,8 @@ export function ReadinessIndexCard({
   return (
     <GlassCardShell
       ariaLabel="Exam readiness index"
+      meshVariant="readiness"
       ambientX={ambientX}
-      ambientLayer={
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 -left-10 h-56 w-56 -translate-y-1/2 rounded-full opacity-24 blur-3xl"
-          style={{ backgroundColor: "var(--accent-on-dark)" }}
-        />
-      }
     >
       {/* Top header row */}
       <div className="flex items-center justify-between gap-2">
@@ -1348,7 +1397,7 @@ export function ReadinessIndexCard({
           style={{
             borderColor:
               "color-mix(in srgb, var(--accent-on-dark) 75%, transparent)",
-            color: "var(--accent-on-dark)",
+            color: "#FFFFFF",
             backgroundColor:
               "color-mix(in srgb, var(--accent-on-dark) 8%, transparent)",
           }}
@@ -1364,7 +1413,7 @@ export function ReadinessIndexCard({
             <rect x="4" y="3.5" width="2" height="6" rx="0.6" />
             <rect x="7.5" y="1" width="2" height="8.5" rx="0.6" />
           </svg>
-          <span>{badge}</span>
+          <span className="text-white">{badge}</span>
         </span>
       </div>
 
