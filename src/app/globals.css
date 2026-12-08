@@ -163,7 +163,100 @@ select option {
   will-change: transform;
 }
 
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+  margin: 0.5rem 0;
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background-color: #E6E3DC;
+  background-image: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 25%,
+    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0) 75%
+  );
+  background-size: 220% 100%;
+  animation: skeletonShimmer 1.65s ease-in-out infinite;
+}
+
+[data-theme="dark"] .skeleton-shimmer {
+  background-color: rgba(255, 255, 255, 0.075);
+  background-image: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 25%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0) 75%
+  );
+}
+
+@keyframes heroDotGridDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(16px, 16px, 0);
+  }
+}
+
+@keyframes heroDotGridPulse {
+  0%, 100% {
+    opacity: 0.58;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.hero-dot-grid-mask {
+  -webkit-mask-image: radial-gradient(
+    ellipse 92% 88% at 50% 48%,
+    rgba(0, 0, 0, 0.95) 28%,
+    rgba(0, 0, 0, 0.35) 75%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 92% 88% at 50% 48%,
+    rgba(0, 0, 0, 0.95) 28%,
+    rgba(0, 0, 0, 0.35) 75%,
+    transparent 100%
+  );
+  animation: heroDotGridPulse 7.5s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.hero-dot-grid-plane {
+  background-image: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.14) 1px,
+    transparent 1.15px
+  );
+  background-size: 16px 16px;
+  animation: heroDotGridDrift 20s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .hero-dot-grid-mask {
+    animation: none;
+    opacity: 0.78;
+  }
+
+  .hero-dot-grid-plane {
+    animation: none;
+  }
+
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

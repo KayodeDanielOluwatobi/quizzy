@@ -66,6 +66,17 @@ export const ACCENT_SWATCHES: AccentSwatch[] = [
     glow: "rgba(13, 148, 136, 0.34)",
   },
   {
+    id: "lime",
+    name: "Neon Lime",
+    hex: "#9EF01A",
+    tint: "#ECFCCB",
+    onAccent: "#1C1B19",
+    glow: "rgba(158, 240, 26, 0.42)",
+    darkHex: "#B8FF2C",
+    darkOnAccent: "#14130F",
+    darkGlow: "rgba(184, 255, 44, 0.4)",
+  },
+  {
     id: "black",
     name: "Black",
     hex: "#1C1B19",

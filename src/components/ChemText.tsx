@@ -1,6 +1,10 @@
 "use client";
 
 import React from "react";
+import katex from "katex";
+
+const MATH_REGEX =
+  /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$([^\s$](?:[^$]*[^\s$])?)\$(?!\d)/g;
 
 const TOKEN_REGEX =
   /(Cn\(H2O\)n|C3H3O3-|NADP\+|NAD\+|Mg2\+|Mn2\+|Fe2\+|Fe3\+|Ca2\+|Zn2\+|Cu2\+|K\+|H\+|PPi|Pi|COO-|OH-|delta G°'|delta G|<=>|->|\b(?:[A-Z][a-z]?\d*){2,}\b|\b[A-Z][a-z]?\d+\b)/g;
@@ -157,6 +161,90 @@ function renderToken(token: string, key: number): React.ReactNode {
   }
 }
 
+function renderChemSegment(
+  segment: string,
+  keyPrefix: string
+): React.ReactNode {
+  if (!segment) return null;
+  const cleaned = segment.replace(/\\\$/g, "$");
+  const parts = cleaned.split(TOKEN_REGEX);
+
+  return (
+    <React.Fragment key={keyPrefix}>
+      {parts.map((part, idx) =>
+        idx % 2 === 1 ? (
+          renderToken(part, idx)
+        ) : (
+          <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>
+        )
+      )}
+    </React.Fragment>
+  );
+}
+
+function renderMathSegment(
+  expr: string,
+  displayMode: boolean,
+  key: string
+): React.ReactNode {
+  try {
+    const html = katex.renderToString(expr.trim(), {
+      displayMode,
+      throwOnError: false,
+      strict: false,
+      trust: false,
+    });
+    return (
+      <span
+        key={key}
+        className={
+          displayMode
+            ? "my-1.5 block overflow-x-auto py-0.5"
+            : "inline-block align-baseline"
+        }
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    );
+  } catch {
+    return <React.Fragment key={key}>{expr}</React.Fragment>;
+  }
+}
+
+function buildChemMathNodes(text: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  let lastIdx = 0;
+  let matchIdx = 0;
+  const regex = new RegExp(MATH_REGEX.source, "g");
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      nodes.push(
+        renderChemSegment(
+          text.slice(lastIdx, match.index),
+          `chem-${matchIdx++}`
+        )
+      );
+    }
+
+    const displayExpr = match[1] ?? match[2];
+    const inlineExpr = match[3] ?? match[4];
+    if (displayExpr !== undefined) {
+      nodes.push(renderMathSegment(displayExpr, true, `math-${matchIdx++}`));
+    } else if (inlineExpr !== undefined) {
+      nodes.push(renderMathSegment(inlineExpr, false, `math-${matchIdx++}`));
+    }
+
+    lastIdx = match.index + match[0].length;
+  }
+
+  if (lastIdx < text.length) {
+    nodes.push(renderChemSegment(text.slice(lastIdx), `chem-${matchIdx++}`));
+  }
+
+  return nodes;
+}
+
 export function ChemText({
   text,
   className,
@@ -165,17 +253,5 @@ export function ChemText({
   className?: string;
 }) {
   if (!text) return null;
-  const parts = text.split(TOKEN_REGEX);
-
-  return (
-    <span className={className}>
-      {parts.map((part, idx) =>
-        idx % 2 === 1 ? (
-          renderToken(part, idx)
-        ) : (
-          <React.Fragment key={idx}>{part}</React.Fragment>
-        )
-      )}
-    </span>
-  );
+  return <span className={className}>{buildChemMathNodes(text)}</span>;
 }

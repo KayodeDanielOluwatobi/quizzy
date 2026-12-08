@@ -5,8 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  BookOpen01Icon,
   Cancel01Icon,
   FireIcon,
+  Moon02Icon,
+  Sun03Icon,
   Timer01Icon,
   Note01Icon,
   Alert02Icon,
@@ -15,6 +18,7 @@ import {
   Loading03Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
+import { triggerHaptic } from "@/lib/haptics";
 import { ChemText } from "@/components/ChemText";
 import { OptionCard } from "@/components/quiz/OptionCard";
 import { MtfQuestionCard } from "@/components/quiz/MtfQuestionCard";
@@ -45,7 +49,14 @@ function formatTimer(secs: number): string {
 function QuizWorkspace() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { user, profile, loading: authLoading } = useAuth();
+  const {
+    user,
+    profile,
+    loading: authLoading,
+    resolvedTheme,
+    applyThemePreview,
+    updateProfile,
+  } = useAuth();
 
   const courseCode = searchParams.get("course") || "BCH 301";
   const courseTitle = searchParams.get("title") || "Carbohydrate Metabolism";
@@ -95,6 +106,7 @@ function QuizWorkspace() {
     timeLeft,
     courseFormat,
     resolvedTitle,
+    isFinalizing,
     selectMcqOption,
     selectMtfOption,
     checkCurrentAnswer,
@@ -163,6 +175,39 @@ function QuizWorkspace() {
   const questionSizeClass = getQuestionSizeClass(question.question.length);
   const streakCount = profile?.streak_count || 0;
 
+  const handleQuickThemeToggle = () => {
+    const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
+    triggerHaptic("tap", profile?.haptics_enabled ?? true);
+    applyThemePreview(nextTheme);
+    void updateProfile({ theme: nextTheme });
+  };
+
+  const handleStudyTopic = () => {
+    triggerHaptic("tap", profile?.haptics_enabled ?? true);
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem(
+          "quizzy_study_ctx",
+          JSON.stringify({
+            courseCode,
+            courseTitle: resolvedTitle,
+            sectionTitle: activeItem.sectionTitle,
+            question: question.question,
+            correctAnswer: question.correct,
+            options: question.options,
+            baseExplanation: question.explanation || "",
+            sources,
+          })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    router.push(
+      `/study?course=${encodeURIComponent(courseCode)}&section=${encodeURIComponent(activeItem.sectionTitle)}`
+    );
+  };
+
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-paper text-ink">
       {/* Compact Top Header */}
@@ -204,9 +249,39 @@ function QuizWorkspace() {
             <span>{formatTimer(timeLeft)}</span>
           </div>
         ) : (
-          <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip px-3.5 py-2 text-xs sm:text-sm font-extrabold text-ink">
-            <HugeiconsIcon icon={FireIcon} size={16} className="text-accent" />
-            <span className="tabular-nums">{streakCount} day streak</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleQuickThemeToggle}
+              aria-label={
+                resolvedTheme === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
+            >
+              <HugeiconsIcon
+                icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon}
+                size={16}
+              />
+            </button>
+
+            <div
+              aria-label={`${streakCount} day streak`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip px-3 py-2 text-xs sm:text-sm font-extrabold text-ink"
+            >
+              <HugeiconsIcon
+                icon={FireIcon}
+                size={16}
+                style={{
+                  color:
+                    resolvedTheme === "dark"
+                      ? "var(--accent)"
+                      : "color-mix(in srgb, var(--accent) 68%, #1C1B19)",
+                }}
+              />
+              <span className="tabular-nums">{streakCount}</span>
+            </div>
           </div>
         )}
       </header>
@@ -275,17 +350,34 @@ function QuizWorkspace() {
           )}
         </div>
 
-        {/* Tappable Source Pill (hidden if no source) */}
-        {sourcePillLabel && (
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={() => setShowSourceSheet(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-chip px-3 py-1.5 text-xs font-semibold text-ink transition-transform active:scale-95"
-            >
-              <HugeiconsIcon icon={Note01Icon} size={13} />
-              <span>{sourcePillLabel}</span>
-            </button>
+        {/* Quick Study Topic & Source Pills */}
+        {(mode === "tutor" || sourcePillLabel) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {mode === "tutor" && (
+              <button
+                type="button"
+                onClick={handleStudyTopic}
+                className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-tint px-3.5 py-1.5 text-xs font-bold text-ink transition-transform active:scale-95"
+              >
+                <HugeiconsIcon
+                  icon={BookOpen01Icon}
+                  size={13}
+                  className="text-accent"
+                />
+                <span>Study this topic</span>
+              </button>
+            )}
+
+            {sourcePillLabel && (
+              <button
+                type="button"
+                onClick={() => setShowSourceSheet(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-chip px-3 py-1.5 text-xs font-semibold text-ink transition-transform active:scale-95"
+              >
+                <HugeiconsIcon icon={Note01Icon} size={13} />
+                <span>{sourcePillLabel}</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -345,10 +437,11 @@ function QuizWorkspace() {
             </span>
             <button
               type="button"
+              disabled={isFinalizing}
               onClick={finalizeSession}
-              className="rounded-full border border-hairline bg-surface px-3.5 py-2 text-ink"
+              className="rounded-full border border-hairline bg-surface px-3.5 py-2 text-ink disabled:opacity-50"
             >
-              Finish early
+              {isFinalizing ? "Finishing..." : "Finish early"}
             </button>
           </div>
         )}
@@ -376,12 +469,17 @@ function QuizWorkspace() {
             ) : (
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.97 }}
+                disabled={isFinalizing}
+                whileTap={isFinalizing ? undefined : { scale: 0.97 }}
                 onClick={goNext}
-                className="accent-transition flex w-full items-center justify-center gap-1.5 rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm"
+                className="accent-transition flex w-full items-center justify-center gap-1.5 rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm disabled:opacity-50"
               >
                 <span>
-                  {currentIdx === totalQuestions - 1 ? "Submit" : "Continue"}
+                  {isFinalizing
+                    ? "Submitting..."
+                    : currentIdx === totalQuestions - 1
+                      ? "Submit"
+                      : "Continue"}
                 </span>
                 <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
               </motion.button>
@@ -398,6 +496,7 @@ function QuizWorkspace() {
             isLoading={loadingFeedbackIdx === currentIdx}
             isCorrect={scoreInfo.isFullyCorrect}
             onContinue={goNext}
+            onStudyTopic={handleStudyTopic}
           />
         )}
       </AnimatePresence>
@@ -411,28 +510,7 @@ function QuizWorkspace() {
             onClose={() => setShowSourceSheet(false)}
             onStudyTopic={() => {
               setShowSourceSheet(false);
-              if (typeof window !== "undefined") {
-                try {
-                  sessionStorage.setItem(
-                    "quizzy_study_ctx",
-                    JSON.stringify({
-                      courseCode,
-                      courseTitle: resolvedTitle,
-                      sectionTitle: activeItem.sectionTitle,
-                      question: question.question,
-                      correctAnswer: question.correct,
-                      options: question.options,
-                      baseExplanation: question.explanation || "",
-                      sources,
-                    })
-                  );
-                } catch {
-                  // Ignore storage quota errors
-                }
-              }
-              router.push(
-                `/study?course=${encodeURIComponent(courseCode)}&section=${encodeURIComponent(activeItem.sectionTitle)}`
-              );
+              handleStudyTopic();
             }}
           />
         )}

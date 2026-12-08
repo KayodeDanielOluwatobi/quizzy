@@ -426,6 +426,7 @@ Strict rules:
 ${nameRule}
 3. Write 2 to 3 crisp, engaging sentences that teach the "why" clearly enough to jot down.
 4. Provide a 1-sentence "keyTakeaway" memory pearl (without the prefix "Key takeaway:", the UI adds that).
+5. For math, physics, or engineering formulas, you may use standard LaTeX ($...$ inline or $$...$$ display, properly JSON-escaped like \\frac{a}{b}, \\sqrt{x}).
 
 Respond ONLY as valid JSON:
 {

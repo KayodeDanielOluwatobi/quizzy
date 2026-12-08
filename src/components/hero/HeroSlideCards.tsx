@@ -1,0 +1,1469 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  animate,
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type MotionValue,
+} from "framer-motion";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  ArrowDown01Icon,
+  ArrowRight01Icon,
+  BookOpen01Icon,
+  Calendar03Icon,
+  Cancel01Icon,
+  FireIcon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
+import { ChemText } from "@/components/ChemText";
+import { triggerHaptic } from "@/lib/haptics";
+import type { CourseSummary, QuestionSource } from "@/types/quiz";
+
+export interface ExamTarget {
+  title: string;
+  dateISO: string;
+}
+
+export interface DailyWarmupQuestion {
+  courseCode: string;
+  courseTitle: string;
+  sectionTitle: string;
+  questionIndex: number;
+  question: string;
+  choices: string[];
+  correct: string;
+  allOptions: string[];
+  explanation?: string;
+  sources?: QuestionSource[];
+}
+
+export type HeroSlideId = "streak" | "warmup" | "exam" | "readiness";
+
+export interface WeekDayStatus {
+  dateKey: string;
+  label: string;
+  shortName: string;
+  done: boolean;
+  isToday: boolean;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shared Smoked-Glass Hardware Shell                                         */
+/* -------------------------------------------------------------------------- */
+
+export function AnimatedNumber({ value }: { value: number }) {
+  const [display, setDisplay] = useState(0);
+  const fromRef = useRef(0);
+
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const from = fromRef.current;
+
+    if (reduce || from === value) {
+      const id = requestAnimationFrame(() => {
+        fromRef.current = value;
+        setDisplay(value);
+      });
+      return () => cancelAnimationFrame(id);
+    }
+
+    const duration = 620;
+    const start = performance.now();
+    let raf = 0;
+
+    const step = (now: number) => {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const next = Math.round(from + (value - from) * eased);
+      fromRef.current = next;
+      setDisplay(next);
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+
+  return <span className="tabular-nums">{display}</span>;
+}
+
+function GlassCardShell({
+  ariaLabel,
+  ambientLayer,
+  ambientX,
+  rimAccentColor = "var(--accent-on-dark)",
+  bottomRimColor,
+  children,
+}: {
+  ariaLabel: string;
+  ambientLayer?: React.ReactNode;
+  ambientX?: MotionValue<number>;
+  rimAccentColor?: string;
+  bottomRimColor?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-label={ariaLabel}
+      className="relative flex h-full min-h-[282px] w-full flex-col justify-between overflow-hidden rounded-[28px] p-5 text-white backdrop-blur-xl"
+      style={{
+        background:
+          "linear-gradient(155deg, #131517 0%, #0C0D0F 38%, #08090B 100%)",
+        boxShadow: bottomRimColor
+          ? `inset 0 -3px 16px -4px color-mix(in srgb, ${bottomRimColor} 70%, transparent)`
+          : undefined,
+      }}
+    >
+      {/* Subtle animated micro-dot grid (soft radial vignette + seamless drift + drag parallax) */}
+      <div
+        aria-hidden="true"
+        className="hero-dot-grid-mask pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <motion.div
+          className="pointer-events-none absolute inset-0"
+          style={ambientX ? { x: ambientX } : undefined}
+        >
+          <div className="hero-dot-grid-plane pointer-events-none absolute -inset-10" />
+        </motion.div>
+      </div>
+
+      {/* Parallax light-catch + ambient glow layer */}
+      <motion.div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={ambientX ? { x: ambientX } : undefined}
+      >
+        {/* Whisper-subtle top-left glass edge catch (no milky haze) */}
+        <div
+          className="pointer-events-none absolute -inset-x-6 inset-y-0"
+          style={{
+            background:
+              "radial-gradient(ellipse at 20% -6%, rgba(255,255,255,0.035) 0%, transparent 48%)",
+          }}
+        />
+        {ambientLayer}
+      </motion.div>
+
+      {/* Physical 1px specular glass border (crisp silver top-left, neon bottom-right) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-20 rounded-[28px] p-[1.2px]"
+        style={{
+          background: `linear-gradient(142deg, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.14) 32%, rgba(255,255,255,0.06) 68%, color-mix(in srgb, ${rimAccentColor} 65%, rgba(255,255,255,0.22)) 100%)`,
+          WebkitMask:
+            "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+          WebkitMaskComposite: "xor",
+          maskComposite: "exclude",
+        }}
+      />
+
+      {bottomRimColor && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-4 bottom-0 z-10 h-6 rounded-full opacity-30 blur-xl"
+            style={{ backgroundColor: bottomRimColor }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2.5px]"
+            style={{
+              background: `linear-gradient(90deg, color-mix(in srgb, ${bottomRimColor} 20%, transparent), ${bottomRimColor}, color-mix(in srgb, ${bottomRimColor} 20%, transparent))`,
+            }}
+          />
+        </>
+      )}
+
+      <div className="relative z-10 flex flex-1 flex-col justify-between gap-3">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 1. STREAK: Smoked glass, glow bar + dial ticks, dark-to-neon gradient days */
+/* -------------------------------------------------------------------------- */
+
+export function StreakHeroCard({
+  streakCount,
+  dailyDone,
+  dailyGoal,
+  weekDays,
+  isEveningIdle,
+  hapticsEnabled,
+  isActive = true,
+  ambientX,
+  priorityBadge,
+}: {
+  streakCount: number;
+  dailyDone: number;
+  dailyGoal: number;
+  weekDays: WeekDayStatus[];
+  isEveningIdle: boolean;
+  hapticsEnabled: boolean;
+  isActive?: boolean;
+  ambientX?: MotionValue<number>;
+  priorityBadge?: string;
+}) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const [inspectedDay, setInspectedDay] = useState<WeekDayStatus | null>(null);
+  const inspectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
+    };
+  }, []);
+
+  const handleInspectDay = (day: WeekDayStatus) => {
+    triggerHaptic("tap", hapticsEnabled);
+    if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
+    setInspectedDay(day);
+    inspectTimerRef.current = setTimeout(() => {
+      setInspectedDay(null);
+    }, 2000);
+  };
+
+  const litOrderByIdx = useMemo(() => {
+    let order = 0;
+    return weekDays.map((d) => (d.done ? order++ : -1));
+  }, [weekDays]);
+
+  const goalPct = Math.min(
+    100,
+    Math.round((dailyDone / Math.max(1, dailyGoal)) * 100)
+  );
+  const goalComplete = dailyDone >= dailyGoal;
+  const barWidthPct = dailyDone === 0 ? 0 : Math.max(16, goalPct);
+  const remainingTicks =
+    dailyDone === 0
+      ? 18
+      : Math.max(0, Math.round(((100 - barWidthPct) / 100) * 18));
+
+  const status = goalComplete
+    ? "Goal locked"
+    : streakCount === 0
+      ? "Fresh start"
+      : isEveningIdle
+        ? "At risk"
+        : "On fire";
+
+  return (
+    <GlassCardShell
+      ariaLabel="Study streak and daily progress"
+      ambientX={ambientX}
+      ambientLayer={
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-4 -right-8 h-48 w-36 rounded-full opacity-22 blur-3xl"
+            style={{ backgroundColor: "var(--accent-on-dark)" }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-8 -left-8 h-36 w-36 rounded-full opacity-18 blur-3xl"
+            style={{ backgroundColor: "var(--accent-on-dark)" }}
+          />
+        </>
+      }
+    >
+      {/* Header row */}
+      <div className="flex items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-2.5 text-[15px] font-bold text-white">
+          <HugeiconsIcon
+            icon={FireIcon}
+            size={21}
+            style={{
+              color: "var(--accent-on-dark)",
+              filter:
+                "drop-shadow(0 0 8px color-mix(in srgb, var(--accent-on-dark) 55%, transparent))",
+            }}
+          />
+          <span>{priorityBadge || "Study streak"}</span>
+        </span>
+        <span
+          className="rounded-full border-[1.5px] px-3.5 py-0.5 text-[12px] font-bold"
+          style={{
+            borderColor:
+              "color-mix(in srgb, var(--accent-on-dark) 75%, transparent)",
+            color: "var(--accent-on-dark)",
+            backgroundColor:
+              "color-mix(in srgb, var(--accent-on-dark) 8%, transparent)",
+          }}
+        >
+          {status}
+        </span>
+      </div>
+
+      {/* Numeral + hybrid bar-to-ticks meter */}
+      <div className="space-y-3">
+        <div>
+          <p className="flex items-baseline gap-2 font-display leading-none tracking-tight text-white">
+            <span className="text-[64px] font-extrabold">
+              <AnimatedNumber value={streakCount} />
+            </span>
+            <span className="text-[40px] font-medium text-white/90">
+              {streakCount === 1 ? "day" : "days"}
+            </span>
+          </p>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.p
+              key={inspectedDay ? inspectedDay.dateKey : "daily-default"}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+              className="mt-1.5 text-[14px] font-medium tabular-nums text-white/70"
+              style={
+                inspectedDay?.done
+                  ? { color: "var(--accent-on-dark)" }
+                  : undefined
+              }
+            >
+              {inspectedDay
+                ? `${inspectedDay.isToday ? "Today" : inspectedDay.shortName} · ${
+                    inspectedDay.done
+                      ? "Studied"
+                      : inspectedDay.isToday
+                        ? "Not yet"
+                        : "Missed"
+                  }`
+                : `${dailyDone} / ${dailyGoal} today`}
+            </motion.p>
+          </AnimatePresence>
+        </div>
+
+        {/* Glowing smooth pill bar transitioning into vertical watch ticks */}
+        <div className="flex items-center gap-2">
+          {barWidthPct > 0 && (
+            <motion.div
+              initial={false}
+              animate={{ width: `${barWidthPct}%` }}
+              transition={{ type: "spring", stiffness: 220, damping: 28 }}
+              className="h-3.5 shrink-0 rounded-full"
+              style={{
+                background:
+                  "linear-gradient(90deg, var(--accent-on-dark) 0%, color-mix(in srgb, var(--accent-on-dark) 78%, white 22%) 100%)",
+                boxShadow:
+                  "0 0 14px color-mix(in srgb, var(--accent-on-dark) 58%, transparent), inset 0 1px 1px rgba(255,255,255,0.45)",
+              }}
+            />
+          )}
+
+          {remainingTicks > 0 && (
+            <div className="flex flex-1 items-center justify-between gap-1 overflow-hidden">
+              {Array.from({ length: remainingTicks }).map((_, idx) => (
+                <span
+                  key={idx}
+                  className="h-3.5 w-[1.5px] shrink-0 rounded-full bg-white/35"
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 7 rounded-square flat-accent weekday tiles */}
+      <div className="grid grid-cols-7 gap-2">
+        {weekDays.map((day, idx) => {
+          const litOrder = litOrderByIdx[idx] ?? -1;
+          const isInspected = inspectedDay?.dateKey === day.dateKey;
+          return (
+            <motion.button
+              key={day.dateKey}
+              type="button"
+              onClick={() => handleInspectDay(day)}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+              initial={day.done && !prefersReducedMotion ? { scale: 0.91 } : false}
+              animate={
+                day.done && isActive && !prefersReducedMotion
+                  ? { scale: [0.91, 1.045, 1] }
+                  : { scale: 1 }
+              }
+              transition={{
+                duration: 0.42,
+                delay: litOrder >= 0 ? litOrder * 0.055 : 0,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              aria-label={`${day.shortName}: ${day.done ? "studied" : "no study recorded"}`}
+              aria-pressed={isInspected}
+              className={`flex h-9 items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${
+                day.done
+                  ? ""
+                  : day.isToday
+                    ? "border border-white/35 bg-white/[0.08] text-white"
+                    : "border border-white/14 bg-white/[0.05] text-white/65"
+              } ${isInspected ? "ring-1 ring-white/55" : ""}`}
+              style={
+                day.done
+                  ? {
+                      backgroundColor: "var(--accent-on-dark)",
+                      color: "var(--on-accent-dark)",
+                      border:
+                        "1px solid color-mix(in srgb, var(--accent-on-dark) 75%, rgba(255,255,255,0.28))",
+                      boxShadow:
+                        "0 6px 14px -4px color-mix(in srgb, var(--accent-on-dark) 55%, transparent)",
+                    }
+                  : undefined
+              }
+            >
+              {day.label}
+            </motion.button>
+          );
+        })}
+      </div>
+    </GlassCardShell>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. EXAM COUNTDOWN: Large glowing horseshoe arc + radiant orb + bottom bar  */
+/* -------------------------------------------------------------------------- */
+
+function polarToCartesian(cx: number, cy: number, r: number, deg: number) {
+  const rad = (deg * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad),
+  };
+}
+
+function describeClockwiseArc(
+  cx: number,
+  cy: number,
+  r: number,
+  startDeg: number,
+  endDeg: number
+) {
+  const start = polarToCartesian(cx, cy, r, startDeg);
+  const end = polarToCartesian(cx, cy, r, endDeg);
+  const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
+
+export function ExamWarRoomCard({
+  examTarget,
+  editing,
+  draftTitle,
+  draftDate,
+  daysLeft,
+  recommendedPace,
+  courseCoveragePct,
+  defaultCourse,
+  hapticsEnabled,
+  isActive = true,
+  visitCount = 0,
+  ambientX,
+  priorityBadge,
+  addDaysISO,
+  formatTargetDate,
+  setDraftTitle,
+  setDraftDate,
+  setEditing,
+  onOpenDatePicker,
+  onSaveTarget,
+  onLaunchQuickDrill,
+  onOpenCourse,
+}: {
+  examTarget: ExamTarget | null;
+  editing: boolean;
+  draftTitle: string;
+  draftDate: string;
+  daysLeft: number;
+  recommendedPace: number;
+  courseCoveragePct: number;
+  defaultCourse: CourseSummary | null;
+  hapticsEnabled: boolean;
+  isActive?: boolean;
+  visitCount?: number;
+  ambientX?: MotionValue<number>;
+  priorityBadge?: string;
+  addDaysISO: (days: number) => string;
+  formatTargetDate: (dateISO: string) => string;
+  setDraftTitle: (val: string) => void;
+  setDraftDate: (val: string) => void;
+  setEditing: (val: boolean) => void;
+  onOpenDatePicker: () => void;
+  onSaveTarget: (title: string, dateISO: string) => void;
+  onLaunchQuickDrill: (course: CourseSummary) => void;
+  onOpenCourse: (course: CourseSummary) => void;
+}) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const isUrgent = Boolean(examTarget && daysLeft <= 3);
+  const dialColor = isUrgent ? "#FF7A59" : "var(--accent-on-dark)";
+
+  const arcPct = examTarget
+    ? Math.max(16, Math.min(100, courseCoveragePct || 38))
+    : 58;
+  const cx = 140;
+  const cy = 96;
+  const arcR = 84;
+  const dotR = 67;
+  const startDeg = 150;
+  const sweepTotal = 240;
+  const endDeg = startDeg + sweepTotal;
+  const activeEndDeg = startDeg + (sweepTotal * arcPct) / 100;
+  const dotCount = 17;
+
+  const sweepProgress = useMotionValue(1);
+  const tipX = useTransform(sweepProgress, (p) =>
+    polarToCartesian(cx, cy, arcR, startDeg + (activeEndDeg - startDeg) * p).x
+  );
+  const tipY = useTransform(sweepProgress, (p) =>
+    polarToCartesian(cx, cy, arcR, startDeg + (activeEndDeg - startDeg) * p).y
+  );
+  const arcOpacity = useTransform(sweepProgress, [0, 0.04], [0, 1]);
+
+  useEffect(() => {
+    if (editing) return;
+    if (prefersReducedMotion) {
+      sweepProgress.set(1);
+      return;
+    }
+    if (!isActive) return;
+    sweepProgress.set(0);
+    const controls = animate(sweepProgress, 1, {
+      duration: 0.85,
+      ease: [0.22, 1, 0.36, 1],
+    });
+    return () => controls.stop();
+  }, [isActive, visitCount, arcPct, editing, prefersReducedMotion, sweepProgress]);
+
+  return (
+    <GlassCardShell
+      ariaLabel="Exam countdown dial"
+      ambientX={ambientX}
+      rimAccentColor={dialColor}
+      ambientLayer={
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-4 left-1/2 h-48 w-64 -translate-x-1/2 rounded-full opacity-20 blur-3xl"
+          style={{ backgroundColor: dialColor }}
+        />
+      }
+    >
+      {editing ? (
+        <>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-display text-[19px] leading-tight font-extrabold text-white">
+                Set your exam date
+              </p>
+              <p className="mt-0.5 text-[12px] text-white/60">
+                Lock in a target and track your daily pace.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="text-xs font-bold text-white/70 hover:text-white"
+            >
+              Cancel
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            <input
+              type="text"
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              maxLength={36}
+              placeholder="e.g. BCH 301 Exam"
+              aria-label="Exam title"
+              className="w-full rounded-[12px] border border-white/15 bg-white/[0.07] px-3 py-2.5 text-[13px] font-semibold text-white placeholder:text-white/40 focus:border-white/45 focus:outline-none"
+            />
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { label: "3d", days: 3 },
+                { label: "1 wk", days: 7 },
+                { label: "2 wks", days: 14 },
+                { label: "1 mo", days: 30 },
+              ].map((preset) => {
+                const presetIso = addDaysISO(preset.days);
+                const active = draftDate === presetIso;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("tap", hapticsEnabled);
+                      setDraftDate(presetIso);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                      active ? "" : "bg-white/10 text-white/80 hover:bg-white/15"
+                    }`}
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--accent-on-dark)",
+                            color: "var(--on-accent-dark)",
+                          }
+                        : undefined
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", hapticsEnabled);
+                  onOpenDatePicker();
+                }}
+                aria-label="Choose exam date"
+                className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/20 py-1.5 pr-2.5 pl-3 text-[11px] font-bold text-white transition-colors hover:bg-white/10"
+              >
+                <HugeiconsIcon
+                  icon={Calendar03Icon}
+                  size={13}
+                  style={{ color: "var(--accent-on-dark)" }}
+                />
+                <span>{formatTargetDate(draftDate)}</span>
+                <HugeiconsIcon
+                  icon={ArrowDown01Icon}
+                  size={12}
+                  className="text-white/70"
+                />
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSaveTarget(draftTitle, draftDate)}
+            className="w-full rounded-full py-2.5 text-[13px] font-extrabold"
+            style={{
+              backgroundColor: "var(--accent-on-dark)",
+              color: "var(--on-accent-dark)",
+            }}
+          >
+            Save countdown
+          </button>
+        </>
+      ) : (
+        <>
+          {/* Quiet top corners matching Neon Study Dashboard Cards */}
+          <div className="flex items-center justify-between gap-2 text-[14px] font-semibold">
+            <span className="text-white/90">
+              {priorityBadge ||
+                (examTarget ? formatTargetDate(examTarget.dateISO) : "Next exam")}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("tap", hapticsEnabled);
+                if (examTarget) {
+                  setDraftTitle(examTarget.title);
+                  setDraftDate(examTarget.dateISO);
+                }
+                setEditing(true);
+              }}
+              aria-label="Edit exam date"
+              className="text-white/85 transition-colors hover:text-white"
+            >
+              {examTarget ? "Edit" : "Set date"}
+            </button>
+          </div>
+
+          {/* Center prominent glowing horseshoe arc dial */}
+          <div className="relative mx-auto -mt-1 flex w-full max-w-[280px] flex-col items-center">
+            <svg
+              viewBox="0 0 280 156"
+              className="h-[164px] w-[280px] overflow-visible"
+              aria-hidden="true"
+            >
+              {/* Crisp white inner dotted scale ticks */}
+              {Array.from({ length: dotCount }).map((_, idx) => {
+                const deg = startDeg + (sweepTotal * idx) / (dotCount - 1);
+                const pt = polarToCartesian(cx, cy, dotR, deg);
+                return (
+                  <circle
+                    key={idx}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r="1.8"
+                    fill="rgba(255,255,255,0.8)"
+                  />
+                );
+              })}
+
+              {/* Dark unlit track */}
+              <path
+                d={describeClockwiseArc(cx, cy, arcR, startDeg, endDeg)}
+                fill="none"
+                stroke="rgba(255,255,255,0.16)"
+                strokeWidth="10.5"
+                strokeLinecap="round"
+              />
+
+              {/* Active illuminated arc */}
+              <motion.path
+                d={describeClockwiseArc(cx, cy, arcR, startDeg, activeEndDeg)}
+                fill="none"
+                stroke={dialColor}
+                strokeWidth="10.5"
+                strokeLinecap="round"
+                style={{
+                  pathLength: sweepProgress,
+                  opacity: arcOpacity,
+                  filter: `drop-shadow(0 0 11px ${dialColor})`,
+                }}
+              />
+
+              {/* Intense multi-ring leading-edge glowing orb riding the arc tip */}
+              <motion.g style={{ x: tipX, y: tipY, opacity: arcOpacity }}>
+                <motion.circle
+                  cx={0}
+                  cy={0}
+                  r="14"
+                  fill={dialColor}
+                  animate={
+                    prefersReducedMotion || !isActive
+                      ? { scale: 1, opacity: 0.34 }
+                      : {
+                          scale: isUrgent ? [1, 1.32, 1] : [1, 1.24, 1],
+                          opacity: isUrgent ? [0.3, 0.62, 0.3] : [0.26, 0.48, 0.26],
+                        }
+                  }
+                  transition={
+                    prefersReducedMotion || !isActive
+                      ? { duration: 0.2 }
+                      : {
+                          duration: isUrgent ? 1.5 : 2.8,
+                          repeat: Infinity,
+                          ease: "easeInOut",
+                        }
+                  }
+                />
+                <circle cx={0} cy={0} r="8.5" fill={dialColor} opacity="0.68" />
+                <circle cx={0} cy={0} r="5.2" fill="#FFFFFF" />
+              </motion.g>
+            </svg>
+
+            <div className="pointer-events-none absolute top-[44px] flex flex-col items-center text-center">
+              <span
+                className="font-display text-[52px] leading-[0.88] font-extrabold tracking-tight"
+                style={{
+                  color: dialColor,
+                  textShadow: `0 0 28px color-mix(in srgb, ${dialColor} 48%, transparent)`,
+                }}
+              >
+                {!examTarget ? (
+                  "--"
+                ) : daysLeft === 0 ? (
+                  "0"
+                ) : (
+                  <AnimatedNumber value={daysLeft} />
+                )}
+              </span>
+              <span className="mt-1.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-white/90">
+                {!examTarget
+                  ? "No date set"
+                  : daysLeft === 0
+                    ? "Exam day"
+                    : daysLeft === 1
+                      ? "Day left"
+                      : "Days left"}
+              </span>
+              <span className="mt-0.5 max-w-[154px] truncate text-[13px] font-semibold text-white">
+                {examTarget
+                  ? examTarget.title
+                  : defaultCourse
+                    ? `${defaultCourse.code} Exam`
+                    : "Tap Set date"}
+              </span>
+            </div>
+          </div>
+
+          {/* Bottom row: practiced mini progress bar + glowing CTA */}
+          <div className="flex items-end justify-between gap-3">
+            <div className="w-[138px] space-y-1.5">
+              <p className="text-[13px] font-medium tabular-nums text-white/75">
+                <span className="font-extrabold text-white">
+                  {courseCoveragePct}%
+                </span>{" "}
+                practiced
+              </p>
+              <div className="h-[9px] w-full overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${Math.max(10, courseCoveragePct)}%`,
+                    backgroundColor: dialColor,
+                    boxShadow: `0 0 12px ${dialColor}`,
+                  }}
+                />
+              </div>
+            </div>
+
+            {!examTarget ? (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", hapticsEnabled);
+                  setEditing(true);
+                }}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4.5 py-2.5 text-[13px] font-extrabold transition-transform active:scale-95"
+                style={{
+                  backgroundColor: dialColor,
+                  color: "var(--on-accent-dark)",
+                  boxShadow: `0 0 18px color-mix(in srgb, ${dialColor} 45%, transparent)`,
+                }}
+              >
+                <span>Set date</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
+              </button>
+            ) : defaultCourse ? (
+              <button
+                type="button"
+                onClick={() => onLaunchQuickDrill(defaultCourse)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4.5 py-2.5 text-[13px] font-extrabold transition-transform active:scale-95"
+                style={{
+                  backgroundColor: dialColor,
+                  color: isUrgent ? "#0B0C0E" : "var(--on-accent-dark)",
+                  boxShadow: `0 0 18px color-mix(in srgb, ${dialColor} 45%, transparent)`,
+                }}
+              >
+                <span>Drill {recommendedPace} Qs</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => defaultCourse && onOpenCourse(defaultCourse)}
+                className="rounded-full bg-white/10 px-4 py-2 text-[13px] font-bold text-white"
+              >
+                Choose course
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </GlassCardShell>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. WARMUP: Smoked glass + top-right aurora + stars + glowing bottom edge   */
+/* -------------------------------------------------------------------------- */
+
+interface WarmupAnswerState {
+  questionKey: string;
+  picked: string;
+  isCorrect: boolean;
+}
+
+const STAR_GLINTS = [
+  { top: 56, right: 34, size: 15, opacity: 0.95 },
+  { top: 78, right: 16, size: 12, opacity: 0.85 },
+];
+
+export function WarmupHeroCard({
+  userId,
+  todayKey,
+  warmupQuestion,
+  defaultCourse,
+  hapticsEnabled,
+  ambientX,
+  onAnswerWarmup,
+  onStudyTopic,
+  onOpenCourse,
+}: {
+  userId: string;
+  todayKey: string;
+  warmupQuestion: DailyWarmupQuestion | null;
+  defaultCourse: CourseSummary | null;
+  hapticsEnabled: boolean;
+  ambientX?: MotionValue<number>;
+  onAnswerWarmup: (q: DailyWarmupQuestion, isCorrect: boolean) => void;
+  onStudyTopic: (q: DailyWarmupQuestion) => void;
+  onOpenCourse: (course: CourseSummary) => void;
+}) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const storageKey = `quizzy_warmup_v2_${userId}_${todayKey}`;
+  const currentQuestionKey = warmupQuestion
+    ? `${warmupQuestion.courseCode}::${warmupQuestion.sectionTitle}::${warmupQuestion.questionIndex}`
+    : "";
+
+  const [xpPopTick, setXpPopTick] = useState(0);
+  const [answered, setAnswered] = useState<WarmupAnswerState | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<WarmupAnswerState>;
+      if (
+        parsed.picked &&
+        typeof parsed.isCorrect === "boolean" &&
+        parsed.questionKey
+      ) {
+        return parsed as WarmupAnswerState;
+      }
+    } catch {
+      // Ignore malformed stored warmup
+    }
+    return null;
+  });
+
+  const resolved =
+    answered && currentQuestionKey && answered.questionKey === currentQuestionKey
+      ? answered
+      : null;
+
+  const handlePick = (choice: string) => {
+    if (!warmupQuestion || resolved) return;
+    const isCorrect = choice === warmupQuestion.correct;
+    triggerHaptic(isCorrect ? "correct" : "wrong", hapticsEnabled);
+    const next: WarmupAnswerState = {
+      questionKey: currentQuestionKey,
+      picked: choice,
+      isCorrect,
+    };
+    setAnswered(next);
+    setXpPopTick((t) => t + 1);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+    onAnswerWarmup(warmupQuestion, isCorrect);
+  };
+
+  return (
+    <GlassCardShell
+      ariaLabel="Daily brain warmup"
+      ambientX={ambientX}
+      bottomRimColor="var(--accent-on-dark)"
+      ambientLayer={
+        <>
+          {/* Tight top-right corner illumination keeping option area dark */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-x-6 inset-y-0"
+            style={{
+              background:
+                "radial-gradient(circle at calc(100% - 48px) 8%, color-mix(in srgb, var(--accent-on-dark) 88%, white 12%) 0%, color-mix(in srgb, var(--accent-on-dark) 38%, transparent) 24%, transparent 48%)",
+            }}
+          />
+          {STAR_GLINTS.map((star, idx) => (
+            <motion.svg
+              key={idx}
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width={star.size}
+              height={star.size}
+              className="pointer-events-none absolute text-white"
+              animate={
+                prefersReducedMotion
+                  ? undefined
+                  : idx === 0
+                    ? {
+                        scale: [0.92, 1.12, 0.92],
+                        opacity: [0.68, 1, 0.68],
+                        rotate: [-4, 6, -4],
+                      }
+                    : {
+                        scale: [0.88, 1.15, 0.88],
+                        opacity: [0.55, 0.95, 0.55],
+                        rotate: [5, -6, 5],
+                      }
+              }
+              transition={
+                prefersReducedMotion
+                  ? undefined
+                  : {
+                      duration: idx === 0 ? 3.4 : 2.9,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                      delay: idx === 0 ? 0 : 1.35,
+                    }
+              }
+              style={{
+                top: star.top,
+                right: star.right,
+                opacity: prefersReducedMotion ? star.opacity : undefined,
+                filter:
+                  "drop-shadow(0 0 6px var(--accent-on-dark)) drop-shadow(0 0 2px rgba(255,255,255,0.9))",
+              }}
+            >
+              <path
+                d="M12 0L14.2 9.8L24 12L14.2 14.2L12 24L9.8 14.2L0 12L9.8 9.8L12 0Z"
+                fill="currentColor"
+              />
+            </motion.svg>
+          ))}
+        </>
+      }
+    >
+      {/* Clean top bar without zap icon */}
+      <div className="flex items-center justify-between gap-2">
+        <p className="truncate text-[14px] font-bold text-white">
+          Daily warmup
+          {warmupQuestion && (
+            <span className="font-medium text-white/70">
+              {" "}
+              · {warmupQuestion.courseCode}
+            </span>
+          )}
+        </p>
+
+        <motion.span
+          key={xpPopTick}
+          initial={
+            xpPopTick > 0 && !prefersReducedMotion ? { scale: 0.86 } : false
+          }
+          animate={
+            xpPopTick > 0 && !prefersReducedMotion
+              ? { scale: [0.86, 1.18, 0.97, 1] }
+              : { scale: 1 }
+          }
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          className="shrink-0 rounded-full border-[1.5px] px-3 py-0.5 text-[11px] font-extrabold backdrop-blur-xs"
+          style={{
+            borderColor:
+              "color-mix(in srgb, var(--accent-on-dark) 75%, transparent)",
+            color: "var(--accent-on-dark)",
+            backgroundColor: "rgba(9, 10, 12, 0.58)",
+          }}
+        >
+          +10 XP
+        </motion.span>
+      </div>
+
+      {!warmupQuestion ? (
+        <div className="my-auto space-y-3">
+          <p className="font-display text-[17px] leading-snug font-bold text-white">
+            Your quick daily question arrives once your courses load.
+          </p>
+          {defaultCourse && (
+            <button
+              type="button"
+              onClick={() => onOpenCourse(defaultCourse)}
+              className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold"
+              style={{
+                backgroundColor: "var(--accent-on-dark)",
+                color: "var(--on-accent-dark)",
+              }}
+            >
+              <span>Practice {defaultCourse.code}</span>
+              <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.p
+              key={resolved ? "result" : "prompt"}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16 }}
+              className="line-clamp-3 pr-10 font-display text-[15px] leading-snug font-bold text-white"
+            >
+              {resolved ? (
+                resolved.isCorrect ? (
+                  "Spot on. +10 XP added to your daily count."
+                ) : (
+                  "Good try. +3 XP logged for today."
+                )
+              ) : (
+                <ChemText text={warmupQuestion.question} />
+              )}
+            </motion.p>
+          </AnimatePresence>
+
+          <div className="space-y-2 pb-1">
+            {warmupQuestion.choices.map((choice, idx) => {
+              const isPicked = resolved?.picked === choice;
+              const isAnswer = choice === warmupQuestion.correct;
+              const showRight = Boolean(resolved && isAnswer);
+              const showWrong = Boolean(resolved && isPicked && !isAnswer);
+              const isIdle = !resolved;
+
+              return (
+                <motion.button
+                  key={`${idx}-${choice}`}
+                  type="button"
+                  disabled={Boolean(resolved)}
+                  onClick={() => handlePick(choice)}
+                  whileTap={
+                    isIdle && !prefersReducedMotion
+                      ? { scale: 0.975 }
+                      : undefined
+                  }
+                  animate={
+                    (showRight || showWrong) &&
+                    xpPopTick > 0 &&
+                    !prefersReducedMotion
+                      ? { scale: [0.975, 1.015, 1] }
+                      : { scale: 1 }
+                  }
+                  transition={{ type: "spring", stiffness: 420, damping: 26 }}
+                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-[15px] border px-3.5 py-2.5 text-left backdrop-blur-md transition-colors ${
+                    showRight
+                      ? "border-emerald-400/60 bg-emerald-400/15"
+                      : showWrong
+                        ? "border-rose-400/60 bg-rose-400/15"
+                        : resolved
+                          ? "border-white/10 bg-white/[0.04] opacity-55"
+                          : "border-white/[0.17] hover:border-white/25"
+                  }`}
+                  style={
+                    isIdle
+                      ? {
+                          background:
+                            "linear-gradient(180deg, rgba(255,255,255,0.075) 0%, rgba(11,12,15,0.72) 100%)",
+                          boxShadow:
+                            "inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(255,255,255,0.05)",
+                        }
+                      : undefined
+                  }
+                >
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[12px] font-bold ${
+                      showRight
+                        ? "bg-emerald-400 text-[#0B0C0E]"
+                        : showWrong
+                          ? "bg-rose-400 text-[#0B0C0E]"
+                          : "border border-white/16 bg-white/[0.08] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                    }`}
+                  >
+                    {showRight ? (
+                      <motion.span
+                        initial={
+                          prefersReducedMotion
+                            ? false
+                            : { scale: 0.5, opacity: 0 }
+                        }
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 480,
+                          damping: 24,
+                        }}
+                      >
+                        <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={3} />
+                      </motion.span>
+                    ) : showWrong ? (
+                      <motion.span
+                        initial={
+                          prefersReducedMotion
+                            ? false
+                            : { scale: 0.5, opacity: 0 }
+                        }
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 480,
+                          damping: 24,
+                        }}
+                      >
+                        <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={3} />
+                      </motion.span>
+                    ) : (
+                      String.fromCharCode(65 + idx)
+                    )}
+                  </span>
+                  <span className="line-clamp-2 flex-1 text-[13px] leading-snug font-semibold text-white/95">
+                    <ChemText text={choice} />
+                  </span>
+                </motion.button>
+              );
+            })}
+
+            {resolved && (
+              <button
+                type="button"
+                onClick={() => onStudyTopic(warmupQuestion)}
+                className="inline-flex items-center gap-1.5 pt-0.5 text-[12px] font-bold"
+                style={{ color: "var(--accent-on-dark)" }}
+              >
+                <HugeiconsIcon icon={BookOpen01Icon} size={13} />
+                <span>Study this topic</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={12} />
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </GlassCardShell>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. READINESS: Smoked glass + glowing 3 concentric rings + capsule rows     */
+/* -------------------------------------------------------------------------- */
+
+export function ReadinessIndexCard({
+  avgAccuracy,
+  courseCoveragePct,
+  weekDays,
+  hapticsEnabled,
+  visitCount = 0,
+  ambientX,
+  onViewProgress,
+}: {
+  avgAccuracy: number;
+  courseCoveragePct: number;
+  weekDays: WeekDayStatus[];
+  hapticsEnabled: boolean;
+  visitCount?: number;
+  ambientX?: MotionValue<number>;
+  onViewProgress: () => void;
+}) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const glowFilterId = `readiness-glow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [spotlightLabel, setSpotlightLabel] = useState<string | null>(null);
+  const spotlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (spotlightTimerRef.current) clearTimeout(spotlightTimerRef.current);
+    };
+  }, []);
+
+  const handleSpotlight = (label: string) => {
+    triggerHaptic("tap", hapticsEnabled);
+    if (spotlightTimerRef.current) clearTimeout(spotlightTimerRef.current);
+    if (spotlightLabel === label) {
+      setSpotlightLabel(null);
+      return;
+    }
+    setSpotlightLabel(label);
+    spotlightTimerRef.current = setTimeout(() => {
+      setSpotlightLabel(null);
+    }, 1800);
+  };
+
+  const daysStudied = weekDays.filter((d) => d.done).length;
+  const rhythmPct = Math.round((daysStudied / 7) * 100);
+  const score = Math.min(
+    100,
+    Math.round(avgAccuracy * 0.5 + courseCoveragePct * 0.35 + rhythmPct * 0.15)
+  );
+
+  const badge =
+    score >= 80
+      ? "First Class Pace"
+      : score >= 65
+        ? "2:1 Lock-In"
+        : score >= 45
+          ? "Building Steam"
+          : score > 0
+            ? "Warm-Up Mode"
+            : "Wake Up Abeg";
+
+  const ringSpecs = [
+    {
+      label: "Accuracy",
+      pct: avgAccuracy,
+      r: 65,
+      color: "var(--accent-on-dark)",
+      glow: true,
+      duration: 0.85,
+    },
+    {
+      label: "Coverage",
+      pct: courseCoveragePct,
+      r: 52,
+      color: "rgba(255,255,255,0.88)",
+      glow: false,
+      duration: 0.9,
+    },
+    {
+      label: "7d Rhythm",
+      pct: rhythmPct,
+      r: 39,
+      color: "rgba(255,255,255,0.45)",
+      glow: false,
+      duration: 0.95,
+    },
+  ];
+
+  return (
+    <GlassCardShell
+      ariaLabel="Exam readiness index"
+      ambientX={ambientX}
+      ambientLayer={
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 -left-10 h-56 w-56 -translate-y-1/2 rounded-full opacity-24 blur-3xl"
+          style={{ backgroundColor: "var(--accent-on-dark)" }}
+        />
+      }
+    >
+      {/* Top header row */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[14px] font-bold text-white">Exam readiness</span>
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-2.5 py-0.5 text-[11px] font-bold"
+          style={{
+            borderColor:
+              "color-mix(in srgb, var(--accent-on-dark) 75%, transparent)",
+            color: "var(--accent-on-dark)",
+            backgroundColor:
+              "color-mix(in srgb, var(--accent-on-dark) 8%, transparent)",
+          }}
+        >
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <rect x="0.5" y="6" width="2" height="3.5" rx="0.6" />
+            <rect x="4" y="3.5" width="2" height="6" rx="0.6" />
+            <rect x="7.5" y="1" width="2" height="8.5" rx="0.6" />
+          </svg>
+          <span>{badge}</span>
+        </span>
+      </div>
+
+      {/* Centered gauge + spacious capsule stack */}
+      <div className="flex flex-1 items-center gap-4">
+        <div className="relative h-[146px] w-[146px] shrink-0">
+          <svg
+            viewBox="0 0 146 146"
+            className="h-full w-full -rotate-90 overflow-visible"
+            aria-hidden="true"
+          >
+            <defs>
+              <filter
+                id={glowFilterId}
+                filterUnits="userSpaceOnUse"
+                x="-40"
+                y="-40"
+                width="226"
+                height="226"
+              >
+                <feGaussianBlur
+                  in="SourceGraphic"
+                  stdDeviation="4.5"
+                  result="blur"
+                />
+                <feComponentTransfer in="blur" result="softBlur">
+                  <feFuncA type="linear" slope="0.55" />
+                </feComponentTransfer>
+                <feMerge>
+                  <feMergeNode in="softBlur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            {ringSpecs.map((ring, idx) => {
+              const circ = 2 * Math.PI * ring.r;
+              const target = circ * (1 - Math.max(6, ring.pct) / 100);
+              const isSpotlit = spotlightLabel === ring.label;
+              const isDimmed = spotlightLabel !== null && !isSpotlit;
+              return (
+                <motion.g
+                  key={ring.label}
+                  animate={{ opacity: isDimmed ? 0.22 : 1 }}
+                  transition={{ duration: 0.24 }}
+                >
+                  <circle
+                    cx="73"
+                    cy="73"
+                    r={ring.r}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.10)"
+                    strokeWidth="6.5"
+                  />
+                  <motion.circle
+                    key={`${ring.label}-${visitCount}`}
+                    cx="73"
+                    cy="73"
+                    r={ring.r}
+                    fill="none"
+                    stroke={ring.color}
+                    strokeWidth="6.5"
+                    strokeLinecap="round"
+                    strokeDasharray={circ}
+                    initial={prefersReducedMotion ? false : { strokeDashoffset: circ }}
+                    animate={{
+                      strokeDashoffset: target,
+                      strokeWidth: isSpotlit ? 7.5 : 6.5,
+                    }}
+                    transition={{
+                      strokeDashoffset: {
+                        duration: ring.duration,
+                        delay: prefersReducedMotion ? 0 : idx * 0.1,
+                        ease: [0.22, 1, 0.36, 1],
+                      },
+                      strokeWidth: { duration: 0.2 },
+                    }}
+                    filter={
+                      ring.glow || isSpotlit ? `url(#${glowFilterId})` : undefined
+                    }
+                  />
+                </motion.g>
+              );
+            })}
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="font-display text-[34px] leading-none font-extrabold text-white">
+              <AnimatedNumber value={score} />
+            </span>
+            <span className="-mt-0.5 text-[11px] font-medium leading-tight tracking-normal text-white/55">
+              of 100
+            </span>
+          </div>
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-2.5">
+          {ringSpecs.map((m) => {
+            const isSpotlit = spotlightLabel === m.label;
+            const isDimmed = spotlightLabel !== null && !isSpotlit;
+            return (
+              <motion.button
+                key={m.label}
+                type="button"
+                onClick={() => handleSpotlight(m.label)}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                aria-pressed={isSpotlit}
+                className={`flex w-full items-center justify-between gap-2 rounded-full border px-3.5 py-2 text-left text-[12.5px] transition-colors ${
+                  isSpotlit
+                    ? "border-white/32 bg-white/[0.12]"
+                    : isDimmed
+                      ? "border-white/10 bg-white/[0.04] opacity-50"
+                      : "border-white/12 bg-white/[0.06] hover:border-white/22"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 font-medium text-white/80">
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: m.color }}
+                  />
+                  {m.label}
+                </span>
+                <span className="font-bold tabular-nums text-white">
+                  {m.pct}%
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onViewProgress}
+        className="flex w-full items-center justify-center gap-2 rounded-full border border-white/14 bg-white/[0.07] py-2.5 text-[13px] font-bold text-white transition-colors hover:bg-white/[0.12]"
+      >
+        <span>See full progress</span>
+        <HugeiconsIcon icon={ArrowRight01Icon} size={15} />
+      </button>
+    </GlassCardShell>
+  );
+}

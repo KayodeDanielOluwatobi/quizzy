@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { BookOpen01Icon } from "@hugeicons/core-free-icons";
 import { ChemText } from "@/components/ChemText";
 import type { AiFeedbackResponse } from "@/types/quiz";
 
@@ -10,6 +12,7 @@ interface FeedbackSheetProps {
   isLoading: boolean;
   isCorrect: boolean;
   onContinue: () => void;
+  onStudyTopic?: () => void;
 }
 
 export function FeedbackSheet({
@@ -17,6 +20,7 @@ export function FeedbackSheet({
   isLoading,
   isCorrect,
   onContinue,
+  onStudyTopic,
 }: FeedbackSheetProps) {
   const [showDebug, setShowDebug] = useState(false);
   const lastTapRef = useRef(0);
@@ -121,14 +125,40 @@ export function FeedbackSheet({
           )}
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.97 }}
-          onClick={onContinue}
-          className="accent-transition mt-4 w-full shrink-0 rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm"
-        >
-          Continue
-        </motion.button>
+        {onStudyTopic ? (
+          <div className="mt-4 flex shrink-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onStudyTopic}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-hairline bg-surface-raised px-4 py-3.5 text-sm font-bold text-ink transition-transform active:scale-95"
+            >
+              <HugeiconsIcon
+                icon={BookOpen01Icon}
+                size={16}
+                className="text-accent"
+              />
+              <span>Study</span>
+            </button>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={onContinue}
+              className="accent-transition flex-1 rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm"
+            >
+              Continue
+            </motion.button>
+          </div>
+        ) : (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            onClick={onContinue}
+            className="accent-transition mt-4 w-full shrink-0 rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm"
+          >
+            Continue
+          </motion.button>
+        )}
       </div>
     </motion.div>
   );

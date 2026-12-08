@@ -576,7 +576,7 @@ Existing Reference Explanation: "${String(body.baseExplanation || "").slice(0, 1
 
 Formatting & accuracy rules:
 1. NEVER use em dashes anywhere (no "\u2014"). Use commas, periods, or colons instead.
-2. You may use **bold** emphasis inside body and bullets for key enzymes, rules, or terms, and write chemical formulas cleanly (e.g. C6H12O6, ATP, NAD+, Mg2+, CO2).
+2. You may use **bold** emphasis inside body and bullets for key enzymes, rules, or terms, write chemical formulas cleanly (e.g. C6H12O6, ATP, NAD+, Mg2+, CO2), and use standard LaTeX ($...$ for inline math, $$...$$ for display equations, properly JSON-escaped like \\frac{a}{b}, \\int, \\sqrt{x}) whenever explaining mathematical, physics, or engineering formulas.
 3. Make "prerequisites" 2 to 3 warm, crystal-clear foundational concepts needed before understanding this question.
 4. Make "sections" 2 to 4 structured teaching blocks ("heading", "body", optional "bullets", optional "callout" warning about exam traps).
 5. Provide "diagram": a short step-by-step concept flow ("title" + 3 to 5 "steps" with "label" and "detail").

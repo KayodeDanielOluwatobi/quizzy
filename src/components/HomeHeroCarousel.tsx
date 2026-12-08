@@ -1,31 +1,29 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowDown01Icon,
-  ArrowRight01Icon,
-  Calendar03Icon,
-  FireIcon,
-  PencilEdit01Icon,
-  Target02Icon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+  type MotionValue,
+} from "framer-motion";
 import { DatePickerSheet } from "@/components/DatePickerSheet";
+import {
+  ExamWarRoomCard,
+  ReadinessIndexCard,
+  StreakHeroCard,
+  WarmupHeroCard,
+  type DailyWarmupQuestion,
+  type ExamTarget,
+  type HeroSlideId,
+  type WeekDayStatus,
+} from "@/components/hero/HeroSlideCards";
 import { triggerHaptic } from "@/lib/haptics";
 import type { CourseSummary } from "@/types/quiz";
 
-interface ExamTarget {
-  title: string;
-  dateISO: string;
-}
-
-interface WeakTopicSummary {
-  courseCode: string;
-  sectionTitle: string;
-  accuracy: number;
-}
+export type { DailyWarmupQuestion };
 
 interface HomeHeroCarouselProps {
   userId: string;
@@ -34,13 +32,30 @@ interface HomeHeroCarouselProps {
   dailyGoal: number;
   studiedDates: string[];
   defaultCourse: CourseSummary | null;
-  weakestTopic: WeakTopicSummary | null;
+  courseCoveragePct: number;
+  avgAccuracy: number;
+  warmupQuestion: DailyWarmupQuestion | null;
   hapticsEnabled: boolean;
   onOpenCourse: (course: CourseSummary) => void;
-  onDrillTopic: (courseCode: string, sectionTitle: string) => void;
+  onLaunchQuickDrill: (course: CourseSummary) => void;
+  onAnswerWarmup: (q: DailyWarmupQuestion, isCorrect: boolean) => void;
+  onStudyTopic: (
+    courseCode: string,
+    sectionTitle: string,
+    warmupCtx?: DailyWarmupQuestion
+  ) => void;
+  onViewProgress: () => void;
 }
 
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"] as const;
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+const SLIDE_LABELS: Record<HeroSlideId, string> = {
+  streak: "Show streak and momentum card",
+  warmup: "Show 60-second brain warmup card",
+  exam: "Show exam war-room countdown card",
+  readiness: "Show exam readiness index card",
+};
 
 export function toLocalDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -90,6 +105,92 @@ function readStoredExamTarget(key: string): ExamTarget | null {
   return null;
 }
 
+function CarouselSlideFrame({
+  index,
+  slideProgress,
+  reducedMotion,
+  children,
+}: {
+  index: number;
+  slideProgress: MotionValue<number>;
+  reducedMotion: boolean;
+  children: (ambientX: MotionValue<number>) => React.ReactNode;
+}) {
+  const delta = useTransform(slideProgress, (p) => p - index);
+  const scale = useTransform(
+    delta,
+    [-1, 0, 1],
+    reducedMotion ? [1, 1, 1] : [0.965, 1, 0.965]
+  );
+  const opacity = useTransform(
+    delta,
+    [-1, 0, 1],
+    reducedMotion ? [1, 1, 1] : [0.78, 1, 0.78]
+  );
+  const rotateY = useTransform(
+    delta,
+    [-1, 0, 1],
+    reducedMotion ? [0, 0, 0] : [2, 0, -2]
+  );
+  const ambientX = useTransform(
+    delta,
+    [-1, 0, 1],
+    reducedMotion ? [0, 0, 0] : [-14, 0, 14]
+  );
+
+  return (
+    <div
+      className="flex w-full shrink-0 snap-center"
+      style={{ perspective: 900 }}
+    >
+      <motion.div
+        className="flex w-full will-change-transform"
+        style={{ scale, opacity, rotateY, transformOrigin: "center center" }}
+      >
+        {children(ambientX)}
+      </motion.div>
+    </div>
+  );
+}
+
+function CarouselPaginationDot({
+  index,
+  slideProgress,
+  label,
+  onClick,
+}: {
+  index: number;
+  slideProgress: MotionValue<number>;
+  label: string;
+  onClick: () => void;
+}) {
+  const distance = useTransform(slideProgress, (p) =>
+    Math.min(1, Math.abs(p - index))
+  );
+  const width = useTransform(distance, [0, 1], [24, 6]);
+  const accentOpacity = useTransform(distance, [0, 0.75, 1], [1, 0.25, 0]);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="py-1 focus:outline-none"
+    >
+      <motion.span
+        className="relative block h-1.5 overflow-hidden rounded-full bg-ink/20"
+        style={{ width }}
+      >
+        <motion.span
+          aria-hidden="true"
+          className="accent-transition absolute inset-0 rounded-full bg-accent"
+          style={{ opacity: accentOpacity }}
+        />
+      </motion.span>
+    </button>
+  );
+}
+
 export function HomeHeroCarousel({
   userId,
   streakCount,
@@ -97,21 +198,28 @@ export function HomeHeroCarousel({
   dailyGoal,
   studiedDates,
   defaultCourse,
-  weakestTopic,
+  courseCoveragePct,
+  avgAccuracy,
+  warmupQuestion,
   hapticsEnabled,
   onOpenCourse,
-  onDrillTopic,
+  onLaunchQuickDrill,
+  onAnswerWarmup,
+  onStudyTopic,
+  onViewProgress,
 }: HomeHeroCarouselProps) {
   const storageKey = `quizzy_exam_target_${userId}`;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const { scrollXProgress } = useScroll({ container: scrollerRef });
 
-  const [activeSlide, setActiveSlide] = useState<0 | 1>(0);
+  const [todayKey] = useState(() => toLocalDateKey(new Date()));
+  const [currentHour] = useState(() => new Date().getHours());
+  const [activeSlide, setActiveSlide] = useState(0);
   const [examTarget, setExamTarget] = useState<ExamTarget | null>(() =>
     readStoredExamTarget(storageKey)
   );
-  const [editing, setEditing] = useState<boolean>(
-    () => !readStoredExamTarget(storageKey)
-  );
+  const [editing, setEditing] = useState<boolean>(false);
   const [draftTitle, setDraftTitle] = useState<string>(
     () =>
       readStoredExamTarget(storageKey)?.title ||
@@ -122,27 +230,21 @@ export function HomeHeroCarousel({
   );
   const [datePickerOpen, setDatePickerOpen] = useState(false);
 
-  const dailyPct = Math.min(
-    100,
-    Math.round((dailyDone / Math.max(1, dailyGoal)) * 100)
-  );
-  const remainingForGoal = Math.max(0, dailyGoal - dailyDone);
+  // Lock initial context-based slide priority on mount so cards stay stable while user interacts
+  const [priorityMode] = useState<"exam_soon" | "protect_streak" | "default">(() => {
+    const storedTarget = readStoredExamTarget(storageKey);
+    if (storedTarget && daysUntil(storedTarget.dateISO) <= 5) {
+      return "exam_soon";
+    }
+    if (dailyDone === 0 && new Date().getHours() >= 19) {
+      return "protect_streak";
+    }
+    return "default";
+  });
 
-  // SVG progress ring geometry (r = 31 -> circumference ~= 194.78)
-  const radius = 31;
-  const circumference = 2 * Math.PI * radius;
-  const visiblePct = dailyDone === 0 ? 8 : Math.max(10, dailyPct);
-  const dashOffset = circumference - (visiblePct / 100) * circumference;
-
-  const weekDays = useMemo(() => {
+  const weekDays = useMemo<WeekDayStatus[]>(() => {
     const studiedSet = new Set(studiedDates);
-    const todayKey = toLocalDateKey(new Date());
-    const out: {
-      dateKey: string;
-      label: string;
-      done: boolean;
-      isToday: boolean;
-    }[] = [];
+    const out: WeekDayStatus[] = [];
 
     for (let offset = 6; offset >= 0; offset--) {
       const d = new Date();
@@ -153,30 +255,85 @@ export function HomeHeroCarousel({
       out.push({
         dateKey,
         label: WEEKDAY_LETTERS[d.getDay()],
+        shortName: WEEKDAY_SHORT[d.getDay()],
         done,
         isToday,
       });
     }
     return out;
-  }, [studiedDates, dailyDone]);
+  }, [studiedDates, dailyDone, todayKey]);
 
-  const scrollToSlide = (idx: 0 | 1) => {
-    triggerHaptic("tap", hapticsEnabled);
+  const orderedSlides = useMemo<HeroSlideId[]>(() => {
+    const base: HeroSlideId[] = ["streak", "exam", "warmup", "readiness"];
+
+    let lead: HeroSlideId = "streak";
+    if (priorityMode === "exam_soon") {
+      lead = "exam";
+    } else if (priorityMode === "protect_streak") {
+      lead = "streak";
+    }
+
+    return [lead, ...base.filter((id) => id !== lead)];
+  }, [priorityMode]);
+
+  const maxSlideIndex = Math.max(1, orderedSlides.length - 1);
+  const slideProgress = useTransform(scrollXProgress, (p) => p * maxSlideIndex);
+
+  const [slideVisits, setSlideVisits] = useState<Record<HeroSlideId, number>>(
+    () => ({
+      streak: orderedSlides[0] === "streak" ? 1 : 0,
+      exam: orderedSlides[0] === "exam" ? 1 : 0,
+      warmup: orderedSlides[0] === "warmup" ? 1 : 0,
+      readiness: orderedSlides[0] === "readiness" ? 1 : 0,
+    })
+  );
+
+  const activateSlide = (idx: number) => {
+    if (idx === activeSlide) return;
     setActiveSlide(idx);
-    const el = scrollerRef.current;
-    if (!el) return;
-    el.scrollTo({
-      left: idx * el.clientWidth,
+    const slideId = orderedSlides[idx];
+    if (slideId) {
+      setSlideVisits((prev) => ({
+        ...prev,
+        [slideId]: (prev[slideId] ?? 0) + 1,
+      }));
+    }
+  };
+
+  const scrollToSlide = (idx: number) => {
+    triggerHaptic("tap", hapticsEnabled);
+    activateSlide(idx);
+    const container = scrollerRef.current;
+    if (!container) return;
+    const child = container.children[idx] as HTMLElement | undefined;
+    if (!child) return;
+    const targetLeft =
+      child.offsetLeft - (container.clientWidth - child.offsetWidth) / 2;
+    container.scrollTo({
+      left: Math.max(0, targetLeft),
       behavior: "smooth",
     });
   };
 
   const handleScroll = () => {
-    const el = scrollerRef.current;
-    if (!el || el.clientWidth === 0) return;
-    const nextIdx = el.scrollLeft >= el.clientWidth * 0.5 ? 1 : 0;
-    if (nextIdx !== activeSlide) {
-      setActiveSlide(nextIdx);
+    const container = scrollerRef.current;
+    if (!container) return;
+    const viewportCenter = container.scrollLeft + container.clientWidth / 2;
+    let closestIdx = 0;
+    let smallestDistance = Infinity;
+
+    for (let i = 0; i < container.children.length; i++) {
+      const child = container.children[i] as HTMLElement;
+      const childCenter = child.offsetLeft + child.offsetWidth / 2;
+      const distance = Math.abs(childCenter - viewportCenter);
+      if (distance < smallestDistance) {
+        smallestDistance = distance;
+        closestIdx = i;
+      }
+    }
+
+    if (closestIdx !== activeSlide) {
+      activateSlide(closestIdx);
     }
   };
 
@@ -210,388 +367,122 @@ export function HomeHeroCarousel({
       )
     : 10;
 
+  const isEveningIdle = dailyDone === 0 && currentHour >= 19;
+
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div
         ref={scrollerRef}
         onScroll={handleScroll}
-        className="no-scrollbar flex w-full snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth"
+        className="no-scrollbar relative flex w-full snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth"
       >
-        {/* SLIDE 1: Streak Ring + 7-Day Checkmarks */}
-        <section
-          aria-label="Streak and daily progress"
-          className="flex w-full shrink-0 snap-center flex-col justify-between rounded-[22px] bg-card-strong p-5 text-white shadow-sm"
-        >
-          <div className="flex items-center gap-4">
-            {/* Circular accent progress ring around flame */}
-            <div className="relative flex h-[76px] w-[76px] shrink-0 items-center justify-center">
-              <svg
-                className="h-full w-full -rotate-90"
-                viewBox="0 0 80 80"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="40"
-                  cy="40"
-                  r={radius}
-                  fill="none"
-                  stroke="rgba(255, 255, 255, 0.16)"
-                  strokeWidth="6.5"
-                />
-                <motion.circle
-                  cx="40"
-                  cy="40"
-                  r={radius}
-                  fill="none"
-                  stroke="var(--accent-on-dark)"
-                  strokeWidth="6.5"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  initial={false}
-                  animate={{ strokeDashoffset: dashOffset }}
-                  transition={{ type: "spring", stiffness: 220, damping: 26 }}
-                />
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <HugeiconsIcon
-                  icon={FireIcon}
-                  size={25}
-                  className="accent-transition"
-                  style={{ color: "var(--accent-on-dark)" }}
-                />
-              </div>
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <p className="font-display text-[24px] font-extrabold leading-tight tracking-tight tabular-nums">
-                {streakCount} {streakCount === 1 ? "day" : "day"} streak
-              </p>
-              <p className="mt-1 text-xs font-medium text-white/75">
-                {remainingForGoal > 0
-                  ? `${remainingForGoal} more question${remainingForGoal === 1 ? "" : "s"} to hit today's goal`
-                  : "Daily goal complete. Streak locked in!"}
-              </p>
-            </div>
-          </div>
-
-          {/* Rolling 7-day checkmark row */}
-          <div className="mt-5 grid grid-cols-7 gap-2">
-            {weekDays.map((day) => (
-              <div
-                key={day.dateKey}
-                className="flex flex-col items-center gap-1.5"
-              >
-                <div
-                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-                    day.done
-                      ? "accent-transition"
-                      : day.isToday
-                        ? "border bg-white/[0.08] text-white/35"
-                        : "border border-white/15 bg-white/[0.06] text-white/25"
-                  }`}
-                  style={
-                    day.done
-                      ? {
-                          backgroundColor: "var(--accent-on-dark)",
-                          color: "var(--on-accent-dark)",
-                        }
-                      : day.isToday
-                        ? { borderColor: "var(--accent-on-dark)" }
+        {orderedSlides.map((slideId, idx) => (
+          <CarouselSlideFrame
+            key={slideId}
+            index={idx}
+            slideProgress={slideProgress}
+            reducedMotion={prefersReducedMotion}
+          >
+            {(ambientX) => (
+              <>
+                {slideId === "streak" && (
+                  <StreakHeroCard
+                    streakCount={streakCount}
+                    dailyDone={dailyDone}
+                    dailyGoal={dailyGoal}
+                    weekDays={weekDays}
+                    isEveningIdle={isEveningIdle}
+                    hapticsEnabled={hapticsEnabled}
+                    isActive={idx === activeSlide}
+                    ambientX={ambientX}
+                    priorityBadge={
+                      priorityMode === "protect_streak"
+                        ? "Protect your streak"
                         : undefined
-                  }
-                  aria-label={`${day.label}: ${day.done ? "studied" : "no study recorded"}`}
-                >
-                  <HugeiconsIcon
-                    icon={Tick02Icon}
-                    size={16}
-                    strokeWidth={2.6}
-                  />
-                </div>
-                <span
-                  className={`text-[11px] font-bold ${
-                    day.isToday ? "text-white" : "text-white/55"
-                  }`}
-                >
-                  {day.label}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <p className="mt-4 text-xs font-medium text-white/70">
-            {dailyDone} of {dailyGoal} questions today.{" "}
-            {remainingForGoal > 0
-              ? "Keep going for bonus XP."
-              : "Bonus XP unlocked!"}
-          </p>
-        </section>
-
-        {/* SLIDE 2: Live Exam Countdown & Focus Sniper */}
-        <section
-          aria-label="Exam countdown and focus"
-          className="flex w-full shrink-0 snap-center flex-col justify-between rounded-[22px] bg-card-strong p-5 text-white shadow-sm"
-        >
-          {editing || !examTarget ? (
-            <div className="flex h-full flex-col justify-between space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"
-                    style={{ color: "var(--accent-on-dark)" }}
-                  >
-                    <HugeiconsIcon icon={Calendar03Icon} size={18} />
-                  </div>
-                  <div>
-                    <p className="font-display text-base font-extrabold leading-tight">
-                      Exam countdown
-                    </p>
-                    <p className="text-[11px] text-white/65">
-                      Set your next test or incourse date
-                    </p>
-                  </div>
-                </div>
-                {examTarget && (
-                  <button
-                    type="button"
-                    onClick={() => setEditing(false)}
-                    className="text-xs font-bold text-white/65 hover:text-white"
-                  >
-                    Cancel
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-2.5">
-                <input
-                  type="text"
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  maxLength={36}
-                  placeholder="e.g. BCH 301 Exam"
-                  aria-label="Exam title"
-                  className="w-full rounded-[12px] border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white placeholder:text-white/45 focus:border-white/50 focus:outline-none"
-                />
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { label: "3d", days: 3 },
-                    { label: "1 wk", days: 7 },
-                    { label: "2 wks", days: 14 },
-                    { label: "1 mo", days: 30 },
-                  ].map((preset) => {
-                    const presetIso = addDaysISO(preset.days);
-                    const active = draftDate === presetIso;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic("tap", hapticsEnabled);
-                          setDraftDate(presetIso);
-                        }}
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                          active
-                            ? ""
-                            : "bg-white/10 text-white/80 hover:bg-white/15"
-                        }`}
-                        style={
-                          active
-                            ? {
-                                backgroundColor: "var(--accent-on-dark)",
-                                color: "var(--on-accent-dark)",
-                              }
-                            : undefined
-                        }
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic("tap", hapticsEnabled);
-                      setDatePickerOpen(true);
-                    }}
-                    aria-label="Choose exam date"
-                    className="ml-auto inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 pl-3.5 pr-4 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/15"
-                  >
-                    <HugeiconsIcon
-                      icon={Calendar03Icon}
-                      size={13}
-                      className="shrink-0"
-                      style={{ color: "var(--accent-on-dark)" }}
-                    />
-                    <span>{formatTargetDate(draftDate)}</span>
-                    <HugeiconsIcon
-                      icon={ArrowDown01Icon}
-                      size={13}
-                      className="shrink-0 text-white/75"
-                    />
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => saveExamTarget(draftTitle, draftDate)}
-                className="accent-transition w-full rounded-full py-2.5 text-xs font-extrabold"
-                style={{
-                  backgroundColor: "var(--accent-on-dark)",
-                  color: "var(--on-accent-dark)",
-                }}
-              >
-                Save countdown
-              </button>
-            </div>
-          ) : (
-            <div className="flex h-full flex-col justify-between">
-              <div className="flex items-center gap-4">
-                <div
-                  className="flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center rounded-full border-[5px] bg-white/5"
-                  style={{ borderColor: "var(--accent-on-dark)" }}
-                >
-                  {daysLeft === 0 ? (
-                    <span
-                      className="font-display text-sm font-extrabold"
-                      style={{ color: "var(--accent-on-dark)" }}
-                    >
-                      Today
-                    </span>
-                  ) : (
-                    <>
-                      <span className="font-display text-[22px] font-extrabold leading-none tabular-nums text-white">
-                        {daysLeft}
-                      </span>
-                      <span className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-white/65">
-                        {daysLeft === 1 ? "day" : "days"}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-white/65">
-                      Exam countdown · {formatTargetDate(examTarget.dateISO)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic("tap", hapticsEnabled);
-                        setDraftTitle(examTarget.title);
-                        setDraftDate(examTarget.dateISO);
-                        setEditing(true);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/80 hover:bg-white/15"
-                    >
-                      <HugeiconsIcon icon={PencilEdit01Icon} size={11} />
-                      <span>Edit</span>
-                    </button>
-                  </div>
-                  <p className="mt-1 truncate font-display text-[20px] font-extrabold leading-tight">
-                    {examTarget.title}
-                  </p>
-                  <p className="mt-1 text-xs font-medium text-white/75">
-                    Pace: ~{recommendedPace} questions/day
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-5 space-y-2.5">
-                {weakestTopic ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onDrillTopic(
-                        weakestTopic.courseCode,
-                        weakestTopic.sectionTitle
-                      )
                     }
-                    className="flex w-full items-center justify-between gap-2 rounded-[14px] border border-white/15 bg-white/8 px-3.5 py-2.5 text-left transition-colors hover:bg-white/12"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <HugeiconsIcon
-                        icon={Target02Icon}
-                        size={15}
-                        className="shrink-0"
-                        style={{ color: "var(--accent-on-dark)" }}
-                      />
-                      <span className="truncate text-xs font-semibold text-white">
-                        Weakest: {weakestTopic.courseCode} ·{" "}
-                        {weakestTopic.sectionTitle} ({weakestTopic.accuracy}%)
-                      </span>
-                    </div>
-                    <span
-                      className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-extrabold"
-                      style={{ color: "var(--accent-on-dark)" }}
-                    >
-                      Drill
-                      <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
-                    </span>
-                  </button>
-                ) : (
-                  defaultCourse && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenCourse(defaultCourse)}
-                      className="flex w-full items-center justify-between gap-2 rounded-[14px] border border-white/15 bg-white/8 px-3.5 py-2.5 text-left transition-colors hover:bg-white/12"
-                    >
-                      <span className="truncate text-xs font-semibold text-white">
-                        Ready to drill {defaultCourse.code}?
-                      </span>
-                      <span
-                        className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-extrabold"
-                        style={{ color: "var(--accent-on-dark)" }}
-                      >
-                        Practice
-                        <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
-                      </span>
-                    </button>
-                  )
+                  />
                 )}
 
-                <p className="text-[11px] font-medium text-white/60">
-                  {daysLeft === 0
-                    ? "Exam day is here. Stay calm and trust your prep."
-                    : "Stay consistent to beat the curve before exam day."}
-                </p>
-              </div>
-            </div>
-          )}
-        </section>
+                {slideId === "warmup" && (
+                  <WarmupHeroCard
+                    userId={userId}
+                    todayKey={todayKey}
+                    warmupQuestion={warmupQuestion}
+                    defaultCourse={defaultCourse}
+                    hapticsEnabled={hapticsEnabled}
+                    ambientX={ambientX}
+                    onAnswerWarmup={onAnswerWarmup}
+                    onStudyTopic={(q) =>
+                      onStudyTopic(q.courseCode, q.sectionTitle, q)
+                    }
+                    onOpenCourse={onOpenCourse}
+                  />
+                )}
+
+                {slideId === "exam" && (
+                  <ExamWarRoomCard
+                    examTarget={examTarget}
+                    editing={editing}
+                    draftTitle={draftTitle}
+                    draftDate={draftDate}
+                    daysLeft={daysLeft}
+                    recommendedPace={recommendedPace}
+                    courseCoveragePct={courseCoveragePct}
+                    defaultCourse={defaultCourse}
+                    hapticsEnabled={hapticsEnabled}
+                    isActive={idx === activeSlide}
+                    visitCount={slideVisits.exam}
+                    ambientX={ambientX}
+                    priorityBadge={
+                      priorityMode === "exam_soon" ? "Exam soon" : undefined
+                    }
+                    addDaysISO={addDaysISO}
+                    formatTargetDate={formatTargetDate}
+                    setDraftTitle={setDraftTitle}
+                    setDraftDate={setDraftDate}
+                    setEditing={setEditing}
+                    onOpenDatePicker={() => setDatePickerOpen(true)}
+                    onSaveTarget={saveExamTarget}
+                    onLaunchQuickDrill={onLaunchQuickDrill}
+                    onOpenCourse={onOpenCourse}
+                  />
+                )}
+
+                {slideId === "readiness" && (
+                  <ReadinessIndexCard
+                    avgAccuracy={avgAccuracy}
+                    courseCoveragePct={courseCoveragePct}
+                    weekDays={weekDays}
+                    hapticsEnabled={hapticsEnabled}
+                    visitCount={slideVisits.readiness}
+                    ambientX={ambientX}
+                    onViewProgress={onViewProgress}
+                  />
+                )}
+              </>
+            )}
+          </CarouselSlideFrame>
+        ))}
       </div>
 
-      {/* Pagination indicator pills */}
-      <div className="flex items-center justify-center gap-2">
-        <button
-          type="button"
-          onClick={() => scrollToSlide(0)}
-          aria-label="Show streak card"
-          className={`h-1.5 rounded-full transition-all ${
-            activeSlide === 0
-              ? "accent-transition w-5 bg-accent"
-              : "w-1.5 bg-ink/20"
-          }`}
-        />
-        <button
-          type="button"
-          onClick={() => scrollToSlide(1)}
-          aria-label="Show exam countdown card"
-          className={`h-1.5 rounded-full transition-all ${
-            activeSlide === 1
-              ? "accent-transition w-5 bg-accent"
-              : "w-1.5 bg-ink/20"
-          }`}
-        />
+      {/* Smooth Expanding Pill Pagination */}
+      <div className="flex items-center justify-center gap-1.5">
+        {orderedSlides.map((slideId, idx) => (
+          <CarouselPaginationDot
+            key={slideId}
+            index={idx}
+            slideProgress={slideProgress}
+            label={SLIDE_LABELS[slideId]}
+            onClick={() => scrollToSlide(idx)}
+          />
+        ))}
       </div>
 
       <AnimatePresence>
         {datePickerOpen && (
           <DatePickerSheet
             value={draftDate}
-            minDate={toLocalDateKey(new Date())}
+            minDate={todayKey}
             hapticsEnabled={hapticsEnabled}
             onSelect={(iso) => {
               setDraftDate(iso);

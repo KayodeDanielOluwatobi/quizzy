@@ -10,7 +10,9 @@ import {
   Cancel01Icon,
   Idea01Icon,
   Loading03Icon,
+  Moon02Icon,
   SparklesIcon,
+  Sun03Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
@@ -82,7 +84,15 @@ function readStoredStudyContext(
 function StudyTopicContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, session, profile, loading: authLoading } = useAuth();
+  const {
+    user,
+    session,
+    profile,
+    loading: authLoading,
+    resolvedTheme,
+    applyThemePreview,
+    updateProfile,
+  } = useAuth();
 
   const courseParam = searchParams.get("course") || "BCH 301";
   const sectionParam = searchParams.get("section") || "";
@@ -211,6 +221,13 @@ function StudyTopicContent() {
     }
   };
 
+  const handleQuickThemeToggle = () => {
+    const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
+    triggerHaptic("tap", hapticsOn);
+    applyThemePreview(nextTheme);
+    void updateProfile({ theme: nextTheme });
+  };
+
   const materials = data?.materials || [];
   const sourceUrls = sources.filter((s) => Boolean(s.url));
   const citedSources = sources.filter((s) => !s.url);
@@ -245,6 +262,22 @@ function StudyTopicContent() {
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleQuickThemeToggle}
+            aria-label={
+              resolvedTheme === "dark"
+                ? "Switch to light theme"
+                : "Switch to dark theme"
+            }
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
+          >
+            <HugeiconsIcon
+              icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon}
+              size={18}
+            />
+          </button>
         </header>
 
         <div className="mt-5 space-y-6">

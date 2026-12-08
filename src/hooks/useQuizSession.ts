@@ -111,9 +111,11 @@ export function useQuizSession(params: {
   const [loadingFeedbackIdx, setLoadingFeedbackIdx] = useState<number | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [sessionXp, setSessionXp] = useState(0);
+  const [isFinalizing, setIsFinalizing] = useState(false);
 
   const recentOpenerIdsRef = useRef<string[]>([]);
   const hasAutoSubmittedRef = useRef(false);
+  const isFinalizingRef = useRef(false);
   const loadedSessionKeyRef = useRef<string | null>(null);
   const sessionStartRef = useRef<number>(Date.now());
   const questionStartRef = useRef<number>(Date.now());
@@ -402,9 +404,15 @@ export function useQuizSession(params: {
   const isChecked = mode === "tutor" && Boolean(checkedMap[currentIdx]);
 
   const finalizeSession = useCallback(async () => {
+    if (isFinalizingRef.current) return;
+    isFinalizingRef.current = true;
+    setIsFinalizing(true);
+
     let earnedTotal = 0;
+    let answeredCount = 0;
     flatQuestions.forEach((item) => {
       const res = scoreQuestion(item.question, userAnswers[item.globalIndex]);
+      if (res.isAnswered) answeredCount += 1;
       earnedTotal += res.earned;
     });
 
@@ -451,7 +459,7 @@ export function useQuizSession(params: {
       }
     }
 
-    if (user?.id && totalQuestions > 0) {
+    if (user?.id && totalQuestions > 0 && answeredCount > 0) {
       try {
         await supabase.from("quiz_sessions").insert({
           user_id: user.id,
@@ -720,6 +728,7 @@ export function useQuizSession(params: {
     timeLeft,
     courseFormat,
     resolvedTitle,
+    isFinalizing,
     selectMcqOption,
     selectMtfOption,
     checkCurrentAnswer,

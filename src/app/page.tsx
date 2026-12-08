@@ -14,7 +14,6 @@ import {
   Clock01Icon,
   SparklesIcon,
   Cancel01Icon,
-  Loading03Icon,
   Settings02Icon,
   ArrowRight01Icon,
   Moon02Icon,
@@ -22,6 +21,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { HomeLoadingSkeleton } from "@/components/HomeLoadingSkeleton";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { UserAvatar } from "@/components/UserAvatar";
 import { PwaInstallToast } from "@/components/PwaInstallToast";
@@ -29,6 +29,7 @@ import { ReportIssueSheet } from "@/components/ReportIssueSheet";
 import {
   HomeHeroCarousel,
   toLocalDateKey,
+  type DailyWarmupQuestion,
 } from "@/components/HomeHeroCarousel";
 import {
   CHOWDECK_GREETINGS,
@@ -36,7 +37,16 @@ import {
   isCourseEligibleForProfile,
 } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
-import type { CourseSection, CourseSummary } from "@/types/quiz";
+import { isMtfQuestion, type CourseSection, type CourseSummary } from "@/types/quiz";
+
+function hashSeed(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
 
 type TabId = "home" | "courses" | "progress" | "profile";
 
@@ -145,6 +155,7 @@ export default function HomePage() {
     resolvedTheme,
     applyThemePreview,
     updateProfile,
+    recordAttempt,
   } = useAuth();
 
   const [returningFromSubpage] = useState<boolean>(() =>
@@ -183,6 +194,8 @@ export default function HomePage() {
     void updateProfile({ theme: nextTheme });
   };
   const [allCourses, setAllCourses] = useState<CourseSummary[]>([]);
+  const [allSections, setAllSections] = useState<CourseSection[]>([]);
+  const [todayKey] = useState(() => toLocalDateKey(new Date()));
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [courseAccuracy, setCourseAccuracy] = useState<Record<string, number>>({});
   const [topicStats, setTopicStats] = useState<TopicProgress[]>([]);
@@ -284,6 +297,7 @@ export default function HomePage() {
         return a.code.localeCompare(b.code);
       });
       setAllCourses(list);
+      setAllSections((secData as CourseSection[] | null) || []);
 
       // Read local Tutor Mode resume checkpoints
       if (typeof window !== "undefined") {
@@ -479,29 +493,90 @@ export default function HomePage() {
     };
   }, [quizHistory, topicStats]);
 
-  const weakestTopic = useMemo(() => {
-    const eligibleTopics = topicStats.filter((t) =>
-      isCourseEligibleForProfile(t.courseCode, profile)
+  const warmupQuestion = useMemo<DailyWarmupQuestion | null>(() => {
+    if (!userId || allSections.length === 0) return null;
+    const eligibleSecs = allSections.filter((s) =>
+      isCourseEligibleForProfile(s.course_code, profile)
     );
-    if (eligibleTopics.length === 0) return null;
-    const sorted = [...eligibleTopics].sort((a, b) => a.accuracy - b.accuracy);
+    const pool: {
+      sec: CourseSection;
+      qIdx: number;
+      q: Extract<CourseSection["questions"][number], { correct: string }>;
+    }[] = [];
+
+    eligibleSecs.forEach((sec) => {
+      const qs = Array.isArray(sec.questions) ? sec.questions : [];
+      qs.forEach((q, qIdx) => {
+        if (
+          !isMtfQuestion(q) &&
+          Array.isArray(q.options) &&
+          q.options.length >= 2 &&
+          q.correct &&
+          q.question.length <= 150
+        ) {
+          pool.push({ sec, qIdx, q });
+        }
+      });
+    });
+
+    if (pool.length === 0) {
+      eligibleSecs.forEach((sec) => {
+        const qs = Array.isArray(sec.questions) ? sec.questions : [];
+        qs.forEach((q, qIdx) => {
+          if (
+            !isMtfQuestion(q) &&
+            Array.isArray(q.options) &&
+            q.options.length >= 2 &&
+            q.correct
+          ) {
+            pool.push({ sec, qIdx, q });
+          }
+        });
+      });
+    }
+
+    if (pool.length === 0) return null;
+    const seed = hashSeed(`${userId}:${todayKey}`);
+    const picked = pool[seed % pool.length];
+    const distractors = picked.q.options.filter(
+      (opt) => opt !== picked.q.correct
+    );
+    const secondChoice =
+      distractors[seed % Math.max(1, distractors.length)] ||
+      picked.q.options[0];
+    const choices =
+      ((seed >> 3) & 1) === 0
+        ? [picked.q.correct, secondChoice]
+        : [secondChoice, picked.q.correct];
+    const courseTitle =
+      courses.find((c) => c.code === picked.sec.course_code)?.title ||
+      getCourseMeta(picked.sec.course_code, picked.sec.section_title).title;
+
     return {
-      courseCode: sorted[0].courseCode,
-      sectionTitle: sorted[0].sectionTitle,
-      accuracy: sorted[0].accuracy,
+      courseCode: picked.sec.course_code,
+      courseTitle,
+      sectionTitle: picked.sec.section_title,
+      questionIndex: picked.qIdx,
+      question: picked.q.question,
+      choices,
+      correct: picked.q.correct,
+      allOptions: picked.q.options,
+      explanation: picked.q.explanation,
+      sources: picked.q.sources,
     };
-  }, [topicStats, profile]);
+  }, [allSections, courses, profile, todayKey, userId]);
+
+  const overallCoveragePct = useMemo(() => {
+    if (courses.length === 0) return 0;
+    const total = courses.reduce(
+      (sum, c) => sum + (courseAccuracy[c.code] || 0),
+      0
+    );
+    return Math.round(total / courses.length);
+  }, [courses, courseAccuracy]);
 
   if (authLoading) {
-    return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-paper text-ink">
-        <HugeiconsIcon
-          icon={Loading03Icon}
-          size={28}
-          className="animate-spin text-accent"
-        />
-      </main>
-    );
+    return <HomeLoadingSkeleton />;
   }
 
   if (!user) {
@@ -509,15 +584,7 @@ export default function HomePage() {
   }
 
   if (!profile || !profile.onboarded) {
-    return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-paper text-ink">
-        <HugeiconsIcon
-          icon={Loading03Icon}
-          size={28}
-          className="animate-spin text-accent"
-        />
-      </main>
-    );
+    return <HomeLoadingSkeleton />;
   }
 
   const dailyDone = profile.daily_questions_count || 0;
@@ -675,7 +742,12 @@ export default function HomePage() {
                 <HugeiconsIcon
                   icon={FireIcon}
                   size={18}
-                  className="text-accent"
+                  style={{
+                    color:
+                      resolvedTheme === "dark"
+                        ? "var(--accent)"
+                        : "color-mix(in srgb, var(--accent) 68%, #1C1B19)",
+                  }}
                 />
                 <span className="tabular-nums">{profile.streak_count}</span>
               </button>
@@ -719,7 +791,7 @@ export default function HomePage() {
               </AnimatePresence>
             </div>
 
-            {/* Swipeable 2-in-1 Hero Card (Streak + Exam Countdown) */}
+            {/* Swipeable 4-Card Smoked-Glass Hero Carousel */}
             <HomeHeroCarousel
               userId={user.id}
               streakCount={profile.streak_count}
@@ -727,23 +799,60 @@ export default function HomePage() {
               dailyGoal={dailyGoal}
               studiedDates={studiedDates}
               defaultCourse={continueCourse}
-              weakestTopic={weakestTopic}
+              courseCoveragePct={overallCoveragePct}
+              avgAccuracy={growthSummary.avgAccuracy}
+              warmupQuestion={warmupQuestion}
               hapticsEnabled={profile.haptics_enabled}
               onOpenCourse={openCourseLauncher}
-              onDrillTopic={(code, section) => {
+              onLaunchQuickDrill={(c) => launchQuiz(c, "tutor", 45)}
+              onAnswerWarmup={(q, isCorrect) => {
+                void recordAttempt({
+                  courseCode: q.courseCode,
+                  sectionTitle: q.sectionTitle,
+                  questionIndex: q.questionIndex,
+                  isCorrect,
+                  earnedScore: isCorrect ? 1 : 0,
+                  timeSpentMs: 4000,
+                });
+                setStudiedDates((prev) =>
+                  prev.includes(todayKey) ? prev : [...prev, todayKey]
+                );
+              }}
+              onStudyTopic={(code, section, warmupCtx) => {
+                triggerHaptic("tap", profile.haptics_enabled);
                 const matched = courses.find((c) => c.code === code);
                 const courseMeta = getCourseMeta(code, matched?.title || "");
+                if (typeof window !== "undefined") {
+                  try {
+                    sessionStorage.setItem(
+                      "quizzy_study_ctx",
+                      JSON.stringify({
+                        courseCode: code,
+                        courseTitle:
+                          warmupCtx?.courseTitle ||
+                          matched?.title ||
+                          courseMeta.title,
+                        sectionTitle: section,
+                        question:
+                          warmupCtx?.question ||
+                          `Core concepts in ${code}: ${section}`,
+                        correctAnswer: warmupCtx?.correct || "",
+                        options: warmupCtx?.allOptions || [],
+                        baseExplanation: warmupCtx?.explanation || "",
+                        sources: warmupCtx?.sources || [],
+                      })
+                    );
+                  } catch {
+                    // Ignore storage quota errors
+                  }
+                }
+                router.push(
+                  `/study?course=${encodeURIComponent(code)}&section=${encodeURIComponent(section)}`
+                );
+              }}
+              onViewProgress={() => {
                 triggerHaptic("tap", profile.haptics_enabled);
-                const params = new URLSearchParams({
-                  course: code,
-                  title: matched?.title || courseMeta.title,
-                  section,
-                  mode: "tutor",
-                  duration: "45",
-                  format: matched?.format || courseMeta.format,
-                  fresh: "1",
-                });
-                router.push(`/quiz?${params.toString()}`);
+                switchTab("progress");
               }}
             />
 
@@ -802,11 +911,11 @@ export default function HomePage() {
               </div>
 
               {loadingCourses ? (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {[1, 2, 3].map((i) => (
                     <div
                       key={i}
-                      className="h-18 animate-pulse rounded-[16px] bg-surface border border-hairline"
+                      className="h-[62px] w-full rounded-[18px] skeleton-shimmer"
                     />
                   ))}
                 </div>
