@@ -567,6 +567,7 @@ export function ExamWarRoomCard({
   setDraftDate,
   setEditing,
   onOpenDatePicker,
+  onOpenCalendarSheet,
   onSaveTarget,
   onLaunchQuickDrill,
   onOpenCourse,
@@ -590,6 +591,7 @@ export function ExamWarRoomCard({
   setDraftDate: (val: string) => void;
   setEditing: (val: boolean) => void;
   onOpenDatePicker: () => void;
+  onOpenCalendarSheet: () => void;
   onSaveTarget: (title: string, dateISO: string) => void;
   onLaunchQuickDrill: (course: CourseSummary) => void;
   onOpenCourse: (course: CourseSummary) => void;
@@ -751,25 +753,45 @@ export function ExamWarRoomCard({
         <>
           {/* Quiet top corners matching Neon Study Dashboard Cards */}
           <div className="flex items-center justify-between gap-2 text-[14px] font-semibold">
-            <span className="text-white/90">
+            <span className="truncate text-white/90">
               {priorityBadge ||
                 (examTarget ? formatTargetDate(examTarget.dateISO) : "Next exam")}
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("tap", hapticsEnabled);
-                if (examTarget) {
-                  setDraftTitle(examTarget.title);
-                  setDraftDate(examTarget.dateISO);
-                }
-                setEditing(true);
-              }}
-              aria-label="Edit exam date"
-              className="text-white/85 transition-colors hover:text-white"
-            >
-              {examTarget ? "Edit" : "Set date"}
-            </button>
+            <div className="flex shrink-0 items-center gap-2.5">
+              {examTarget && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("tap", hapticsEnabled);
+                    onOpenCalendarSheet();
+                  }}
+                  aria-label="Add exam to calendar and set reminders"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-1 text-[11px] font-bold text-white/90 transition-colors hover:bg-white/[0.15]"
+                >
+                  <HugeiconsIcon
+                    icon={Calendar03Icon}
+                    size={12}
+                    className="text-white"
+                  />
+                  <span>Remind</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", hapticsEnabled);
+                  if (examTarget) {
+                    setDraftTitle(examTarget.title);
+                    setDraftDate(examTarget.dateISO);
+                  }
+                  setEditing(true);
+                }}
+                aria-label="Edit exam date"
+                className="text-white/85 transition-colors hover:text-white"
+              >
+                {examTarget ? "Edit" : "Set date"}
+              </button>
+            </div>
           </div>
 
           {/* Center prominent glowing horseshoe arc dial */}

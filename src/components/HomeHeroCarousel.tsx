@@ -10,6 +10,7 @@ import {
   type MotionValue,
 } from "framer-motion";
 import { DatePickerSheet } from "@/components/DatePickerSheet";
+import { ExamCalendarSheet } from "@/components/ExamCalendarSheet";
 import {
   ExamWarRoomCard,
   ReadinessIndexCard,
@@ -231,6 +232,8 @@ export function HomeHeroCarousel({
     () => readStoredExamTarget(storageKey)?.dateISO || addDaysISO(7)
   );
   const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [calendarSheetOpen, setCalendarSheetOpen] = useState(false);
+  const [calendarSheetJustSaved, setCalendarSheetJustSaved] = useState(false);
 
   // Lock initial context-based slide priority on mount so cards stay stable while user interacts
   const [priorityMode] = useState<"exam_soon" | "protect_streak" | "default">(() => {
@@ -349,6 +352,8 @@ export function HomeHeroCarousel({
     setDraftTitle(cleanTitle);
     setDraftDate(cleanDate);
     setEditing(false);
+    setCalendarSheetJustSaved(true);
+    setCalendarSheetOpen(true);
     triggerHaptic("correct", hapticsEnabled);
     if (typeof window !== "undefined") {
       try {
@@ -444,6 +449,10 @@ export function HomeHeroCarousel({
                     setDraftDate={setDraftDate}
                     setEditing={setEditing}
                     onOpenDatePicker={() => setDatePickerOpen(true)}
+                    onOpenCalendarSheet={() => {
+                      setCalendarSheetJustSaved(false);
+                      setCalendarSheetOpen(true);
+                    }}
                     onSaveTarget={saveExamTarget}
                     onLaunchQuickDrill={onLaunchQuickDrill}
                     onOpenCourse={onOpenCourse}
@@ -491,6 +500,25 @@ export function HomeHeroCarousel({
               setDatePickerOpen(false);
             }}
             onClose={() => setDatePickerOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {calendarSheetOpen && examTarget && (
+          <ExamCalendarSheet
+            examTitle={examTarget.title}
+            examDateISO={examTarget.dateISO}
+            formattedDate={formatTargetDate(examTarget.dateISO)}
+            daysLeft={daysLeft}
+            recommendedPace={recommendedPace}
+            userId={userId}
+            hapticsEnabled={hapticsEnabled}
+            justSaved={calendarSheetJustSaved}
+            onClose={() => {
+              setCalendarSheetOpen(false);
+              setCalendarSheetJustSaved(false);
+            }}
           />
         )}
       </AnimatePresence>
