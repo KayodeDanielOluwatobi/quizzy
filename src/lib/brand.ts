@@ -149,6 +149,7 @@ export interface CourseEligibility {
   schoolContains?: string;
   departments?: string[];
   levels?: string[];
+  exclude?: CourseEligibility[];
 }
 
 export interface CourseMeta {
@@ -157,6 +158,12 @@ export interface CourseMeta {
   deptBadge: string;
   eligibility?: CourseEligibility;
 }
+
+const FUTA_PHYSIO_300L: CourseEligibility = {
+  schoolContains: "FUTA",
+  departments: ["Physiology"],
+  levels: ["300L"],
+};
 
 export const COURSE_METADATA: Record<string, CourseMeta> = {
   "BCH 301": {
@@ -181,6 +188,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
         "Medicine and Surgery",
         "Microbiology",
       ],
+      exclude: [FUTA_PHYSIO_300L],
     },
   },
   "INCOURSE 01": {
@@ -189,6 +197,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     deptBadge: "ANA",
     eligibility: {
       departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
+      exclude: [FUTA_PHYSIO_300L],
     },
   },
   "INCOURSE 02": {
@@ -197,6 +206,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     deptBadge: "ANA",
     eligibility: {
       departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
+      exclude: [FUTA_PHYSIO_300L],
     },
   },
 };
@@ -212,15 +222,10 @@ export function getCourseMeta(code: string, fallbackTitle: string): CourseMeta {
   };
 }
 
-export function isCourseEligibleForProfile(
-  code: string,
-  profile: { school?: string; department?: string; level?: string } | null
+function matchesEligibilityRule(
+  rule: CourseEligibility,
+  profile: { school?: string; department?: string; level?: string }
 ): boolean {
-  const meta = COURSE_METADATA[code];
-  const rule = meta?.eligibility;
-  if (!rule) return true;
-  if (!profile) return false;
-
   if (
     rule.schoolContains &&
     !(profile.school || "")
@@ -248,5 +253,20 @@ export function isCourseEligibleForProfile(
     return false;
   }
 
+  return true;
+}
+
+export function isCourseEligibleForProfile(
+  code: string,
+  profile: { school?: string; department?: string; level?: string } | null
+): boolean {
+  const meta = COURSE_METADATA[code];
+  const rule = meta?.eligibility;
+  if (!rule) return true;
+  if (!profile) return false;
+  if (!matchesEligibilityRule(rule, profile)) return false;
+  if (rule.exclude?.some((ex) => matchesEligibilityRule(ex, profile))) {
+    return false;
+  }
   return true;
 }
