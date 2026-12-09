@@ -37,14 +37,24 @@ interface StoredStudyContext {
   sources?: QuestionSource[];
 }
 
-function renderFormattedText(raw: string) {
-  const parts = raw.split(/(\*\*[^*]+\*\*)/g);
+function renderFormattedText(
+  raw: string,
+  strongClassName = "font-bold text-ink"
+) {
+  const parts = raw.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={idx} className="font-bold text-ink">
+        <strong key={idx} className={strongClassName}>
           <ChemText text={part.slice(2, -2)} />
         </strong>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <em key={idx} className="italic">
+          <ChemText text={part.slice(1, -1)} />
+        </em>
       );
     }
     return <ChemText key={idx} text={part} />;
@@ -560,7 +570,10 @@ function StudyTopicContent() {
                         Lock this in for exam day
                       </p>
                       <p className="mt-1 font-display text-sm font-bold leading-snug">
-                        <ChemText text={overview.memoryAnchor} />
+                        {renderFormattedText(
+                          overview.memoryAnchor,
+                          "font-extrabold text-white"
+                        )}
                       </p>
                     </div>
                   )}

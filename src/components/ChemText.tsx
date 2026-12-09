@@ -182,13 +182,26 @@ function renderChemSegment(
   );
 }
 
+function repairEscapedLatex(expr: string): string {
+  return expr
+    .replace(
+      /\t(imes|ext(?:bf|it|rm|sf|tt)?|heta|au|an\b|o\b|riangle|ilde|op\b|iny\b|frac)/g,
+      "\\t$1"
+    )
+    .replace(/\f(rac|orall|lat)/g, "\\f$1")
+    .replace(/\x08(eta|egin|ar\b|inom|oldsymbol|f\b|ig[glmr]?|ullet)/g, "\\b$1")
+    .replace(/\r(ight|ho|m\b|ef|angle)/g, "\\r$1")
+    .replace(/\n(eq|ot\b|abla|u\b|i\b|less|gtr)/g, "\\n$1");
+}
+
 function renderMathSegment(
   expr: string,
   displayMode: boolean,
   key: string
 ): React.ReactNode {
   try {
-    const html = katex.renderToString(expr.trim(), {
+    const repaired = repairEscapedLatex(expr).trim();
+    const html = katex.renderToString(repaired, {
       displayMode,
       throwOnError: false,
       strict: false,

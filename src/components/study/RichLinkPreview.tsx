@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { ChemText } from "@/components/ChemText";
 import {
   ArrowRight01Icon,
   File01Icon,
@@ -277,12 +278,12 @@ export function RichLinkPreview({
         </div>
 
         <p className="mt-1 truncate font-display text-sm font-extrabold text-ink">
-          {title}
+          <ChemText text={title} />
         </p>
 
         {subtitle && (
           <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-ink">
-            {subtitle}
+            <ChemText text={subtitle} />
           </p>
         )}
       </div>

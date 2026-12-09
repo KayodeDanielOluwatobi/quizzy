@@ -21,7 +21,10 @@ interface StudyOverviewRequestBody {
 }
 
 function stripEmDashes(text: string): string {
-  return text.replace(/\u2014/g, ", ").replace(/\s+,/g, ",");
+  return text
+    .replace(/\u2014/g, ", ")
+    .replace(/\s+\u2013\s+/g, ", ")
+    .replace(/\s+,/g, ",");
 }
 
 function sanitizeDeep<T>(val: T): T {
@@ -206,9 +209,10 @@ function normalizeOverview(
     youtubeSearchQuery: raw.youtubeSearchQuery
       ? String(raw.youtubeSearchQuery).slice(0, 100)
       : undefined,
-    wikimediaSearchTerm: raw.wikimediaSearchTerm
-      ? String(raw.wikimediaSearchTerm).slice(0, 80)
-      : undefined,
+    wikimediaSearchTerm:
+      typeof raw.wikimediaSearchTerm === "string"
+        ? raw.wikimediaSearchTerm.trim().slice(0, 80)
+        : undefined,
   });
 }
 
@@ -339,14 +343,140 @@ async function fetchYouTubeFallbackSearch(
   }
 }
 
-async function fetchWikimediaImage(
-  term?: string
+const IMAGE_STOPWORDS = new Set([
+  "a",
+  "an",
+  "the",
+  "of",
+  "in",
+  "on",
+  "to",
+  "for",
+  "and",
+  "or",
+  "with",
+  "diagram",
+  "chart",
+  "illustration",
+  "image",
+  "picture",
+  "structure",
+  "labelled",
+  "labeled",
+  "schematic",
+  "figure",
+  "graph",
+  "pathway",
+  "mechanism",
+  "general",
+  "overview",
+]);
+
+const BLOCKED_IMAGE_REGEX =
+  /(portrait|headshot|selfie|logo|flag|coat[_ ]of[_ ]arms|signature|stamp|book[_ ]cover|cover|statue|grave|building|university|campus|professor|scientist|nobel|medal|award|icon|button|wiki|commons-logo|map[_ ]of|location[_ ]map|ramachandran)/i;
+
+function extractCoreTokens(text: string): string[] {
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const part of text.toLowerCase().split(/[^a-z0-9]+/)) {
+    if (part.length < 3 || IMAGE_STOPWORDS.has(part) || seen.has(part)) continue;
+    seen.add(part);
+    tokens.push(part);
+  }
+  return tokens;
+}
+
+function cleanWikiSearchTerm(term: string): string {
+  return term
+    .replace(
+      /\b(diagram|illustration|labelled|labeled|chart|schematic|picture|image|figure|overview)\b/gi,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function fetchWikipediaLeadImage(
+  cleanedTerm: string,
+  coreTokens: string[]
 ): Promise<StudyWikimediaImage | null> {
-  if (!term) return null;
+  try {
+    const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+      cleanedTerm
+    )}&gsrlimit=4&prop=pageimages|info&piprop=thumbnail|name&pithumbsize=800&inprop=url&format=json&origin=*`;
+
+    const res = await fetch(url, {
+      headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+    });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          {
+            index?: number;
+            title?: string;
+            fullurl?: string;
+            pageimage?: string;
+            thumbnail?: {
+              source?: string;
+              width?: number;
+              height?: number;
+            };
+          }
+        >;
+      };
+    };
+
+    const pages = Object.values(data.query?.pages || {}).sort(
+      (a, b) => (a.index ?? 999) - (b.index ?? 999)
+    );
+
+    for (const page of pages) {
+      const thumb = page.thumbnail;
+      const title = page.title?.trim();
+      if (!thumb?.source || !title) continue;
+      if ((thumb.width ?? 0) < 260) continue;
+      if (thumb.width && thumb.height) {
+        const aspect = thumb.width / thumb.height;
+        if (aspect < 0.35 || aspect > 3.2) continue;
+      }
+      if (page.pageimage && BLOCKED_IMAGE_REGEX.test(page.pageimage)) {
+        continue;
+      }
+
+      const lowerTitle = title.toLowerCase();
+      const lowerTerm = cleanedTerm.toLowerCase();
+      const tokenMatch =
+        coreTokens.length === 0 ||
+        coreTokens.some((tok) => lowerTitle.includes(tok)) ||
+        lowerTerm.includes(lowerTitle);
+      if (!tokenMatch) continue;
+
+      return {
+        title: stripEmDashes(title).slice(0, 120),
+        imageUrl: thumb.source,
+        pageUrl: page.fullurl || thumb.source,
+        attribution: "Wikipedia / Wikimedia Commons",
+      };
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCommonsRankedDiagram(
+  cleanedTerm: string,
+  coreTokens: string[],
+  contextTokens: string[]
+): Promise<StudyWikimediaImage | null> {
   try {
     const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
-      term
-    )}&gsrlimit=6&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=800&format=json&origin=*`;
+      cleanedTerm
+    )}&gsrlimit=12&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=800&format=json&origin=*`;
 
     const res = await fetch(apiUrl, {
       headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
@@ -358,12 +488,15 @@ async function fetchWikimediaImage(
         pages?: Record<
           string,
           {
+            index?: number;
             title?: string;
             imageinfo?: {
               url?: string;
               thumburl?: string;
               descriptionurl?: string;
               mime?: string;
+              width?: number;
+              height?: number;
               extmetadata?: {
                 Artist?: { value?: string };
               };
@@ -373,7 +506,12 @@ async function fetchWikimediaImage(
       };
     };
 
-    const pages = Object.values(data.query?.pages || {});
+    const pages = Object.values(data.query?.pages || {}).sort(
+      (a, b) => (a.index ?? 999) - (b.index ?? 999)
+    );
+
+    let best: { score: number; image: StudyWikimediaImage } | null = null;
+
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       if (!info) continue;
@@ -384,30 +522,88 @@ async function fetchWikimediaImage(
       ) {
         continue;
       }
+      if ((info.width ?? 0) < 240 || (info.height ?? 0) < 140) continue;
+      if (info.width && info.height) {
+        const aspect = info.width / info.height;
+        if (aspect < 0.35 || aspect > 3.2) continue;
+      }
+
       const imageUrl = info.thumburl || info.url;
       if (!imageUrl) continue;
-      const cleanTitle = (page.title || term)
+
+      const cleanTitle = (page.title || cleanedTerm)
         .replace(/^File:/i, "")
         .replace(/\.[^.]+$/, "")
         .replace(/_/g, " ");
+
+      if (BLOCKED_IMAGE_REGEX.test(cleanTitle)) continue;
+
+      const lowerTitle = cleanTitle.toLowerCase();
+      let titleHits = 0;
+      for (const tok of coreTokens) {
+        if (lowerTitle.includes(tok)) titleHits++;
+      }
+
+      if (titleHits < 1) continue;
+      if (coreTokens.length >= 2 && titleHits / coreTokens.length < 0.5) {
+        continue;
+      }
+
+      let contextHits = 0;
+      for (const tok of contextTokens) {
+        if (lowerTitle.includes(tok)) contextHits++;
+      }
+
+      const formatBonus =
+        info.mime === "image/svg+xml" ? 3 : info.mime === "image/png" ? 2 : 0;
+      const score =
+        titleHits * 10 +
+        contextHits * 2 +
+        formatBonus -
+        (page.index ?? 10) * 0.4;
+
+      if (best && score <= best.score) continue;
+
       const rawArtist = info.extmetadata?.Artist?.value
         ?.replace(/<[^>]+>/g, " ")
         .replace(/\s+/g, " ")
         .trim();
 
-      return {
-        title: stripEmDashes(cleanTitle).slice(0, 120),
-        imageUrl,
-        pageUrl: info.descriptionurl || imageUrl,
-        attribution: rawArtist
-          ? `Wikimedia Commons (${rawArtist.slice(0, 50)})`
-          : "Wikimedia Commons",
+      best = {
+        score,
+        image: {
+          title: stripEmDashes(cleanTitle).slice(0, 120),
+          imageUrl,
+          pageUrl: info.descriptionurl || imageUrl,
+          attribution: rawArtist
+            ? `Wikimedia Commons (${rawArtist.slice(0, 50)})`
+            : "Wikimedia Commons",
+        },
       };
     }
-    return null;
+
+    return best ? best.image : null;
   } catch {
     return null;
   }
+}
+
+async function fetchWikimediaImage(
+  term?: string,
+  contextTitle?: string
+): Promise<StudyWikimediaImage | null> {
+  if (!term || !term.trim()) return null;
+  const cleanedTerm = cleanWikiSearchTerm(term);
+  if (!cleanedTerm) return null;
+
+  const coreTokens = extractCoreTokens(cleanedTerm);
+  if (coreTokens.length === 0) return null;
+  const contextTokens = extractCoreTokens(contextTitle || "");
+
+  const wikiLead = await fetchWikipediaLeadImage(cleanedTerm, coreTokens);
+  if (wikiLead) return wikiLead;
+
+  return fetchCommonsRankedDiagram(cleanedTerm, coreTokens, contextTokens);
 }
 
 async function fetchWikipediaLinks(
@@ -581,7 +777,7 @@ Formatting & accuracy rules:
 4. Make "sections" 2 to 4 structured teaching blocks ("heading", "body", optional "bullets", optional "callout" warning about exam traps).
 5. Provide "diagram": a short step-by-step concept flow ("title" + 3 to 5 "steps" with "label" and "detail").
 6. Provide "youtubeSearchQuery": 5 to 8 focused keywords to find the best university lecture video for this exact topic.
-7. Provide "wikimediaSearchTerm": 2 to 4 simple scientific keywords for a labelled educational diagram on Wikimedia Commons (e.g. "Glycolysis pathway", "Brachial plexus", "Citric acid cycle").
+7. Provide "wikimediaSearchTerm": the exact 1 to 3 word Wikipedia article title for the core scientific concept (e.g. "Amino acid", "Glycolysis", "Citric acid cycle", "Triceps brachii", "pH scale") so we can fetch its verified diagram. Do NOT add generic words like "diagram", "chart", or "backbone". Return "" if the question is purely algebraic/abstract with no helpful visual.
 8. In "referenceLinks", include 1 to 2 reputable educational URLs (such as https://en.wikipedia.org/wiki/... or https://www.ncbi.nlm.nih.gov/books/... or https://bio.libretexts.org/...) if confident they exist; otherwise leave empty.
 
 Return ONLY valid JSON:
@@ -631,7 +827,10 @@ Return ONLY valid JSON:
     const ytQuery =
       overview?.youtubeSearchQuery ||
       `${courseCode} ${sectionTitle} lecture explained`;
-    const wmTerm = overview?.wikimediaSearchTerm || sectionTitle;
+    const wmTerm =
+      overview && typeof overview.wikimediaSearchTerm === "string"
+        ? overview.wikimediaSearchTerm
+        : sectionTitle;
     const ytKey = process.env.YOUTUBE_API_KEY?.trim();
 
     const [ytVideos, wmImage, wikiLinks] = await Promise.all([
@@ -640,8 +839,8 @@ Return ONLY valid JSON:
             v.length > 0 ? v : fetchYouTubeFallbackSearch(ytQuery)
           )
         : fetchYouTubeFallbackSearch(ytQuery),
-      fetchWikimediaImage(wmTerm),
-      fetchWikipediaLinks(wmTerm),
+      wmTerm ? fetchWikimediaImage(wmTerm, overview?.title || sectionTitle) : Promise.resolve(null),
+      wmTerm ? fetchWikipediaLinks(wmTerm) : Promise.resolve([]),
     ]);
 
     if (!overview) {
