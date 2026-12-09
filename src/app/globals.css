@@ -310,6 +310,18 @@ select option {
   will-change: transform;
 }
 
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    touch-action: pan-x pan-y;
+  }
+}
+
+html[data-pwa="true"],
+html[data-pwa="true"] body {
+  touch-action: pan-x pan-y;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-mesh-drift-a,
   .hero-mesh-drift-b,
