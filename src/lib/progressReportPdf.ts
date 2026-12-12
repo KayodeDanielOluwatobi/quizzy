@@ -239,7 +239,8 @@ export async function downloadProgressReportPdf(
   const paintPageBackground = () => {
     doc.setFillColor(...paperRgb);
     doc.rect(0, 0, pageWidth, pageHeight, "F");
-    doc.setFillColor(...(isBlackAccent ? [255, 106, 43] : accentRgb));
+    const topBarRgb: Rgb = isBlackAccent ? [255, 106, 43] : accentRgb;
+    doc.setFillColor(...topBarRgb);
     doc.rect(0, 0, pageWidth, 2.5, "F");
   };
 
@@ -388,7 +389,8 @@ export async function downloadProgressReportPdf(
           : `${input.examTarget.daysLeft} days left`;
     doc.setFont(bodyFont, "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...(isBlackAccent ? [210, 75, 25] : accentRgb));
+    const targetTextRgb: Rgb = isBlackAccent ? [210, 75, 25] : accentRgb;
+    doc.setTextColor(...targetTextRgb);
     doc.text(
       pdfSafeText(
         `Exam Target: ${input.examTarget.title} (${formatReportDate(input.examTarget.dateISO)} - ${daysText})`
@@ -517,9 +519,12 @@ export async function downloadProgressReportPdf(
 
       // Filled bar
       const isStrong = pct >= 70;
-      doc.setFillColor(
-        ...(isStrong ? (isBlackAccent ? [255, 106, 43] : accentRgb) : inkRgb)
-      );
+      const barFillRgb: Rgb = isStrong
+        ? isBlackAccent
+          ? [255, 106, 43]
+          : accentRgb
+        : inkRgb;
+      doc.setFillColor(...barFillRgb);
       doc.roundedRect(barX, barY, barW, barH, 1.5, 1.5, "F");
 
       // Percentage above bar
@@ -591,7 +596,8 @@ export async function downloadProgressReportPdf(
         doc.setFillColor(...chipRgb);
         doc.roundedRect(trackX, trackY, trackW, 2.1, 1, 1, "F");
         if (pct > 0) {
-          doc.setFillColor(...(isBlackAccent ? [255, 106, 43] : accentRgb));
+          const covFillRgb: Rgb = isBlackAccent ? [255, 106, 43] : accentRgb;
+          doc.setFillColor(...covFillRgb);
           doc.roundedRect(
             trackX,
             trackY,
@@ -651,13 +657,13 @@ export async function downloadProgressReportPdf(
       doc.setFillColor(...chipRgb);
       doc.roundedRect(barX, barY, barW, 1.9, 0.9, 0.9, "F");
       if (topic.accuracy > 0) {
-        doc.setFillColor(
-          ...(topic.accuracy >= 70
+        const topicFillRgb: Rgb =
+          topic.accuracy >= 70
             ? isBlackAccent
               ? [255, 106, 43]
               : accentRgb
-            : inkRgb)
-        );
+            : inkRgb;
+        doc.setFillColor(...topicFillRgb);
         doc.roundedRect(
           barX,
           barY,
