@@ -191,7 +191,11 @@ function repairEscapedLatex(expr: string): string {
     .replace(/\f(rac|orall|lat)/g, "\\f$1")
     .replace(/\x08(eta|egin|ar\b|inom|oldsymbol|f\b|ig[glmr]?|ullet)/g, "\\b$1")
     .replace(/\r(ight|ho|m\b|ef|angle)/g, "\\r$1")
-    .replace(/\n(eq|ot\b|abla|u\b|i\b|less|gtr)/g, "\\n$1");
+    .replace(/\n(eq|ot\b|abla|u\b|i\b|less|gtr)/g, "\\n$1")
+    .replace(
+      /(?<!\\)(?<![A-Za-z])(mathrm|mathbf|mathit|mathsf|mathtt|text(?:bf|it|rm|sf|tt)?|cdot|times|div|pm|mp|approx|equiv|leq|geq|neq|propto|infty|alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|chi|psi|omega|Delta|Gamma|Theta|Lambda|Sigma|Phi|Psi|Omega|frac|dfrac|sqrt|left|right|rightarrow|leftarrow|leftrightarrow|rightleftharpoons|log|ln)(?![a-z])/g,
+      "\\$1"
+    );
 }
 
 function renderMathSegment(

@@ -128,6 +128,20 @@ function stripEmDashes(text: string): string {
   return text.replace(/\u2014/g, ", ").replace(/\s+,/g, ",");
 }
 
+function parseAiJson(raw: string): { feedback?: string; keyTakeaway?: string } | null {
+  try {
+    return JSON.parse(raw) as { feedback?: string; keyTakeaway?: string };
+  } catch {
+    // Repair single-escaped LaTeX commands inside JSON strings (e.g., "\mathrm" or "\times")
+    try {
+      const repaired = raw.replace(/\\(?!["\\/bfnrtu])/g, "\\\\");
+      return JSON.parse(repaired) as { feedback?: string; keyTakeaway?: string };
+    } catch {
+      return null;
+    }
+  }
+}
+
 async function callGroq(
   prompt: string,
   apiKey: string
@@ -163,11 +177,8 @@ async function callGroq(
     const raw = data?.choices?.[0]?.message?.content?.trim();
     if (!raw) return null;
 
-    const parsed = JSON.parse(raw) as {
-      feedback?: string;
-      keyTakeaway?: string;
-    };
-    if (parsed.feedback && parsed.keyTakeaway) {
+    const parsed = parseAiJson(raw);
+    if (parsed?.feedback && parsed?.keyTakeaway) {
       return {
         feedback: parsed.feedback,
         keyTakeaway: parsed.keyTakeaway,
@@ -195,11 +206,8 @@ async function callGemini(
     });
     const rawText = response.text?.trim();
     if (!rawText) return null;
-    const parsed = JSON.parse(rawText) as {
-      feedback?: string;
-      keyTakeaway?: string;
-    };
-    if (parsed.feedback && parsed.keyTakeaway) {
+    const parsed = parseAiJson(rawText);
+    if (parsed?.feedback && parsed?.keyTakeaway) {
       return {
         feedback: parsed.feedback,
         keyTakeaway: parsed.keyTakeaway,
@@ -426,7 +434,7 @@ Strict rules:
 ${nameRule}
 3. Write 2 to 3 crisp, engaging sentences that teach the "why" clearly enough to jot down.
 4. Provide a 1-sentence "keyTakeaway" memory pearl (without the prefix "Key takeaway:", the UI adds that).
-5. For math, physics, or engineering formulas, you may use standard LaTeX ($...$ inline or $$...$$ display, properly JSON-escaped like \\frac{a}{b}, \\sqrt{x}).
+5. For chemistry ions and simple formulas, write clean plain notation like H2O, OH-, or [H3O+]. For math or physics equations, use standard LaTeX ($...$ inline or $$...$$ display) with properly JSON-escaped backslashes (like \\frac{a}{b}, \\times, \\cdot, \\sqrt{x}) and avoid \\mathrm.
 
 Respond ONLY as valid JSON:
 {

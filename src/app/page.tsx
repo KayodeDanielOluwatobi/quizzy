@@ -16,12 +16,13 @@ import {
   Cancel01Icon,
   Settings02Icon,
   ArrowRight01Icon,
+  Download04Icon,
+  Loading03Icon,
   Moon02Icon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
-import { HomeLoadingSkeleton } from "@/components/HomeLoadingSkeleton";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { UserAvatar } from "@/components/UserAvatar";
 import { PwaInstallToast } from "@/components/PwaInstallToast";
@@ -221,6 +222,7 @@ export default function HomePage() {
   const [examMinutes, setExamMinutes] = useState<number>(45);
   const [showSavedSheet, setShowSavedSheet] = useState(false);
   const [showReportSheet, setShowReportSheet] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [homeToast, setHomeToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -576,7 +578,7 @@ export default function HomePage() {
   }, [courses, courseAccuracy]);
 
   if (authLoading) {
-    return <HomeLoadingSkeleton />;
+    return <main className="min-h-[100dvh] bg-paper" aria-busy="true" />;
   }
 
   if (!user) {
@@ -584,11 +586,91 @@ export default function HomePage() {
   }
 
   if (!profile || !profile.onboarded) {
-    return <HomeLoadingSkeleton />;
+    return <main className="min-h-[100dvh] bg-paper" aria-busy="true" />;
   }
 
   const dailyDone = profile.daily_questions_count || 0;
   const dailyGoal = profile.daily_goal || 10;
+
+  const handleDownloadProgressPdf = async () => {
+    if (exportingPdf) return;
+    triggerHaptic("tap", profile.haptics_enabled);
+    setExportingPdf(true);
+
+    try {
+      let examTarget: {
+        title: string;
+        dateISO: string;
+        daysLeft: number;
+      } | null = null;
+
+      if (typeof window !== "undefined" && userId) {
+        try {
+          const raw = localStorage.getItem(`quizzy_exam_target_${userId}`);
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              title?: string;
+              dateISO?: string;
+            };
+            if (parsed.title && parsed.dateISO) {
+              const parts = parsed.dateISO.split("-").map(Number);
+              if (parts.length === 3 && !parts.some(Number.isNaN)) {
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const target = new Date(parts[0], parts[1] - 1, parts[2]);
+                target.setHours(0, 0, 0, 0);
+                const daysLeft = Math.max(
+                  0,
+                  Math.round(
+                    (target.getTime() - today.getTime()) /
+                      (1000 * 60 * 60 * 24)
+                  )
+                );
+                examTarget = {
+                  title: parsed.title,
+                  dateISO: parsed.dateISO,
+                  daysLeft,
+                };
+              }
+            }
+          }
+        } catch {
+          // Ignore malformed local exam target
+        }
+      }
+
+      const { downloadProgressReportPdf } = await import(
+        "@/lib/progressReportPdf"
+      );
+      await downloadProgressReportPdf({
+        studentName: firstName || profile.preferred_name || "Scholar",
+        school: profile.school,
+        department: profile.department,
+        level: profile.level,
+        plan: profile.plan,
+        accentHex: profile.accent_color,
+        xp: profile.xp,
+        streakCount: profile.streak_count,
+        dailyDone,
+        dailyGoal,
+        overallCoveragePct,
+        growthSummary,
+        courses,
+        courseAccuracy,
+        topicStats,
+        quizHistory,
+        examTarget,
+      });
+
+      triggerHaptic("correct", profile.haptics_enabled);
+      setHomeToast("Progress report PDF downloaded.");
+    } catch (err) {
+      console.error("Failed to generate progress report PDF:", err);
+      setHomeToast("Could not generate PDF. Please try again.");
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   const continueCourse =
     courses.find((c) => c.code === lastCourseCode) || courses[0] || null;
@@ -968,13 +1050,29 @@ export default function HomePage() {
         {/* TAB 3: PROGRESS */}
         {tab === "progress" && (
           <div className="space-y-5">
-            <div>
-              <h2 className="font-display text-2xl font-extrabold text-ink">
-                Your progress
-              </h2>
-              <p className="mt-1 text-xs text-muted-ink">
-                Every question answered builds your study streak and mastery map.
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-2xl font-extrabold text-ink">
+                  Your progress
+                </h2>
+                <p className="mt-1 text-xs text-muted-ink">
+                  Every question answered builds your study streak and mastery map.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadProgressPdf}
+                disabled={exportingPdf}
+                aria-label="Download progress report as PDF"
+                className="accent-transition inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-xs font-extrabold text-on-accent shadow-xs transition-transform active:scale-95 disabled:opacity-65"
+              >
+                <HugeiconsIcon
+                  icon={exportingPdf ? Loading03Icon : Download04Icon}
+                  size={14}
+                  className={exportingPdf ? "animate-spin" : undefined}
+                />
+                <span>{exportingPdf ? "Building..." : "PDF Report"}</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
@@ -1065,12 +1163,23 @@ export default function HomePage() {
                   Finish a quiz to plot your score trend over time.
                 </p>
               ) : (
-                <div className="pt-1">
-                  <div className="flex h-24 items-end gap-2">
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-muted-ink">
+                      Score trend
+                    </span>
+                    <span className="text-muted-ink/80">
+                      Last {growthSummary.chartItems.length}{" "}
+                      {growthSummary.chartItems.length === 1
+                        ? "quiz"
+                        : "quizzes"}
+                    </span>
+                  </div>
+                  <div className="flex h-24 items-end gap-2.5">
                     {growthSummary.chartItems.map((item) => (
                       <div
                         key={item.id}
-                        className="flex flex-1 flex-col items-center gap-1"
+                        className="flex min-w-0 max-w-10 flex-1 flex-col items-center gap-1"
                       >
                         <span className="text-[10px] font-bold tabular-nums text-muted-ink">
                           {item.accuracy_pct}%

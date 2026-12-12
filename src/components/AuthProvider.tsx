@@ -438,6 +438,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setResolvedTheme(applyThemeToDom(updated.theme, updated.accent_color));
         return updated;
       }
+
+      // Fallback if optional track columns have not been migrated yet
+      if (
+        error &&
+        ("study_track" in patch ||
+          "exam_targets" in patch ||
+          "academic_stream" in patch)
+      ) {
+        const legacyPatch = { ...patch };
+        delete legacyPatch.study_track;
+        delete legacyPatch.exam_targets;
+        delete legacyPatch.academic_stream;
+
+        const { data: retryData, error: retryError } = await supabase
+          .from("profiles")
+          .upsert({
+            id: userId,
+            ...legacyPatch,
+            updated_at: new Date().toISOString(),
+          })
+          .select("*")
+          .single();
+
+        if (!retryError && retryData) {
+          const updated = {
+            ...(retryData as UserProfile),
+            study_track: patch.study_track ?? profile?.study_track,
+            exam_targets: patch.exam_targets ?? profile?.exam_targets,
+            academic_stream: patch.academic_stream ?? profile?.academic_stream,
+          };
+          setProfile(updated);
+          setResolvedTheme(applyThemeToDom(updated.theme, updated.accent_color));
+          return updated;
+        }
+      }
       return null;
     },
     [session?.user?.id, profile?.theme, profile?.accent_color]

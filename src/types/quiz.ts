@@ -153,10 +153,15 @@ export interface StudyOverviewResponse {
   modelUsed: string;
 }
 
+export type StudyTrack = "university" | "secondary" | "scholarship";
+
 export interface UserProfile {
   id: string;
   preferred_name: string | null;
   google_name: string | null;
+  study_track?: StudyTrack;
+  exam_targets?: string[];
+  academic_stream?: string | null;
   school: string;
   department: string;
   level: string;

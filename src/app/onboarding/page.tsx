@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -11,17 +11,37 @@ import {
   Layers01Icon,
   Note01Icon,
   Loading03Icon,
+  BookOpen01Icon,
+  Award01Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
+import { CourseWishlistComposer } from "@/components/CourseWishlistComposer";
+import { FluidTypewriter } from "@/components/FluidTypewriter";
 import { FutaIllustration } from "@/components/FutaIllustration";
 import { SelectField } from "@/components/SelectField";
+import { supabase } from "@/lib/supabase";
 import {
   ACCENT_SWATCHES,
   FUTA_DEPARTMENTS,
+  JAMB_SUBJECTS,
   LEVELS,
+  SCHOLARSHIP_EXAMS,
+  SCHOLARSHIP_FOCUS_AREAS,
   SCHOOLS,
+  SECONDARY_EXAMS,
+  SECONDARY_STREAMS,
+  SECONDARY_SUBJECTS,
+  STUDY_TRACKS,
+  getCourseMeta,
+  isCourseEligibleForProfile,
 } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
+import type { StudyTrack } from "@/types/quiz";
+
+interface EligibleCourseChip {
+  code: string;
+  title: string;
+}
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -37,15 +57,47 @@ export default function OnboardingPage() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [draftPreferredName, setPreferredName] = useState<string | null>(null);
+  const [draftTrack, setDraftTrack] = useState<StudyTrack | null>(null);
+
+  // University track fields
   const [draftSchool, setSchool] = useState<string | null>(null);
   const [draftDepartment, setDepartment] = useState<string | null>(null);
   const [draftLevel, setLevel] = useState<string | null>(null);
-  const [draftGender, setGender] = useState<"guy" | "girl" | "prefer_not_to_say" | null>(null);
+
+  // Secondary track fields
+  const [selectedExams, setSelectedExams] = useState<string[]>([]);
+  const [selectedStream, setSelectedStream] = useState<string | null>(null);
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+
+  // Scholarship track fields
+  const [selectedScholarship, setSelectedScholarship] = useState<string | null>(
+    null
+  );
+  const [selectedFocusAreas, setSelectedFocusAreas] = useState<string[]>([]);
+
+  // Shared fields
+  const [draftGender, setGender] = useState<
+    "guy" | "girl" | "prefer_not_to_say" | null
+  >(null);
   const [draftAccentColor, setAccentColor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Step 3 Welcome Stage state
+  const [checkingCourses, setCheckingCourses] = useState(false);
+  const [eligibleCourses, setEligibleCourses] = useState<EligibleCourseChip[]>(
+    []
+  );
+  const [coursesLoaded, setCoursesLoaded] = useState(false);
+  const [beat1Done, setBeat1Done] = useState(false);
+  const [beat2Done, setBeat2Done] = useState(false);
+  const [wishlistSubmitted, setWishlistSubmitted] = useState(false);
+
   const preferredName =
     draftPreferredName ?? profile?.preferred_name ?? firstName ?? "";
+  const displayFirstName =
+    preferredName.trim().split(/\s+/)[0] || firstName || "Scholar";
+  const studyTrack = draftTrack ?? profile?.study_track ?? null;
+
   const school = draftSchool ?? profile?.school ?? "FUTA, Akure";
   const department =
     draftDepartment ??
@@ -56,11 +108,129 @@ export default function OnboardingPage() {
   const accentColor =
     draftAccentColor ?? profile?.accent_color ?? ACCENT_SWATCHES[0].hex;
 
+  const isFuta =
+    studyTrack === "university" && school.toUpperCase().includes("FUTA");
+
+  const isJambOnly =
+    selectedExams.length > 0 &&
+    selectedExams.every((ex) => ex === "JAMB UTME" || ex === "Post-UTME");
+
+  const availableSecondarySubjects = useMemo(() => {
+    if (!selectedStream) return [];
+    return isJambOnly
+      ? JAMB_SUBJECTS[selectedStream] || []
+      : SECONDARY_SUBJECTS[selectedStream] || [];
+  }, [selectedStream, isJambOnly]);
+
   useEffect(() => {
     if (!loading && !user) {
       router.replace("/");
     }
   }, [loading, user, router]);
+
+  // Check course availability for the selected profile before/during Step 3
+  useEffect(() => {
+    if (step !== 3 || !studyTrack) return;
+    let active = true;
+
+    async function checkAvailableCourses() {
+      setCheckingCourses(true);
+      setCoursesLoaded(false);
+      setBeat1Done(false);
+      setBeat2Done(false);
+
+      const resolvedSchool =
+        studyTrack === "university"
+          ? school
+          : studyTrack === "secondary"
+            ? selectedExams.join(", ") || "JAMB / WAEC"
+            : selectedScholarship || "Scholarship Prep";
+      const resolvedDepartment =
+        studyTrack === "university"
+          ? department
+          : studyTrack === "secondary"
+            ? selectedStream || "Science"
+            : selectedFocusAreas[0] || "Aptitude";
+      const resolvedLevel =
+        studyTrack === "university"
+          ? level
+          : studyTrack === "secondary"
+            ? selectedSubjects.slice(0, 3).join(", ") || "UTME / SSCE"
+            : "Scholarship";
+
+      try {
+        const { data } = await supabase
+          .from("course_sections")
+          .select("course_code, section_title")
+          .order("id", { ascending: true });
+
+        if (!active) return;
+
+        const seen = new Map<string, EligibleCourseChip>();
+        (
+          data as { course_code: string; section_title: string }[] | null
+        )?.forEach((row) => {
+          if (seen.has(row.course_code)) return;
+          const eligible = isCourseEligibleForProfile(row.course_code, {
+            study_track: studyTrack || "university",
+            school: resolvedSchool,
+            department: resolvedDepartment,
+            level: resolvedLevel,
+          });
+          if (eligible) {
+            const meta = getCourseMeta(row.course_code, row.section_title);
+            seen.set(row.course_code, {
+              code: row.course_code,
+              title: meta.title,
+            });
+          }
+        });
+
+        setEligibleCourses(Array.from(seen.values()));
+      } catch {
+        if (active) setEligibleCourses([]);
+      } finally {
+        if (active) {
+          setCheckingCourses(false);
+          setCoursesLoaded(true);
+        }
+      }
+    }
+
+    void checkAvailableCourses();
+    return () => {
+      active = false;
+    };
+  }, [
+    step,
+    studyTrack,
+    school,
+    department,
+    level,
+    selectedExams,
+    selectedStream,
+    selectedSubjects,
+    selectedScholarship,
+    selectedFocusAreas,
+  ]);
+
+  const canContinueStep1 = useMemo(() => {
+    if (!studyTrack) return false;
+    if (studyTrack === "secondary") {
+      return selectedExams.length > 0;
+    }
+    if (studyTrack === "scholarship") {
+      return Boolean(selectedScholarship);
+    }
+    return Boolean(school && department && level);
+  }, [
+    studyTrack,
+    selectedExams,
+    selectedScholarship,
+    school,
+    department,
+    level,
+  ]);
 
   if (loading || !user) {
     return (
@@ -74,6 +244,17 @@ export default function OnboardingPage() {
     );
   }
 
+  const toggleMulti = (
+    item: string,
+    list: string[],
+    setter: (next: string[]) => void
+  ) => {
+    triggerHaptic("tap", true);
+    setter(
+      list.includes(item) ? list.filter((x) => x !== item) : [...list, item]
+    );
+  };
+
   const handleSelectColor = (hex: string) => {
     triggerHaptic("tap", true);
     setAccentColor(hex);
@@ -83,6 +264,7 @@ export default function OnboardingPage() {
   const handleNext = async () => {
     triggerHaptic("tap", true);
     if (step === 1) {
+      if (!canContinueStep1) return;
       setStep(2);
       return;
     }
@@ -94,12 +276,45 @@ export default function OnboardingPage() {
     setSaving(true);
     const cleanedName =
       preferredName.trim().slice(0, 30) || firstName || "Scholar";
+    const track: StudyTrack = studyTrack || "university";
+
+    const finalSchool =
+      track === "university"
+        ? school
+        : track === "secondary"
+          ? selectedExams.join(", ") || "JAMB / WAEC"
+          : selectedScholarship || "Scholarship Prep";
+
+    const finalDepartment =
+      track === "university"
+        ? department.trim() || "Biochemistry"
+        : track === "secondary"
+          ? selectedStream || "Science"
+          : selectedFocusAreas[0] || "Aptitude";
+
+    const finalLevel =
+      track === "university"
+        ? level
+        : track === "secondary"
+          ? selectedSubjects.slice(0, 3).join(", ") || "UTME / SSCE"
+          : "Scholarship";
+
+    const finalExamTargets =
+      track === "secondary"
+        ? selectedExams
+        : track === "scholarship" && selectedScholarship
+          ? [selectedScholarship]
+          : [];
+
     await updateProfile({
       preferred_name: cleanedName,
       google_name: googleName || null,
-      school,
-      department: department.trim() || "Biochemistry",
-      level,
+      study_track: track,
+      exam_targets: finalExamTargets,
+      academic_stream: track === "secondary" ? selectedStream : null,
+      school: finalSchool,
+      department: finalDepartment,
+      level: finalLevel,
       gender,
       accent_color: accentColor,
       onboarded: true,
@@ -108,7 +323,33 @@ export default function OnboardingPage() {
     router.replace("/");
   };
 
-  const isFuta = school.toUpperCase().includes("FUTA");
+  const showSharedFinishFields =
+    studyTrack === "university" ||
+    (studyTrack === "secondary" && Boolean(selectedStream)) ||
+    (studyTrack === "scholarship" && Boolean(selectedScholarship));
+
+  const trackSummaryLabel =
+    studyTrack === "secondary"
+      ? `${selectedExams.slice(0, 2).join(" & ") || "JAMB / WAEC"} (${selectedStream || "Science"})`
+      : studyTrack === "scholarship"
+        ? selectedScholarship || "Scholarship Prep"
+        : `${department} (${level})`;
+
+  const welcomeBeat1Text = `Welcome, ${displayFirstName}, to Quizzy. Built to help you learn smarter, remember deeper, and walk into every exam ready.`;
+
+  const welcomeBeat2Text =
+    eligibleCourses.length > 0
+      ? `Good news: ${eligibleCourses.length} ${
+          eligibleCourses.length === 1 ? "course is" : "courses are"
+        } unlocked for ${trackSummaryLabel}.`
+      : `We don't have ${trackSummaryLabel} packs live yet. Tell us what you're prepping for below so our team can prioritize your exact courses first.`;
+
+  const defaultWishlistSuggestions =
+    studyTrack === "secondary"
+      ? selectedSubjects
+      : studyTrack === "scholarship"
+        ? selectedFocusAreas
+        : [];
 
   return (
     <div className="relative flex min-h-[100dvh] flex-col bg-paper text-ink">
@@ -168,7 +409,7 @@ export default function OnboardingPage() {
                   Tell us about you
                 </h1>
                 <p className="mt-1 text-sm text-muted-ink">
-                  We tailor your courses and questions to your school.
+                  Each pick shapes your courses, exams, and study pace.
                 </p>
               </div>
 
@@ -194,144 +435,463 @@ export default function OnboardingPage() {
                 </p>
               </div>
 
-              {/* School */}
-              <div className="space-y-2">
-                <label
-                  htmlFor="school-select"
-                  className="block text-xs font-bold text-ink"
-                >
-                  School
-                </label>
-                <SelectField
-                  id="school-select"
-                  value={school}
-                  onChange={(e) => setSchool(e.target.value)}
-                >
-                  {SCHOOLS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-
-              {/* Department */}
-              <div className="space-y-2">
-                <label
-                  htmlFor="dept-select"
-                  className="block text-xs font-bold text-ink"
-                >
-                  Department
-                </label>
-                <SelectField
-                  id="dept-select"
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                >
-                  {FUTA_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-
-              {/* Level */}
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-ink">Level</label>
-                <div className="flex flex-wrap gap-2">
-                  {LEVELS.map((lvl) => {
-                    const active = level === lvl;
-                    return (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => setLevel(lvl)}
-                        className={`rounded-full border px-4 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
-                          active
-                            ? "border-ink bg-ink text-paper"
-                            : "border-hairline bg-surface text-ink"
-                        }`}
-                      >
-                        {lvl}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Optional Gender */}
+              {/* Study Track Selector */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-ink">
-                  I am <span className="font-normal text-muted-ink">(optional)</span>
+                  What are you preparing for?
                 </label>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: "guy", label: "Guy" },
-                    { id: "girl", label: "Girl" },
-                    { id: "prefer_not_to_say", label: "Prefer not to say" },
-                  ].map((item) => {
-                    const active = gender === item.id;
+                <div className="space-y-2">
+                  {STUDY_TRACKS.map((track) => {
+                    const active = studyTrack === track.id;
+                    const Icon =
+                      track.id === "university"
+                        ? BookOpen01Icon
+                        : track.id === "secondary"
+                          ? Layers01Icon
+                          : Award01Icon;
                     return (
                       <button
-                        key={item.id}
+                        key={track.id}
                         type="button"
-                        onClick={() =>
-                          setGender(
-                            item.id as "guy" | "girl" | "prefer_not_to_say"
-                          )
-                        }
-                        className={`rounded-full border px-4 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
+                        onClick={() => {
+                          triggerHaptic("tap", true);
+                          setDraftTrack(track.id);
+                        }}
+                        className={`flex w-full items-center gap-3 rounded-[16px] border p-3.5 text-left transition-all active:scale-[0.99] ${
                           active
-                            ? "border-ink bg-ink text-paper"
-                            : "border-hairline bg-surface text-ink"
+                            ? "border-ink bg-accent-tint/65 shadow-xs"
+                            : "border-hairline bg-surface hover:border-ink/30"
                         }`}
                       >
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Favorite Color Swatches */}
-              <div className="space-y-2">
-                <div>
-                  <label className="block text-xs font-bold text-ink">
-                    Favorite color
-                  </label>
-                  <p className="text-xs text-muted-ink">
-                    Used in your tests and exams
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  {ACCENT_SWATCHES.map((swatch) => {
-                    const active =
-                      accentColor.toLowerCase() === swatch.hex.toLowerCase();
-                    return (
-                      <motion.button
-                        key={swatch.id}
-                        type="button"
-                        whileTap={{ scale: 0.9 }}
-                        onClick={() => handleSelectColor(swatch.hex)}
-                        aria-label={`Select ${swatch.name}`}
-                        className={`flex h-10 w-10 items-center justify-center rounded-full transition-all ${
-                          active ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : ""
-                        }`}
-                        style={{ backgroundColor: swatch.hex }}
-                      >
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                            active
+                              ? "bg-ink text-paper"
+                              : "bg-chip text-ink"
+                          }`}
+                        >
+                          <HugeiconsIcon icon={Icon} size={17} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-extrabold text-ink">
+                            {track.title}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-ink">
+                            {track.subtitle}
+                          </p>
+                        </div>
                         {active && (
                           <HugeiconsIcon
                             icon={Tick02Icon}
                             size={16}
-                            style={{ color: swatch.onAccent }}
+                            className="shrink-0 text-ink"
                           />
                         )}
-                      </motion.button>
+                      </button>
                     );
                   })}
                 </div>
               </div>
+
+              {/* Progressive Track-Tailored Inputs */}
+              <AnimatePresence mode="wait">
+                {studyTrack === "university" && (
+                  <motion.div
+                    key="track-university"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-5"
+                  >
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="school-select"
+                        className="block text-xs font-bold text-ink"
+                      >
+                        University
+                      </label>
+                      <SelectField
+                        id="school-select"
+                        value={school}
+                        onChange={(e) => setSchool(e.target.value)}
+                      >
+                        {SCHOOLS.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </SelectField>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="dept-select"
+                        className="block text-xs font-bold text-ink"
+                      >
+                        Department
+                      </label>
+                      <SelectField
+                        id="dept-select"
+                        value={department}
+                        onChange={(e) => setDepartment(e.target.value)}
+                      >
+                        {FUTA_DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
+                      </SelectField>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-ink">
+                        Level
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {LEVELS.map((lvl) => {
+                          const active = level === lvl;
+                          return (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic("tap", true);
+                                setLevel(lvl);
+                              }}
+                              className={`rounded-full border px-4 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
+                                active
+                                  ? "border-ink bg-ink text-paper"
+                                  : "border-hairline bg-surface text-ink"
+                              }`}
+                            >
+                              {lvl}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {studyTrack === "secondary" && (
+                  <motion.div
+                    key="track-secondary"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-5"
+                  >
+                    {/* Step 1B-1: Target Exams */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-ink">
+                        Which exam are you preparing for?
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {SECONDARY_EXAMS.map((exam) => {
+                          const active = selectedExams.includes(exam);
+                          return (
+                            <button
+                              key={exam}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic("tap", true);
+                                const nextExams = [exam];
+                                setSelectedExams(nextExams);
+                                if (selectedStream) {
+                                  const nextJambOnly =
+                                    exam === "JAMB UTME" ||
+                                    exam === "Post-UTME";
+                                  const pool = nextJambOnly
+                                    ? JAMB_SUBJECTS[selectedStream] || []
+                                    : SECONDARY_SUBJECTS[selectedStream] || [];
+                                  const filtered = selectedSubjects.filter((s) =>
+                                    pool.includes(s)
+                                  );
+                                  const nextSubjects =
+                                    filtered.length > 0
+                                      ? filtered
+                                      : pool.slice(0, 4);
+                                  setSelectedSubjects(
+                                    nextJambOnly
+                                      ? nextSubjects.slice(0, 4)
+                                      : nextSubjects
+                                  );
+                                }
+                              }}
+                              className={`rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
+                                active
+                                  ? "border-ink bg-ink text-paper"
+                                  : "border-hairline bg-surface text-ink"
+                              }`}
+                            >
+                              {exam}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Step 1B-2: Stream revealed after picking at least 1 exam */}
+                    {selectedExams.length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="space-y-2"
+                      >
+                        <label className="block text-xs font-bold text-ink">
+                          Your stream
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {SECONDARY_STREAMS.map((stream) => {
+                            const active = selectedStream === stream;
+                            return (
+                              <button
+                                key={stream}
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic("tap", true);
+                                  setSelectedStream(stream);
+                                  const pool = isJambOnly
+                                    ? JAMB_SUBJECTS[stream] || []
+                                    : SECONDARY_SUBJECTS[stream] || [];
+                                  setSelectedSubjects(pool.slice(0, 4));
+                                }}
+                                className={`rounded-[14px] border py-2.5 text-xs font-bold transition-all active:scale-[0.97] ${
+                                  active
+                                    ? "border-ink bg-ink text-paper"
+                                    : "border-hairline bg-surface text-ink"
+                                }`}
+                              >
+                                {stream}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+
+                    {/* Step 1B-3: Subjects revealed after picking stream */}
+                    {selectedStream && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <label className="block text-xs font-bold text-ink">
+                            {isJambOnly
+                              ? "Pick your 4 JAMB subjects"
+                              : "Subjects you're taking"}
+                          </label>
+                          <span className="text-[11px] font-semibold text-muted-ink">
+                            {isJambOnly
+                              ? `${selectedSubjects.length}/4`
+                              : `${selectedSubjects.length} selected`}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {availableSecondarySubjects.map((subj) => {
+                            const active = selectedSubjects.includes(subj);
+                            return (
+                              <button
+                                key={subj}
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    isJambOnly &&
+                                    !active &&
+                                    selectedSubjects.length >= 4
+                                  ) {
+                                    triggerHaptic("tap", true);
+                                    return;
+                                  }
+                                  toggleMulti(
+                                    subj,
+                                    selectedSubjects,
+                                    setSelectedSubjects
+                                  );
+                                }}
+                                className={`rounded-full border px-3 py-1.5 text-xs font-bold transition-all active:scale-[0.97] ${
+                                  active
+                                    ? "border-ink bg-ink text-paper"
+                                    : "border-hairline bg-surface text-ink"
+                                }`}
+                              >
+                                {subj}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+                  </motion.div>
+                )}
+
+                {studyTrack === "scholarship" && (
+                  <motion.div
+                    key="track-scholarship"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-5"
+                  >
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-ink">
+                        Target scholarship or aptitude test
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {SCHOLARSHIP_EXAMS.map((item) => {
+                          const active = selectedScholarship === item;
+                          return (
+                            <button
+                              key={item}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic("tap", true);
+                                setSelectedScholarship(item);
+                              }}
+                              className={`rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
+                                active
+                                  ? "border-ink bg-ink text-paper"
+                                  : "border-hairline bg-surface text-ink"
+                              }`}
+                            >
+                              {item}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {selectedScholarship && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="space-y-2"
+                      >
+                        <label className="block text-xs font-bold text-ink">
+                          Focus areas
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                          {SCHOLARSHIP_FOCUS_AREAS.map((area) => {
+                            const active = selectedFocusAreas.includes(area);
+                            return (
+                              <button
+                                key={area}
+                                type="button"
+                                onClick={() =>
+                                  toggleMulti(
+                                    area,
+                                    selectedFocusAreas,
+                                    setSelectedFocusAreas
+                                  )
+                                }
+                                className={`rounded-full border px-3 py-1.5 text-xs font-bold transition-all active:scale-[0.97] ${
+                                  active
+                                    ? "border-ink bg-ink text-paper"
+                                    : "border-hairline bg-surface text-ink"
+                                }`}
+                              >
+                                {area}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Gender + Favorite Color revealed once track details are filled */}
+              {showSharedFinishFields && (
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-5"
+                >
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-ink">
+                      I am{" "}
+                      <span className="font-normal text-muted-ink">
+                        (optional)
+                      </span>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { id: "guy", label: "Guy" },
+                        { id: "girl", label: "Girl" },
+                        { id: "prefer_not_to_say", label: "Prefer not to say" },
+                      ].map((item) => {
+                        const active = gender === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic("tap", true);
+                              setGender(
+                                item.id as "guy" | "girl" | "prefer_not_to_say"
+                              );
+                            }}
+                            className={`rounded-full border px-4 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
+                              active
+                                ? "border-ink bg-ink text-paper"
+                                : "border-hairline bg-surface text-ink"
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div>
+                      <label className="block text-xs font-bold text-ink">
+                        Favorite color
+                      </label>
+                      <p className="text-xs text-muted-ink">
+                        Used in your tests and exams
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      {ACCENT_SWATCHES.map((swatch) => {
+                        const active =
+                          accentColor.toLowerCase() === swatch.hex.toLowerCase();
+                        return (
+                          <motion.button
+                            key={swatch.id}
+                            type="button"
+                            whileTap={{ scale: 0.9 }}
+                            onClick={() => handleSelectColor(swatch.hex)}
+                            aria-label={`Select ${swatch.name}`}
+                            className={`flex h-10 w-10 items-center justify-center rounded-full transition-all ${
+                              active
+                                ? "ring-2 ring-ink ring-offset-2 ring-offset-paper"
+                                : ""
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          >
+                            {active && (
+                              <HugeiconsIcon
+                                icon={Tick02Icon}
+                                size={16}
+                                style={{ color: swatch.onAccent }}
+                              />
+                            )}
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
             </motion.div>
           )}
 
@@ -346,7 +906,7 @@ export default function OnboardingPage() {
             >
               <div>
                 <h1 className="font-display text-[30px] font-extrabold leading-tight tracking-tight">
-                  How you learn here, {firstName}
+                  How you learn here, {displayFirstName}
                 </h1>
                 <p className="mt-1 text-sm text-muted-ink">
                   Designed so you actually understand and remember every topic.
@@ -389,7 +949,7 @@ export default function OnboardingPage() {
                   </h2>
                   <p className="mt-1 text-sm leading-relaxed text-muted-ink">
                     Each feedback card ends with a crisp Key Takeaway to jot
-                    down, plus exact lecture note or past question citations.
+                    down, plus exact syllabus or past question citations.
                   </p>
                 </div>
               </div>
@@ -403,18 +963,98 @@ export default function OnboardingPage() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -16 }}
               transition={{ type: "spring", stiffness: 300, damping: 28 }}
-              className="flex flex-1 flex-col justify-between pt-4"
+              className="flex flex-1 flex-col justify-between space-y-5 pt-2"
             >
-              <FutaIllustration isFuta={isFuta} />
+              {isFuta && <FutaIllustration isFuta={true} />}
 
-              <div className="mt-6 rounded-[26px] border border-hairline bg-surface p-6 shadow-sm">
-                <h1 className="font-display text-[28px] font-extrabold tracking-tight text-ink">
-                  {isFuta ? "Welcome to FUTA" : `Welcome, ${firstName}`}
-                </h1>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-ink">
-                  Your {department} ({level}) courses and practice sessions are
-                  ready.
-                </p>
+              <div className="space-y-4">
+                <div className="rounded-[26px] border border-hairline bg-surface p-6 shadow-xs">
+                  <p className="font-display text-[22px] font-extrabold leading-snug tracking-tight text-ink">
+                    <FluidTypewriter
+                      text={welcomeBeat1Text}
+                      hideCursorOnComplete={beat1Done && coursesLoaded}
+                      onComplete={() => setBeat1Done(true)}
+                    />
+                  </p>
+
+                  {beat1Done && coursesLoaded && !checkingCourses && (
+                    <motion.p
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="mt-3 text-sm leading-relaxed text-muted-ink"
+                    >
+                      <FluidTypewriter
+                        text={welcomeBeat2Text}
+                        onComplete={() => setBeat2Done(true)}
+                      />
+                    </motion.p>
+                  )}
+                </div>
+
+                {/* Branch 2A: Courses Ready */}
+                {beat2Done && eligibleCourses.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="rounded-[22px] border border-hairline bg-surface p-4.5 shadow-xs"
+                  >
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted-ink">
+                      Ready for you
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {eligibleCourses.map((course) => (
+                        <span
+                          key={course.code}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-accent-tint/70 px-3 py-1.5 text-xs font-bold text-ink"
+                        >
+                          <span className="font-extrabold">{course.code}</span>
+                          <span className="text-muted-ink">{course.title}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* Branch 2B: Conversational Course Wishlist */}
+                {beat2Done && eligibleCourses.length === 0 && (
+                  <CourseWishlistComposer
+                    userId={user.id}
+                    userEmail={user.email || null}
+                    studentName={displayFirstName}
+                    studyTrack={studyTrack || "university"}
+                    school={
+                      studyTrack === "university"
+                        ? school
+                        : studyTrack === "secondary"
+                          ? selectedExams.join(", ") || "JAMB / WAEC"
+                          : selectedScholarship || "Scholarship"
+                    }
+                    department={
+                      studyTrack === "university"
+                        ? department
+                        : studyTrack === "secondary"
+                          ? selectedStream || "Science"
+                          : selectedFocusAreas[0] || "Aptitude"
+                    }
+                    level={
+                      studyTrack === "university"
+                        ? level
+                        : studyTrack === "secondary"
+                          ? selectedSubjects.join(", ") || "UTME / SSCE"
+                          : "Scholarship"
+                    }
+                    examTargets={
+                      studyTrack === "secondary"
+                        ? selectedExams
+                        : studyTrack === "scholarship" && selectedScholarship
+                          ? [selectedScholarship]
+                          : []
+                    }
+                    defaultSuggestedItems={defaultWishlistSuggestions}
+                    hapticsEnabled={true}
+                    onSubmitted={() => setWishlistSubmitted(true)}
+                  />
+                )}
               </div>
             </motion.div>
           )}
@@ -429,8 +1069,8 @@ export default function OnboardingPage() {
             whileTap={{ scale: 0.97 }}
             transition={{ type: "spring", stiffness: 300, damping: 26 }}
             onClick={handleNext}
-            disabled={saving}
-            className="accent-transition flex w-full items-center justify-center gap-2 rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm disabled:opacity-60"
+            disabled={saving || (step === 1 && !canContinueStep1)}
+            className="accent-transition flex w-full items-center justify-center gap-2 rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm disabled:opacity-45"
           >
             {saving && (
               <HugeiconsIcon
@@ -439,7 +1079,13 @@ export default function OnboardingPage() {
                 className="animate-spin"
               />
             )}
-            <span>{step === 3 ? "Enter" : "Continue"}</span>
+            <span>
+              {step === 3
+                ? eligibleCourses.length === 0 && !wishlistSubmitted
+                  ? "Skip & enter Quizzy"
+                  : "Enter Quizzy"
+                : "Continue"}
+            </span>
           </motion.button>
         </div>
       </div>

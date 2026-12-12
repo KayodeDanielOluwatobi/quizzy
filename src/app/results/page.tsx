@@ -13,7 +13,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
-import { APP_NAME, getAccentSwatch, getCourseMeta } from "@/lib/brand";
+import { APP_NAME, getCourseMeta } from "@/lib/brand";
+import { renderBrandedResultCardBlob } from "@/lib/shareResultImage";
 import {
   isMtfQuestion,
   scoreQuestion,
@@ -172,104 +173,47 @@ function ResultsContent() {
   const timeTakenText = formatDuration(reviewData?.elapsedSeconds || 60);
 
   const handleShareCard = async () => {
-    const swatch = getAccentSwatch(profile?.accent_color);
-    const canvas = document.createElement("canvas");
-    canvas.width = 900;
-    canvas.height = 1120;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const blob = await renderBrandedResultCardBlob({
+      courseCode,
+      courseTitle,
+      mode,
+      studentName,
+      percentage,
+      earnedScore,
+      total,
+      headline,
+      streakCount,
+      xpEarned,
+      timeTakenText,
+      accentColor: profile?.accent_color,
+      topicBars,
+    });
+    if (!blob) return;
 
-    // Paper background
-    ctx.fillStyle = "#F4F1EC";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Subtle accent glow at bottom
-    const grad = ctx.createRadialGradient(450, 980, 40, 450, 980, 420);
-    grad.addColorStop(0, swatch.tint);
-    grad.addColorStop(1, "rgba(244,241,236,0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 560, 900, 560);
-
-    // Brand header
-    ctx.fillStyle = "#1C1B19";
-    ctx.font = "bold 36px sans-serif";
-    ctx.fillText(APP_NAME, 64, 92);
-
-    ctx.fillStyle = "#6B6760";
-    ctx.font = "600 24px sans-serif";
-    ctx.fillText(`${courseCode} · ${courseTitle}`, 64, 146);
-
-    // Score card
-    ctx.fillStyle = "#FFFFFF";
-    ctx.beginPath();
-    ctx.roundRect(64, 195, 772, 360, 28);
-    ctx.fill();
-
-    ctx.fillStyle = swatch.hex;
-    ctx.font = "bold 120px sans-serif";
-    ctx.fillText(`${percentage}%`, 112, 345);
-
-    ctx.fillStyle = "#1C1B19";
-    ctx.font = "bold 38px sans-serif";
-    ctx.fillText(`${earnedScore}/${total} · ${headline}`, 112, 420);
-
-    ctx.fillStyle = "#6B6760";
-    ctx.font = "500 24px sans-serif";
-    ctx.fillText(
-      `${studentName} · ${streakCount} day streak · +${xpEarned} XP`,
-      112,
-      486
-    );
-
-    // Topic highlights
-    ctx.fillStyle = "#1C1B19";
-    ctx.font = "bold 26px sans-serif";
-    ctx.fillText("Topic highlights", 64, 630);
-
-    topicBars.slice(0, 4).forEach((bar, i) => {
-      const y = 680 + i * 82;
-      ctx.fillStyle = "#1C1B19";
-      ctx.font = "600 22px sans-serif";
-      ctx.fillText(bar.title.slice(0, 42), 64, y);
-
-      ctx.fillStyle = "#E3E0DB";
-      ctx.beginPath();
-      ctx.roundRect(64, y + 16, 772, 16, 8);
-      ctx.fill();
-
-      ctx.fillStyle = bar.isStrong ? swatch.hex : "#1C1B19";
-      ctx.beginPath();
-      ctx.roundRect(64, y + 16, Math.max(24, (772 * bar.pct) / 100), 16, 8);
-      ctx.fill();
+    const file = new File([blob], `${courseCode}-result.png`, {
+      type: "image/png",
     });
 
-    canvas.toBlob(async (blob) => {
-      if (!blob) return;
-      const file = new File([blob], `${courseCode}-result.png`, {
-        type: "image/png",
-      });
-
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({
-            title: `${APP_NAME} · ${courseCode}`,
-            text: `Scored ${percentage}% on ${courseCode}!`,
-            files: [file],
-          });
-          return;
-        } catch {
-          // Fall through to download
-        }
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({
+          title: `${APP_NAME} · ${courseCode}`,
+          text: `Scored ${percentage}% on ${courseCode}!`,
+          files: [file],
+        });
+        return;
+      } catch {
+        // Fall through to download
       }
+    }
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${courseCode.replace(/\s+/g, "-")}-quizzy-result.png`;
-      a.click();
-      URL.revokeObjectURL(url);
-      setShareNote("Result card downloaded! Share it on WhatsApp or X.");
-    }, "image/png");
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${courseCode.replace(/\s+/g, "-")}-quizzy-result.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setShareNote("Result card downloaded! Share it on WhatsApp or X.");
   };
 
   return (

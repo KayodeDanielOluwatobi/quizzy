@@ -109,6 +109,7 @@ export const FUTA_DEPARTMENTS = [
   "Anatomy",
   "Physiology",
   "Medicine and Surgery",
+  "Public Health Science",
   "Microbiology",
   "Industrial Chemistry",
   "Physics",
@@ -117,6 +118,156 @@ export const FUTA_DEPARTMENTS = [
 ];
 
 export const LEVELS = ["100L", "200L", "300L", "400L", "500L"] as const;
+
+export const STUDY_TRACKS = [
+  {
+    id: "university" as const,
+    title: "University (Undergraduate)",
+    subtitle: "Course packs, past questions & CBT/theory drills",
+  },
+  {
+    id: "secondary" as const,
+    title: "Secondary / Exam Prep",
+    subtitle: "JAMB UTME, WAEC (WASSCE), NECO & Post-UTME",
+  },
+  {
+    id: "scholarship" as const,
+    title: "Scholarship & Aptitude Tests",
+    subtitle: "MTN, PTDF, NNPC/Total, Chevening & aptitude drills",
+  },
+] as const;
+
+export const SECONDARY_EXAMS = [
+  "JAMB UTME",
+  "WAEC (WASSCE)",
+  "NECO",
+  "Post-UTME",
+  "SS1 - SS3",
+] as const;
+
+export const SECONDARY_STREAMS = ["Science", "Commercial", "Art"] as const;
+
+export const JAMB_SUBJECTS: Record<string, readonly string[]> = {
+  Science: [
+    "Use of English",
+    "Mathematics",
+    "Physics",
+    "Chemistry",
+    "Biology",
+    "Agricultural Science",
+    "Geography",
+    "Computer Studies",
+    "Physical & Health Education",
+  ],
+  Commercial: [
+    "Use of English",
+    "Mathematics",
+    "Economics",
+    "Principles of Accounts",
+    "Commerce",
+    "Government",
+  ],
+  Art: [
+    "Use of English",
+    "Literature-in-English",
+    "Government",
+    "Christian Religious Studies (CRS)",
+    "Islamic Studies (IRS)",
+    "History",
+    "Economics",
+    "Art",
+    "Music",
+    "Yoruba",
+    "Igbo",
+    "Hausa",
+    "French",
+    "Arabic",
+  ],
+};
+
+export const SECONDARY_SUBJECTS: Record<string, readonly string[]> = {
+  Science: [
+    "English Language",
+    "Mathematics",
+    "Civic Education",
+    "Physics",
+    "Chemistry",
+    "Biology",
+    "Further Mathematics",
+    "Agricultural Science",
+    "Geography",
+    "Technical Drawing",
+    "Computer Studies / ICT",
+    "Data Processing",
+    "Animal Husbandry",
+    "Foods & Nutrition",
+    "Health / Physical Education",
+    "Economics",
+    "Yoruba",
+    "Igbo",
+    "Hausa",
+    "French",
+  ],
+  Commercial: [
+    "English Language",
+    "Mathematics",
+    "Civic Education",
+    "Economics",
+    "Financial Accounting",
+    "Commerce",
+    "Marketing",
+    "Office Practice",
+    "Bookkeeping",
+    "Government",
+    "Geography",
+    "Data Processing",
+    "Computer Studies / ICT",
+    "Agricultural Science",
+    "Store Management",
+    "Insurance",
+    "Yoruba",
+    "Igbo",
+    "Hausa",
+    "French",
+  ],
+  Art: [
+    "English Language",
+    "Mathematics",
+    "Civic Education",
+    "Literature-in-English",
+    "Government",
+    "Christian Religious Studies (CRS)",
+    "Islamic Studies (IRS)",
+    "History",
+    "Economics",
+    "Visual Arts",
+    "Music",
+    "Home Management",
+    "Data Processing",
+    "Catering Craft Practice",
+    "Tourism",
+    "Yoruba",
+    "Igbo",
+    "Hausa",
+    "French",
+    "Arabic",
+  ],
+};
+
+export const SCHOLARSHIP_EXAMS = [
+  "MTN Foundation",
+  "PTDF / NNPC / Chevron",
+  "Agbami / TotalEnergies",
+  "Commonwealth / Chevening",
+  "Other Scholarship",
+] as const;
+
+export const SCHOLARSHIP_FOCUS_AREAS = [
+  "Quantitative Reasoning",
+  "Verbal Reasoning",
+  "Logical & Abstract",
+  "General Knowledge",
+] as const;
 
 export const SCHOOLS = [
   { id: "FUTA, Akure", short: "F", name: "FUTA, Akure", isFuta: true },
@@ -146,6 +297,7 @@ export const SCHOOLS = [
 ];
 
 export interface CourseEligibility {
+  studyTracks?: ("university" | "secondary" | "scholarship")[];
   schoolContains?: string;
   departments?: string[];
   levels?: string[];
@@ -166,6 +318,17 @@ const FUTA_PHYSIO_300L: CourseEligibility = {
 };
 
 export const COURSE_METADATA: Record<string, CourseMeta> = {
+  "PHS 315": {
+    title: "Health System Management & Health Economics",
+    format: "cbt",
+    deptBadge: "PHS",
+    eligibility: {
+      studyTracks: ["university"],
+      schoolContains: "FUTA",
+      departments: ["Public Health Science"],
+      levels: ["300L"],
+    },
+  },
   "BCH 301": {
     title: "Carbohydrate Metabolism",
     format: "theory",
@@ -258,12 +421,22 @@ function matchesEligibilityRule(
 
 export function isCourseEligibleForProfile(
   code: string,
-  profile: { school?: string; department?: string; level?: string } | null
+  profile: {
+    study_track?: "university" | "secondary" | "scholarship";
+    school?: string;
+    department?: string;
+    level?: string;
+  } | null
 ): boolean {
   const meta = COURSE_METADATA[code];
   const rule = meta?.eligibility;
+  const track = profile?.study_track || "university";
+  if (track !== "university") {
+    return Boolean(rule?.studyTracks?.includes(track));
+  }
   if (!rule) return true;
   if (!profile) return false;
+  if (rule.studyTracks && !rule.studyTracks.includes(track)) return false;
   if (!matchesEligibilityRule(rule, profile)) return false;
   if (rule.exclude?.some((ex) => matchesEligibilityRule(ex, profile))) {
     return false;

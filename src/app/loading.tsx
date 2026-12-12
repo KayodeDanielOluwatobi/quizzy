@@ -1,5 +1,3 @@
-import { HomeLoadingSkeleton } from "@/components/HomeLoadingSkeleton";
-
 export default function Loading() {
-  return <HomeLoadingSkeleton />;
+  return <main className="min-h-[100dvh] bg-paper" aria-busy="true" />;
 }

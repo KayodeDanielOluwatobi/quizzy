@@ -298,21 +298,22 @@ export function ReportIssueSheet({
               We see you. Report received!
             </h2>
 
-            <div className="mt-2.5 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full bg-accent-tint px-3 py-1 text-[11px] font-extrabold text-ink">
-              <span>Ref #{submittedReceipt.refCode}</span>
-              {submittedReceipt.attachmentCount > 0 && (
-                <span>
-                  + {submittedReceipt.attachmentCount}{" "}
-                  {submittedReceipt.attachmentCount === 1
-                    ? "screenshot"
-                    : "screenshots"}
-                </span>
-              )}
-            </div>
+            {submittedReceipt.attachmentCount > 0 && (
+              <div className="mt-2.5 inline-flex items-center justify-center rounded-full bg-accent-tint px-3 py-1 text-[11px] font-extrabold text-ink">
+                {submittedReceipt.attachmentCount}{" "}
+                {submittedReceipt.attachmentCount === 1
+                  ? "screenshot attached"
+                  : "screenshots attached"}
+              </div>
+            )}
 
             <p className="mt-3 text-xs leading-relaxed text-muted-ink">
               The Quizzy team reviews every report and uses your feedback to keep
               improving the app for every student.
+            </p>
+
+            <p className="mt-2.5 text-[10px] font-medium tracking-wide text-muted-ink/60">
+              Ref {submittedReceipt.refCode}
             </p>
 
             <button
