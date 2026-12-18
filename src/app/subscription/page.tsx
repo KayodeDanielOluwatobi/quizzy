@@ -24,9 +24,9 @@ function formatRoughNaira(usd: number, rate: number): string {
 export default function SubscriptionPage() {
   const router = useRouter();
   const { profile, usdNgnRate } = useAuth();
-  const [selectedPlan, setSelectedPlan] = useState<"monthly" | "yearly">(
-    "yearly"
-  );
+  const [selectedPlan, setSelectedPlan] = useState<
+    "monthly" | "quarterly" | "yearly"
+  >("quarterly");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
@@ -35,8 +35,14 @@ export default function SubscriptionPage() {
 
   const handleStartPremium = () => {
     triggerHaptic("tap", hapticsOn);
+    const priceLabel =
+      selectedPlan === "quarterly"
+        ? "$2.50/3 months"
+        : selectedPlan === "yearly"
+          ? "$8/year"
+          : "$1/month";
     setStatusMessage(
-      `Premium checkout (${selectedPlan === "yearly" ? "$8/year" : "$1/month"}) is coming soon. Core practice remains free.`
+      `Premium checkout (${priceLabel}) is coming soon. Core practice remains free.`
     );
   };
 
@@ -131,59 +137,98 @@ export default function SubscriptionPage() {
         </div>
 
         {/* Plan Selector */}
-        <div className="mt-6 grid grid-cols-2 gap-3">
+        <div className="mt-6 space-y-3">
           <button
             type="button"
             onClick={() => {
               triggerHaptic("tap", hapticsOn);
-              setSelectedPlan("monthly");
+              setSelectedPlan("quarterly");
               setStatusMessage(null);
             }}
-            className={`rounded-[18px] border p-4 text-left transition-colors ${
-              selectedPlan === "monthly"
+            className={`relative w-full rounded-[18px] border p-4 text-left transition-colors ${
+              selectedPlan === "quarterly"
                 ? "border-ink bg-accent-tint"
                 : "border-hairline bg-surface-raised"
             }`}
           >
-            <p className="text-xs font-semibold text-muted-ink">Monthly</p>
-            <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight text-ink">
-              $1
-            </p>
-            <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
-              per month
-            </p>
-            <p className="mt-1.5 text-[11px] font-bold text-ink/75 tabular-nums">
-              {formatRoughNaira(1, usdNgnRate)}
-            </p>
+            <span className="accent-transition absolute -top-2.5 right-4 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
+              Recommended
+            </span>
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-muted-ink">3 Months</p>
+                <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight text-ink">
+                  $2.50
+                </p>
+                <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
+                  for 3 months · Save 17%
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] font-bold text-ink/75 tabular-nums">
+                  {formatRoughNaira(2.5, usdNgnRate)}
+                </p>
+                <p className="mt-1 text-[11px] font-semibold text-muted-ink">
+                  Best for a semester
+                </p>
+              </div>
+            </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic("tap", hapticsOn);
-              setSelectedPlan("yearly");
-              setStatusMessage(null);
-            }}
-            className={`relative rounded-[18px] border p-4 text-left transition-colors ${
-              selectedPlan === "yearly"
-                ? "border-ink bg-accent-tint"
-                : "border-hairline bg-surface-raised"
-            }`}
-          >
-            <span className="accent-transition absolute -top-2.5 right-3 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
-              Save 33%
-            </span>
-            <p className="text-xs font-semibold text-muted-ink">Yearly</p>
-            <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight text-ink">
-              $8
-            </p>
-            <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
-              per year
-            </p>
-            <p className="mt-1.5 text-[11px] font-bold text-ink/75 tabular-nums">
-              {formatRoughNaira(8, usdNgnRate)}
-            </p>
-          </button>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("tap", hapticsOn);
+                setSelectedPlan("monthly");
+                setStatusMessage(null);
+              }}
+              className={`rounded-[18px] border p-4 text-left transition-colors ${
+                selectedPlan === "monthly"
+                  ? "border-ink bg-accent-tint"
+                  : "border-hairline bg-surface-raised"
+              }`}
+            >
+              <p className="text-xs font-semibold text-muted-ink">Monthly</p>
+              <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight text-ink">
+                $1
+              </p>
+              <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
+                per month
+              </p>
+              <p className="mt-1.5 text-[11px] font-bold text-ink/75 tabular-nums">
+                {formatRoughNaira(1, usdNgnRate)}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("tap", hapticsOn);
+                setSelectedPlan("yearly");
+                setStatusMessage(null);
+              }}
+              className={`relative rounded-[18px] border p-4 text-left transition-colors ${
+                selectedPlan === "yearly"
+                  ? "border-ink bg-accent-tint"
+                  : "border-hairline bg-surface-raised"
+              }`}
+            >
+              <span className="accent-transition absolute -top-2.5 right-3 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
+                Save 33%
+              </span>
+              <p className="text-xs font-semibold text-muted-ink">Yearly</p>
+              <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight text-ink">
+                $8
+              </p>
+              <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
+                per year
+              </p>
+              <p className="mt-1.5 text-[11px] font-bold text-ink/75 tabular-nums">
+                {formatRoughNaira(8, usdNgnRate)}
+              </p>
+            </button>
+          </div>
         </div>
 
         <p className="mt-4 text-center text-[11px] text-muted-ink">

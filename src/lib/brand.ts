@@ -16,8 +16,8 @@ export function buildWhatsAppRequestUrl(params: {
   );
   const text =
     contextParts.length > 0
-      ? `Hi! I'm ${name} (${contextParts.join(", ")}) on Quizzy. I'd like to request: `
-      : `Hi! I'm ${name} on Quizzy. I'd like to request: `;
+      ? `Hi! I'm ${name} (${contextParts.join(", ")}) on ${APP_NAME}. I'm reaching out about: `
+      : `Hi! I'm ${name} on ${APP_NAME}. I'm reaching out about: `;
   return `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
