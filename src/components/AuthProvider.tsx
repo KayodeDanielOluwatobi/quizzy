@@ -103,6 +103,13 @@ function applyCssAccent(
   const swatch = getAccentSwatch(hex);
   const root = document.documentElement;
   root.dataset.accent = swatch.id;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem("quizzy_accent", swatch.hex);
+    } catch {
+      // Ignore storage errors
+    }
+  }
   const isDark = resolvedTheme === "dark";
   const isBlack = swatch.id === "black";
 
