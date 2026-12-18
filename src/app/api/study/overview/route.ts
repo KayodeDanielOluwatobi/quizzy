@@ -20,6 +20,25 @@ interface StudyOverviewRequestBody {
   baseExplanation?: string;
 }
 
+// Per-user in-memory sliding window rate limiter (10 uncached overviews / 60s)
+const overviewRateBuckets = new Map<string, number[]>();
+
+function isOverviewRateLimited(userId: string): boolean {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const maxRequests = 10;
+  const recent = (overviewRateBuckets.get(userId) || []).filter(
+    (ts) => now - ts < windowMs
+  );
+  if (recent.length >= maxRequests) {
+    overviewRateBuckets.set(userId, recent);
+    return true;
+  }
+  recent.push(now);
+  overviewRateBuckets.set(userId, recent);
+  return false;
+}
+
 function stripEmDashes(text: string): string {
   return text
     .replace(/\u2014/g, ", ")
@@ -753,6 +772,26 @@ export async function POST(req: Request) {
         youtubeVideos: (cachedRow.youtube_videos as StudyYouTubeVideo[]) || [],
         modelUsed: cachedRow.model_used || "cached",
       });
+    }
+
+    if (isOverviewRateLimited(userData.user.id)) {
+      return NextResponse.json(
+        { error: "Too many study overview requests. Please wait a minute." },
+        { status: 429 }
+      );
+    }
+
+    const { data: validCourseRows } = await scopedClient
+      .from("course_sections")
+      .select("id")
+      .eq("course_code", courseCode)
+      .limit(1);
+
+    if (!validCourseRows || validCourseRows.length === 0) {
+      return NextResponse.json(
+        { error: "Unknown course code." },
+        { status: 400 }
+      );
     }
 
     // 2. Generate comprehensive "Best Teacher Ever" AI overview once
