@@ -475,7 +475,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       return null;
     },
-    [session?.user?.id, profile?.theme, profile?.accent_color]
+    [
+      session?.user?.id,
+      profile?.theme,
+      profile?.accent_color,
+      profile?.study_track,
+      profile?.exam_targets,
+      profile?.academic_stream,
+    ]
   );
 
   const recordAttempt = useCallback(

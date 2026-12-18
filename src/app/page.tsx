@@ -27,6 +27,7 @@ import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { UserAvatar } from "@/components/UserAvatar";
 import { PwaInstallToast } from "@/components/PwaInstallToast";
 import { ReportIssueSheet } from "@/components/ReportIssueSheet";
+import { WhatsAppBubble } from "@/components/WhatsAppBubble";
 import {
   HomeHeroCarousel,
   toLocalDateKey,
@@ -34,6 +35,7 @@ import {
 } from "@/components/HomeHeroCarousel";
 import {
   CHOWDECK_GREETINGS,
+  buildWhatsAppRequestUrl,
   getCourseMeta,
   isCourseEligibleForProfile,
 } from "@/lib/brand";
@@ -772,6 +774,13 @@ export default function HomePage() {
     );
   };
 
+  const whatsAppUrl = buildWhatsAppRequestUrl({
+    name: firstName || profile.preferred_name,
+    school: profile.school,
+    department: profile.department,
+    level: profile.level,
+  });
+
   return (
     <div className="relative flex min-h-[100dvh] flex-col bg-paper text-ink">
       {/* Subtle warm radial glow behind bottom floating glass nav */}
@@ -1450,6 +1459,27 @@ export default function HomePage() {
                   className="text-muted-ink"
                 />
               </button>
+
+              <a
+                href={whatsAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => triggerHaptic("tap", profile.haptics_enabled)}
+                className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+              >
+                <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <span
+                    className="h-2 w-2 rounded-full bg-[#25D366]"
+                    aria-hidden="true"
+                  />
+                  <span>Request on WhatsApp</span>
+                </span>
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={16}
+                  className="text-muted-ink"
+                />
+              </a>
             </div>
 
             {/* Go Premium Teaser Card */}
@@ -1490,6 +1520,20 @@ export default function HomePage() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* Floating WhatsApp Quick-Request Bubble (Home & Courses only) */}
+      <AnimatePresence>
+        {(tab === "home" || tab === "courses") &&
+          !selectedCourseSheet &&
+          !formatInfoCourse &&
+          !showSavedSheet &&
+          !showReportSheet && (
+            <WhatsAppBubble
+              href={whatsAppUrl}
+              hapticsEnabled={profile.haptics_enabled}
+            />
+          )}
+      </AnimatePresence>
 
       {/* Floating Telegram-style Glass Bottom Nav */}
       <nav

@@ -81,12 +81,14 @@ export function FluidTypewriter({
   useEffect(() => {
     if (!active) return;
     if (prefersReducedMotion) {
-      setVisibleCount(text.length);
-      if (!completedRef.current) {
-        completedRef.current = true;
-        onCompleteRef.current?.();
-      }
-      return;
+      const rafId = requestAnimationFrame(() => {
+        setVisibleCount(text.length);
+        if (!completedRef.current) {
+          completedRef.current = true;
+          onCompleteRef.current?.();
+        }
+      });
+      return () => cancelAnimationFrame(rafId);
     }
 
     let rafId = 0;
@@ -94,7 +96,6 @@ export function FluidTypewriter({
     let accumulator = 0;
     let current = 0;
     completedRef.current = false;
-    setVisibleCount(0);
 
     const step = (now: number) => {
       const dt = Math.min(48, now - lastTime);

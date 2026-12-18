@@ -48,6 +48,10 @@ const PIDGIN_CORRECT_OPENERS: OpenerOption[] = [
   // { id: "pc13", text: "omo, na you be the girl", gender: "girl" },
   { id: "pc14", text: "ogbonn!" },
   { id: "pc15", text: "good!😎" },
+  { id: "pc16", text: "yup yup" },
+  { id: "pc17", text: "🤭🤭" },
+  { id: "pc18", text: "👏" },
+  { id: "pc19", text: "👍" },
 ];
 
 const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
@@ -77,6 +81,13 @@ const PIDGIN_WRONG_OPENERS: OpenerOption[] = [
   { id: "pw16", text: "ah ah, wetin sup? 😂", easyOnly: true },
   { id: "pw17", text: "omo, make we go back small, no stress" },
   { id: "pw18", text: "dey play", noName: true },
+  { id: "pw19", text: "🙄🙄" },
+  { id: "pw20", text: "🤨🤨" },
+  { id: "pw21", text: "😒😒" },
+  { id: "pw22", text: "😑😑" },
+  { id: "pw23", text: "🤕🤕" },
+  { id: "pw24", text: "💀" },
+  { id: "pw25", text: "🤌🤌" },
 ];
 
 const PLAIN_CORRECT_OPENERS: OpenerOption[] = [

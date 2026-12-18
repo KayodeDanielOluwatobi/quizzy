@@ -22,6 +22,11 @@ export interface ShareResultImageInput {
   topicBars: ShareTopicBar[];
 }
 
+let cachedCanvasFontsPromise: Promise<{
+  displayFont: string;
+  bodyFont: string;
+}> | null = null;
+
 function resolveBrandFonts(): { displayFont: string; bodyFont: string } {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return { displayFont: "sans-serif", bodyFont: "sans-serif" };
@@ -39,6 +44,83 @@ function resolveBrandFonts(): { displayFont: string; bodyFont: string } {
   document.body.removeChild(probe);
 
   return { displayFont, bodyFont };
+}
+
+function ensureCanvasBrandFonts(): Promise<{
+  displayFont: string;
+  bodyFont: string;
+}> {
+  if (typeof window === "undefined" || typeof FontFace === "undefined") {
+    return Promise.resolve(resolveBrandFonts());
+  }
+
+  if (cachedCanvasFontsPromise) {
+    return cachedCanvasFontsPromise;
+  }
+
+  cachedCanvasFontsPromise = (async () => {
+    const specs: Array<{
+      family: string;
+      url: string;
+      weight: string;
+    }> = [
+      {
+        family: "QuizzyDisplay",
+        url: "url(/fonts/BricolageGrotesque-Bold.ttf)",
+        weight: "700",
+      },
+      {
+        family: "QuizzyDisplay",
+        url: "url(/fonts/BricolageGrotesque-ExtraBold.ttf)",
+        weight: "800",
+      },
+      {
+        family: "QuizzyBody",
+        url: "url(/fonts/PlusJakartaSans-Regular.ttf)",
+        weight: "500",
+      },
+      {
+        family: "QuizzyBody",
+        url: "url(/fonts/PlusJakartaSans-SemiBold.ttf)",
+        weight: "600",
+      },
+      {
+        family: "QuizzyBody",
+        url: "url(/fonts/PlusJakartaSans-Bold.ttf)",
+        weight: "700",
+      },
+    ];
+
+    const results = await Promise.allSettled(
+      specs.map(async ({ family, url, weight }) => {
+        const face = new FontFace(family, url, { weight, style: "normal" });
+        const loaded = await face.load();
+        document.fonts?.add(loaded);
+        return family;
+      })
+    );
+
+    const hasDisplay = results.some(
+      (r) => r.status === "fulfilled" && r.value === "QuizzyDisplay"
+    );
+    const hasBody = results.some(
+      (r) => r.status === "fulfilled" && r.value === "QuizzyBody"
+    );
+
+    if (hasDisplay || hasBody) {
+      const fallback = resolveBrandFonts();
+      return {
+        displayFont: hasDisplay
+          ? '"QuizzyDisplay", sans-serif'
+          : fallback.displayFont,
+        bodyFont: hasBody ? '"QuizzyBody", sans-serif' : fallback.bodyFont,
+      };
+    }
+
+    return resolveBrandFonts();
+  })();
+
+  return cachedCanvasFontsPromise;
 }
 
 function loadAppIconImage(): Promise<HTMLImageElement | null> {
@@ -113,8 +195,10 @@ export async function renderBrandedResultCardBlob(
     }
   }
 
-  const iconImg = await loadAppIconImage();
-  const { displayFont, bodyFont } = resolveBrandFonts();
+  const [iconImg, { displayFont, bodyFont }] = await Promise.all([
+    loadAppIconImage(),
+    ensureCanvasBrandFonts(),
+  ]);
   const swatch = getAccentSwatch(input.accentColor);
   const isBlackAccent = swatch.id === "black";
   const darkAccent = isBlackAccent ? "#FF6A2B" : swatch.darkHex || swatch.hex;
@@ -354,12 +438,6 @@ export async function renderBrandedResultCardBlob(
   ctx.fillStyle = "#6B6760";
   ctx.font = `500 19px ${bodyFont}`;
   ctx.fillText("·  Practice like it's exam day.", padX + brandW + 12, footerY + 42);
-
-  ctx.fillStyle = "#1C1B19";
-  ctx.font = `700 19px ${bodyFont}`;
-  ctx.textAlign = "right";
-  ctx.fillText("quizzy-ng.netlify.app", padX + cardW, footerY + 42);
-  ctx.textAlign = "left";
 
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), "image/png");

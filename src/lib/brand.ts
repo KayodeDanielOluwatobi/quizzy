@@ -1,5 +1,23 @@
 export const APP_NAME = "Quizzy";
 export const APP_TAGLINE = "Practice like it's exam day.";
+export const SUPPORT_WHATSAPP_NUMBER = "2348146219868";
+
+export function buildWhatsAppRequestUrl(params: {
+  name?: string | null;
+  school?: string | null;
+  department?: string | null;
+  level?: string | null;
+}): string {
+  const name = params.name?.trim() || "a student";
+  const contextParts = [params.school, params.department, params.level].filter(
+    (v): v is string => Boolean(v && v.trim())
+  );
+  const text =
+    contextParts.length > 0
+      ? `Hi! I'm ${name} (${contextParts.join(", ")}) on Quizzy. I'd like to request: `
+      : `Hi! I'm ${name} on Quizzy. I'd like to request: `;
+  return `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+}
 
 export interface AccentSwatch {
   id: string;
