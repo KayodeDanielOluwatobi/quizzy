@@ -766,9 +766,10 @@ export function useQuizSession(params: {
 
   const goPrev = useCallback(() => {
     if (currentIdx > 0) {
+      triggerHaptic("tap", profile?.haptics_enabled ?? true);
       setCurrentIdx((p) => p - 1);
     }
-  }, [currentIdx]);
+  }, [currentIdx, profile?.haptics_enabled]);
 
   return {
     sections,

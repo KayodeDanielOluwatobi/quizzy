@@ -457,15 +457,37 @@ function QuizWorkspace() {
           />
           <div className="glass-light rounded-full p-2">
             {mode === "tutor" ? (
-              <motion.button
-                type="button"
-                whileTap={scoreInfo.isAnswered ? { scale: 0.97 } : undefined}
-                disabled={!scoreInfo.isAnswered}
-                onClick={checkCurrentAnswer}
-                className="accent-transition w-full rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm disabled:opacity-45"
-              >
-                Check
-              </motion.button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentIdx === 0}
+                  onClick={goPrev}
+                  aria-label="Previous question"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95 disabled:opacity-40"
+                >
+                  <HugeiconsIcon icon={ArrowLeft01Icon} size={18} />
+                </button>
+
+                <motion.button
+                  type="button"
+                  whileTap={scoreInfo.isAnswered ? { scale: 0.97 } : undefined}
+                  disabled={!scoreInfo.isAnswered}
+                  onClick={checkCurrentAnswer}
+                  className="accent-transition flex-1 rounded-full bg-accent py-3.5 text-[15px] font-bold text-on-accent shadow-sm disabled:opacity-45"
+                >
+                  Check
+                </motion.button>
+
+                <button
+                  type="button"
+                  disabled={currentIdx >= totalQuestions - 1}
+                  onClick={goNext}
+                  aria-label="Next question"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95 disabled:opacity-40"
+                >
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={18} />
+                </button>
+              </div>
             ) : (
               <motion.button
                 type="button"
@@ -496,6 +518,8 @@ function QuizWorkspace() {
             isLoading={loadingFeedbackIdx === currentIdx}
             isCorrect={scoreInfo.isFullyCorrect}
             onContinue={goNext}
+            onPrev={goPrev}
+            canGoPrev={currentIdx > 0}
             onStudyTopic={handleStudyTopic}
           />
         )}
