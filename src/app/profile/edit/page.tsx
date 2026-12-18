@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -10,7 +10,9 @@ import {
   Loading03Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
-import { FUTA_DEPARTMENTS, LEVELS, SCHOOLS } from "@/lib/brand";
+import { SearchableSelectSheet } from "@/components/SearchableSelectSheet";
+import { LEVELS, SCHOOLS } from "@/lib/brand";
+import { getDepartmentsForSchool } from "@/lib/universities";
 import { triggerHaptic } from "@/lib/haptics";
 
 function getTimeGreeting(): string {
@@ -38,6 +40,9 @@ export default function EditProfilePage() {
   const [draftGender, setDraftGender] = useState<
     "guy" | "girl" | "prefer_not_to_say" | null
   >(null);
+  const [pickerModal, setPickerModal] = useState<
+    "school" | "department" | "level" | null
+  >(null);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
@@ -46,6 +51,21 @@ export default function EditProfilePage() {
       router.replace("/");
     }
   }, [loading, user, router]);
+
+  const school = draftSchool ?? profile?.school ?? "FUTA, Akure";
+
+  const schoolOptions = useMemo(
+    () => SCHOOLS.map((s) => ({ value: s.id, label: s.name })),
+    []
+  );
+  const departmentOptions = useMemo(
+    () => getDepartmentsForSchool(school).map((d) => ({ value: d, label: d })),
+    [school]
+  );
+  const levelOptions = useMemo(
+    () => LEVELS.map((lvl) => ({ value: lvl, label: lvl })),
+    []
+  );
 
   if (loading || !user || !profile) {
     return (
@@ -61,7 +81,6 @@ export default function EditProfilePage() {
 
   const baseName = (profile.preferred_name ?? firstName ?? "").trim();
   const preferredName = draftName ?? baseName;
-  const school = draftSchool ?? profile.school;
   const department = draftDepartment ?? profile.department;
   const level = draftLevel ?? profile.level;
   const gender = draftGender ?? profile.gender;
@@ -213,7 +232,14 @@ export default function EditProfilePage() {
           <section className="space-y-2">
             <p className="text-xs font-semibold text-muted-ink">Your studies</p>
             <div className="divide-y divide-hairline overflow-hidden rounded-[18px] border border-hairline bg-surface-raised">
-              <label className="relative flex items-center justify-between gap-3 px-4 py-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  setPickerModal("school");
+                }}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
+              >
                 <span className="shrink-0 text-xs font-medium text-muted-ink">
                   School
                 </span>
@@ -227,21 +253,16 @@ export default function EditProfilePage() {
                     className="shrink-0 text-muted-ink"
                   />
                 </div>
-                <select
-                  aria-label="School"
-                  value={school}
-                  onChange={(e) => setDraftSchool(e.target.value)}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                >
-                  {SCHOOLS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              </button>
 
-              <label className="relative flex items-center justify-between gap-3 px-4 py-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  setPickerModal("department");
+                }}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
+              >
                 <span className="shrink-0 text-xs font-medium text-muted-ink">
                   Department
                 </span>
@@ -255,21 +276,16 @@ export default function EditProfilePage() {
                     className="shrink-0 text-muted-ink"
                   />
                 </div>
-                <select
-                  aria-label="Department"
-                  value={department}
-                  onChange={(e) => setDraftDepartment(e.target.value)}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                >
-                  {FUTA_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              </button>
 
-              <label className="relative flex items-center justify-between gap-3 px-4 py-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  setPickerModal("level");
+                }}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
+              >
                 <span className="shrink-0 text-xs font-medium text-muted-ink">
                   Level
                 </span>
@@ -283,19 +299,7 @@ export default function EditProfilePage() {
                     className="shrink-0 text-muted-ink"
                   />
                 </div>
-                <select
-                  aria-label="Level"
-                  value={level}
-                  onChange={(e) => setDraftLevel(e.target.value)}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                >
-                  {LEVELS.map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      {lvl}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              </button>
             </div>
 
             {studiesChanged && (
@@ -342,6 +346,47 @@ export default function EditProfilePage() {
           </section>
         </div>
       </div>
+
+      <SearchableSelectSheet
+        open={pickerModal === "school"}
+        title="Select your university"
+        searchPlaceholder="Search university..."
+        options={schoolOptions}
+        value={school}
+        hapticsEnabled={profile.haptics_enabled}
+        allowCustom={true}
+        onSelect={(nextSchool) => {
+          setDraftSchool(nextSchool);
+          const nextDepts = getDepartmentsForSchool(nextSchool);
+          if (!nextDepts.includes(department)) {
+            setDraftDepartment(nextDepts[0] || department);
+          }
+        }}
+        onClose={() => setPickerModal(null)}
+      />
+
+      <SearchableSelectSheet
+        open={pickerModal === "department"}
+        title="Select your department"
+        searchPlaceholder="Search department (e.g. IPE, Medicine)..."
+        options={departmentOptions}
+        value={department}
+        hapticsEnabled={profile.haptics_enabled}
+        allowCustom={true}
+        onSelect={(nextDept) => setDraftDepartment(nextDept)}
+        onClose={() => setPickerModal(null)}
+      />
+
+      <SearchableSelectSheet
+        open={pickerModal === "level"}
+        title="Select your level"
+        options={levelOptions}
+        value={level}
+        hapticsEnabled={profile.haptics_enabled}
+        showSearch={false}
+        onSelect={(nextLevel) => setDraftLevel(nextLevel)}
+        onClose={() => setPickerModal(null)}
+      />
     </motion.div>
   );
 }

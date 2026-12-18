@@ -1,3 +1,5 @@
+import { UNIVERSITY_DEPARTMENTS } from "@/lib/universities";
+
 export const APP_NAME = "Quizzy";
 export const APP_TAGLINE = "Practice like it's exam day.";
 export const SUPPORT_WHATSAPP_NUMBER = "2348146219868";
@@ -117,23 +119,7 @@ export const CHOWDECK_GREETINGS = [
   { lang: "Pidgin", text: "You don read today?" },
 ];
 
-export const FUTA_DEPARTMENTS = [
-  "Biochemistry",
-  "Electrical and Electronics Engineering",
-  "Computer Science",
-  "Mechanical Engineering",
-  "Civil Engineering",
-  "Software Engineering",
-  "Anatomy",
-  "Physiology",
-  "Medicine and Surgery",
-  "Public Health Science",
-  "Microbiology",
-  "Industrial Chemistry",
-  "Physics",
-  "Mathematics",
-  "Architecture",
-];
+export const FUTA_DEPARTMENTS = UNIVERSITY_DEPARTMENTS["FUTA, Akure"];
 
 export const LEVELS = ["100L", "200L", "300L", "400L", "500L"] as const;
 

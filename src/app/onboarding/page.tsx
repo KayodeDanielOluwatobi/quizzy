@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowDown01Icon,
   ArrowLeft01Icon,
   Tick02Icon,
   SparklesIcon,
@@ -18,11 +19,10 @@ import { useAuth } from "@/components/AuthProvider";
 import { CourseWishlistComposer } from "@/components/CourseWishlistComposer";
 import { FluidTypewriter } from "@/components/FluidTypewriter";
 import { FutaIllustration } from "@/components/FutaIllustration";
-import { SelectField } from "@/components/SelectField";
+import { SearchableSelectSheet } from "@/components/SearchableSelectSheet";
 import { supabase } from "@/lib/supabase";
 import {
   ACCENT_SWATCHES,
-  FUTA_DEPARTMENTS,
   JAMB_SUBJECTS,
   LEVELS,
   SCHOLARSHIP_EXAMS,
@@ -35,6 +35,7 @@ import {
   getCourseMeta,
   isCourseEligibleForProfile,
 } from "@/lib/brand";
+import { getDepartmentsForSchool } from "@/lib/universities";
 import { triggerHaptic } from "@/lib/haptics";
 import type { StudyTrack } from "@/types/quiz";
 
@@ -63,6 +64,9 @@ export default function OnboardingPage() {
   const [draftSchool, setSchool] = useState<string | null>(null);
   const [draftDepartment, setDepartment] = useState<string | null>(null);
   const [draftLevel, setLevel] = useState<string | null>(null);
+  const [pickerModal, setPickerModal] = useState<"school" | "department" | null>(
+    null
+  );
 
   // Secondary track fields
   const [selectedExams, setSelectedExams] = useState<string[]>([]);
@@ -110,6 +114,29 @@ export default function OnboardingPage() {
 
   const isFuta =
     studyTrack === "university" && school.toUpperCase().includes("FUTA");
+
+  const departmentList = useMemo(
+    () => getDepartmentsForSchool(school),
+    [school]
+  );
+
+  const schoolOptions = useMemo(
+    () =>
+      SCHOOLS.map((s) => ({
+        value: s.id,
+        label: s.name,
+      })),
+    []
+  );
+
+  const departmentOptions = useMemo(
+    () =>
+      departmentList.map((d) => ({
+        value: d,
+        label: d,
+      })),
+    [departmentList]
+  );
 
   const isJambOnly =
     selectedExams.length > 0 &&
@@ -505,43 +532,45 @@ export default function OnboardingPage() {
                     className="space-y-5"
                   >
                     <div className="space-y-2">
-                      <label
-                        htmlFor="school-select"
-                        className="block text-xs font-bold text-ink"
-                      >
+                      <label className="block text-xs font-bold text-ink">
                         University
                       </label>
-                      <SelectField
-                        id="school-select"
-                        value={school}
-                        onChange={(e) => setSchool(e.target.value)}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic("tap", true);
+                          setPickerModal("school");
+                        }}
+                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink transition-colors hover:border-ink/30"
                       >
-                        {SCHOOLS.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </SelectField>
+                        <span className="truncate pr-2">{school}</span>
+                        <HugeiconsIcon
+                          icon={ArrowDown01Icon}
+                          size={17}
+                          className="shrink-0 text-muted-ink"
+                        />
+                      </button>
                     </div>
 
                     <div className="space-y-2">
-                      <label
-                        htmlFor="dept-select"
-                        className="block text-xs font-bold text-ink"
-                      >
+                      <label className="block text-xs font-bold text-ink">
                         Department
                       </label>
-                      <SelectField
-                        id="dept-select"
-                        value={department}
-                        onChange={(e) => setDepartment(e.target.value)}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic("tap", true);
+                          setPickerModal("department");
+                        }}
+                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink transition-colors hover:border-ink/30"
                       >
-                        {FUTA_DEPARTMENTS.map((dept) => (
-                          <option key={dept} value={dept}>
-                            {dept}
-                          </option>
-                        ))}
-                      </SelectField>
+                        <span className="truncate pr-2">{department}</span>
+                        <HugeiconsIcon
+                          icon={ArrowDown01Icon}
+                          size={17}
+                          className="shrink-0 text-muted-ink"
+                        />
+                      </button>
                     </div>
 
                     <div className="space-y-2">
@@ -1089,6 +1118,33 @@ export default function OnboardingPage() {
           </motion.button>
         </div>
       </div>
+      <SearchableSelectSheet
+        open={pickerModal === "school"}
+        title="Select your university"
+        searchPlaceholder="Search university..."
+        options={schoolOptions}
+        value={school}
+        allowCustom={true}
+        onSelect={(nextSchool) => {
+          setSchool(nextSchool);
+          const nextDepts = getDepartmentsForSchool(nextSchool);
+          if (!nextDepts.includes(department)) {
+            setDepartment(nextDepts[0] || department);
+          }
+        }}
+        onClose={() => setPickerModal(null)}
+      />
+
+      <SearchableSelectSheet
+        open={pickerModal === "department"}
+        title="Select your department"
+        searchPlaceholder="Search department (e.g. IPE, Medicine)..."
+        options={departmentOptions}
+        value={department}
+        allowCustom={true}
+        onSelect={(nextDept) => setDepartment(nextDept)}
+        onClose={() => setPickerModal(null)}
+      />
     </div>
   );
 }

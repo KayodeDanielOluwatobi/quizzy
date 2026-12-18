@@ -248,8 +248,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (data) {
         const p = data as UserProfile;
-        // Reset daily count visually if last_study_date is not today
+        // Reset daily count visually and break streak if no activity yesterday or today
         const today = getLocalDateKey();
+        const yesterday = getYesterdayKey();
+        const isStreakAlive =
+          p.last_study_date === today || p.last_study_date === yesterday;
+        const nextStreak = isStreakAlive ? p.streak_count : 0;
+
+        if (!isStreakAlive && p.streak_count > 0) {
+          supabase
+            .from("profiles")
+            .update({
+              streak_count: 0,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", userId)
+            .then(() => {});
+        }
+
         const normalized: UserProfile = {
           ...p,
           theme: p.theme || "light",
@@ -257,6 +273,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           notifications_enabled: Boolean(p.notifications_enabled),
           preferred_name: p.preferred_name ?? (defaultFirst || null),
           google_name: p.google_name ?? (defaultFull || null),
+          streak_count: nextStreak,
           daily_questions_count:
             p.last_study_date === today ? p.daily_questions_count : 0,
         };

@@ -1574,7 +1574,11 @@ export default function HomePage() {
                   />
                 )}
                 <span className="relative z-10 flex items-center justify-center">
-                  <HugeiconsIcon icon={item.icon} size={20} />
+                  <HugeiconsIcon
+                    icon={item.icon}
+                    size={active ? 21 : 20}
+                    strokeWidth={active ? 2.4 : 1.7}
+                  />
                 </span>
               </button>
             );

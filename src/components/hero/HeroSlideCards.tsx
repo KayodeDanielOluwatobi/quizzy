@@ -96,6 +96,31 @@ export function AnimatedNumber({ value }: { value: number }) {
   return <span className="tabular-nums">{display}</span>;
 }
 
+function CrossfadeNumber({
+  value,
+  reducedMotion = false,
+}: {
+  value: number;
+  reducedMotion?: boolean;
+}) {
+  return (
+    <span className="relative inline-grid tabular-nums">
+      <AnimatePresence mode="popLayout" initial={!reducedMotion}>
+        <motion.span
+          key={value}
+          className="[grid-area:1/1]"
+          initial={reducedMotion ? false : { opacity: 0, filter: "blur(3px)" }}
+          animate={{ opacity: 1, filter: "blur(0px)" }}
+          exit={reducedMotion ? undefined : { opacity: 0, filter: "blur(3px)" }}
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {value}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
 type HeroMeshVariant = "streak" | "exam" | "warmup" | "readiness";
 
 function CardMeshBackdrop({
@@ -356,10 +381,6 @@ export function StreakHeroCard({
   );
   const goalComplete = dailyDone >= dailyGoal;
   const barWidthPct = dailyDone === 0 ? 0 : Math.max(16, goalPct);
-  const remainingTicks =
-    dailyDone === 0
-      ? 18
-      : Math.max(0, Math.round(((100 - barWidthPct) / 100) * 18));
 
   const status = goalComplete
     ? "Goal locked"
@@ -408,7 +429,10 @@ export function StreakHeroCard({
         <div>
           <p className="flex items-baseline gap-2 font-display leading-none tracking-tight text-white">
             <span className="text-[64px] font-extrabold">
-              <AnimatedNumber value={streakCount} />
+              <CrossfadeNumber
+                value={streakCount}
+                reducedMotion={prefersReducedMotion}
+              />
             </span>
             <span className="text-[40px] font-medium text-white/90">
               {streakCount === 1 ? "day" : "days"}
@@ -436,37 +460,74 @@ export function StreakHeroCard({
                         ? "Not yet"
                         : "Missed"
                   }`
-                : `${dailyDone} / ${dailyGoal} today`}
+                : (
+                    <>
+                      <CrossfadeNumber
+                        value={dailyDone}
+                        reducedMotion={prefersReducedMotion}
+                      />{" "}
+                      / {dailyGoal} today
+                    </>
+                  )}
             </motion.p>
           </AnimatePresence>
         </div>
 
-        {/* Glowing smooth pill bar transitioning into vertical watch ticks */}
-        <div className="flex items-center gap-2">
+        {/* Layered watch ticks + fluid liquid-fill glowing pill bar */}
+        <div className="relative flex h-3.5 w-full items-center">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-between px-[1px]"
+          >
+            {Array.from({ length: 18 }).map((_, idx) => (
+              <span
+                key={idx}
+                className="h-3.5 w-[2px] shrink-0 rounded-full bg-white/30"
+              />
+            ))}
+          </div>
+
           {barWidthPct > 0 && (
             <motion.div
-              initial={false}
-              animate={{ width: `${barWidthPct}%` }}
-              transition={{ type: "spring", stiffness: 220, damping: 28 }}
-              className="h-3.5 shrink-0 rounded-full"
+              initial={
+                prefersReducedMotion
+                  ? { width: `${barWidthPct}%`, opacity: 1 }
+                  : { width: "0%", opacity: 0.65 }
+              }
+              animate={{ width: `${barWidthPct}%`, opacity: 1 }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0 }
+                  : {
+                      width: { duration: 1.15, ease: [0.16, 1, 0.3, 1] },
+                      opacity: { duration: 0.35, ease: "easeOut" },
+                    }
+              }
+              className="relative z-10 h-3.5 overflow-hidden rounded-full"
               style={{
                 background:
                   "linear-gradient(90deg, var(--accent-on-dark) 0%, color-mix(in srgb, var(--accent-on-dark) 78%, white 22%) 100%)",
                 boxShadow:
                   "0 0 14px color-mix(in srgb, var(--accent-on-dark) 58%, transparent), inset 0 1px 1px rgba(255,255,255,0.45)",
               }}
-            />
-          )}
-
-          {remainingTicks > 0 && (
-            <div className="flex flex-1 items-center justify-between gap-1 overflow-hidden">
-              {Array.from({ length: remainingTicks }).map((_, idx) => (
-                <span
-                  key={idx}
-                  className="h-3.5 w-[2px] shrink-0 rounded-full bg-white/35"
+            >
+              {!prefersReducedMotion && (
+                <motion.span
+                  aria-hidden="true"
+                  initial={{ x: "-100%" }}
+                  animate={{ x: "220%" }}
+                  transition={{
+                    duration: 1.4,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="pointer-events-none absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/35 to-transparent"
                 />
-              ))}
-            </div>
+              )}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 right-0 bottom-0 w-4 rounded-full bg-white/30 blur-[2px]"
+              />
+            </motion.div>
           )}
         </div>
       </div>
