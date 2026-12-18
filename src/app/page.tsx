@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -27,7 +27,11 @@ import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { UserAvatar } from "@/components/UserAvatar";
 import { PwaInstallToast } from "@/components/PwaInstallToast";
 import { ReportIssueSheet } from "@/components/ReportIssueSheet";
-import { WhatsAppBubble } from "@/components/WhatsAppBubble";
+import {
+  WhatsAppBubble,
+  WhatsAppInlineBanner,
+  type WhatsAppVariant,
+} from "@/components/WhatsAppBubble";
 import {
   HomeHeroCarousel,
   toLocalDateKey,
@@ -257,6 +261,32 @@ export default function HomePage() {
   >({});
 
   const [greetingIndex, setGreetingIndex] = useState(0);
+  const [waVariant, setWaVariant] = useState<WhatsAppVariant>(() => {
+    if (typeof window === "undefined") return "1";
+    try {
+      const saved = localStorage.getItem("quizzy_wa_variant");
+      if (saved === "1" || saved === "2" || saved === "3") return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return "1";
+  });
+  const [waVariantNonce, setWaVariantNonce] = useState(0);
+
+  const handleCycleWaVariant = useCallback((): WhatsAppVariant => {
+    const next: WhatsAppVariant =
+      waVariant === "1" ? "2" : waVariant === "2" ? "3" : "1";
+    setWaVariant(next);
+    setWaVariantNonce((n) => n + 1);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("quizzy_wa_variant", next);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return next;
+  }, [waVariant]);
   const [selectedCourseSheet, setSelectedCourseSheet] =
     useState<CourseSummary | null>(null);
   const [formatInfoCourse, setFormatInfoCourse] =
@@ -1059,6 +1089,13 @@ export default function HomePage() {
                 </div>
               )}
             </section>
+
+            {waVariant === "2" && (
+              <WhatsAppInlineBanner
+                href={whatsAppUrl}
+                hapticsEnabled={profile.haptics_enabled}
+              />
+            )}
           </div>
         )}
 
@@ -1564,6 +1601,9 @@ export default function HomePage() {
             <WhatsAppBubble
               href={whatsAppUrl}
               hapticsEnabled={profile.haptics_enabled}
+              variant={waVariant}
+              variantNonce={waVariantNonce}
+              onCycleVariant={handleCycleWaVariant}
             />
           )}
       </AnimatePresence>
