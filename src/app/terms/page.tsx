@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LegalBackButton } from "@/components/LegalBackButton";
 import { APP_NAME, SUPPORT_WHATSAPP_NUMBER } from "@/lib/brand";
 
 export const metadata = {
@@ -11,12 +12,7 @@ export default function TermsPage() {
     <main className="min-h-[100dvh] bg-paper px-5 py-8 text-ink">
       <div className="mx-auto w-full max-w-2xl space-y-6">
         <div className="flex items-center justify-between gap-3">
-          <Link
-            href="/"
-            className="inline-flex items-center rounded-full border border-hairline bg-surface-raised px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-chip"
-          >
-            Back to {APP_NAME}
-          </Link>
+          <LegalBackButton />
           <span className="text-[11px] font-semibold text-muted-ink">
             Updated Dec 2026
           </span>

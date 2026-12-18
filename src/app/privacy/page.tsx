@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LegalBackButton } from "@/components/LegalBackButton";
 import { APP_NAME, SUPPORT_WHATSAPP_NUMBER } from "@/lib/brand";
 
 export const metadata = {
@@ -11,12 +12,7 @@ export default function PrivacyPage() {
     <main className="min-h-[100dvh] bg-paper px-5 py-8 text-ink">
       <div className="mx-auto w-full max-w-2xl space-y-6">
         <div className="flex items-center justify-between gap-3">
-          <Link
-            href="/"
-            className="inline-flex items-center rounded-full border border-hairline bg-surface-raised px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-chip"
-          >
-            Back to {APP_NAME}
-          </Link>
+          <LegalBackButton />
           <span className="text-[11px] font-semibold text-muted-ink">
             Updated Dec 2026
           </span>
@@ -55,7 +51,8 @@ export default function PrivacyPage() {
               Your data is used solely to personalize your eligible courses,
               track your progress and streaks, generate downloadable PDF/image
               reports, and provide instant academic feedback. We never sell your
-              personal data or show third-party ads.
+              personal data. Free-tier study pages may display clearly labeled
+              campus partner cards or relevant ads, which are hidden on Premium.
             </p>
           </section>
 
@@ -64,12 +61,14 @@ export default function PrivacyPage() {
               3. Third-Party Services &amp; AI Processing
             </h2>
             <p className="text-muted-ink">
-              Authentication and database storage are powered by Google Sign-In
-              and Supabase. When you request an explanation or topic overview,
-              the question text, your selected option, and your preferred name
-              (without your email address) are processed by Groq and Google
-              Gemini APIs. Study pages may also embed public metadata or media
-              from YouTube and Wikimedia Commons.
+              We use Google Sign-In for authentication along with trusted cloud
+              infrastructure and AI processing providers to store your study
+              progress and generate explanations and topic overviews. When you
+              request an AI explanation or study guide, only the question
+              context, your selected option, and your preferred name (never your
+              email address) are sent for processing. Study pages may also
+              display public educational videos or reference media from
+              platforms such as YouTube and Wikimedia Commons.
             </p>
           </section>
 
@@ -79,10 +78,10 @@ export default function PrivacyPage() {
             </h2>
             <p className="text-muted-ink">
               To make practice work reliably on slow networks or offline,{" "}
-              {APP_NAME} caches unlocked course question packs in IndexedDB and
-              stores unfinished session state, pending attempt syncs, and theme
-              preferences in local device storage. Clearing app storage or
-              signing out clears session tokens.
+              {APP_NAME} caches unlocked course question packs locally on your
+              device and stores unfinished session state, pending attempt syncs,
+              and theme preferences in local device storage. Clearing app
+              storage or signing out clears session tokens.
             </p>
           </section>
 
