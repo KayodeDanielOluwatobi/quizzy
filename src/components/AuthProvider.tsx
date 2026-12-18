@@ -12,6 +12,7 @@ import {
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { getAccentSwatch } from "@/lib/brand";
+import { enqueueOfflineWrite, flushOfflineSyncQueue } from "@/lib/offlineCache";
 import type { ThemePreference, UserProfile } from "@/types/quiz";
 
 interface RecordAttemptInput {
@@ -507,7 +508,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userId = session?.user?.id;
       if (!userId) return;
 
-      await supabase.from("question_attempts").insert({
+      const attemptPayload = {
         user_id: userId,
         course_code: input.courseCode,
         section_title: input.sectionTitle,
@@ -515,7 +516,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         is_correct: input.isCorrect,
         earned_score: input.earnedScore,
         time_spent_ms: Math.max(0, Math.round(input.timeSpentMs)),
-      });
+      };
+
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        enqueueOfflineWrite({
+          kind: "question_attempt",
+          payload: attemptPayload,
+        });
+      } else {
+        try {
+          const { error: insertErr } = await supabase
+            .from("question_attempts")
+            .insert(attemptPayload);
+          if (insertErr) {
+            enqueueOfflineWrite({
+              kind: "question_attempt",
+              payload: attemptPayload,
+            });
+          }
+        } catch {
+          enqueueOfflineWrite({
+            kind: "question_attempt",
+            payload: attemptPayload,
+          });
+        }
+      }
 
       const today = getLocalDateKey();
       const yesterday = getYesterdayKey();
@@ -563,6 +588,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await loadOrCreateProfile(session.user.id, session.user);
     }
   }, [session?.user, loadOrCreateProfile]);
+
+  // Flush any queued offline attempts/sessions on sign-in, reconnect, or app foreground
+  useEffect(() => {
+    if (!session?.user?.id || typeof window === "undefined") return;
+    void flushOfflineSyncQueue(supabase);
+
+    const handleOnline = () => {
+      void flushOfflineSyncQueue(supabase);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void flushOfflineSyncQueue(supabase);
+      }
+    };
+
+    window.addEventListener("online", handleOnline);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [session?.user?.id]);
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);

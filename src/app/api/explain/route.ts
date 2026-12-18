@@ -52,6 +52,7 @@ const PIDGIN_CORRECT_OPENERS: OpenerOption[] = [
   { id: "pc17", text: "🤭🤭" },
   { id: "pc18", text: "👏" },
   { id: "pc19", text: "👍" },
+  { id: "pc20", text: "yup yup 🙂‍↔️" },
 ];
 
 const PIDGIN_WRONG_OPENERS: OpenerOption[] = [

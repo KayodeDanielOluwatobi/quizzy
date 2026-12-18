@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import Script from "next/script";
 import { motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -317,7 +318,20 @@ export function WelcomeScreen() {
         </div>
 
         <p className="text-center text-[11px] text-muted-ink">
-          By continuing you agree to the Terms and Privacy Policy
+          By continuing you agree to the{" "}
+          <Link
+            href="/terms"
+            className="font-semibold text-ink underline underline-offset-2"
+          >
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link
+            href="/privacy"
+            className="font-semibold text-ink underline underline-offset-2"
+          >
+            Privacy Policy
+          </Link>
         </p>
       </footer>
     </div>

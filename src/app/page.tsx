@@ -39,6 +39,10 @@ import {
   getCourseMeta,
   isCourseEligibleForProfile,
 } from "@/lib/brand";
+import {
+  getCachedCourseSections,
+  saveCourseSectionsToCache,
+} from "@/lib/offlineCache";
 import { triggerHaptic } from "@/lib/haptics";
 import { isMtfQuestion, type CourseSection, type CourseSummary } from "@/types/quiz";
 
@@ -145,6 +149,43 @@ function getTimeGreeting(): string {
   if (hour < 12) return "Good morning,";
   if (hour < 17) return "Good afternoon,";
   return "Good evening,";
+}
+
+function groupCourseSections(rows: CourseSection[]): CourseSummary[] {
+  const grouped = new Map<string, CourseSummary>();
+  rows.forEach((sec) => {
+    const qs = Array.isArray(sec.questions) ? sec.questions : [];
+    const hasMtf = qs.some((q) => q.type === "mtf");
+    const hasMcq = qs.some((q) => !q.type || q.type === "mcq");
+    const meta = getCourseMeta(sec.course_code, sec.section_title);
+
+    const existing = grouped.get(sec.course_code);
+    if (existing) {
+      existing.sectionCount += 1;
+      existing.questionCount += qs.length;
+      existing.hasMtf = existing.hasMtf || hasMtf;
+      existing.hasMcq = existing.hasMcq || hasMcq;
+      existing.modules.push(sec.section_title);
+    } else {
+      grouped.set(sec.course_code, {
+        code: sec.course_code,
+        title: meta.title,
+        deptBadge: meta.deptBadge,
+        format: meta.format,
+        sectionCount: 1,
+        questionCount: qs.length,
+        hasMtf,
+        hasMcq,
+        modules: [sec.section_title],
+      });
+    }
+  });
+
+  return Array.from(grouped.values()).sort((a, b) => {
+    if (a.code === "BCH 301") return -1;
+    if (b.code === "BCH 301") return 1;
+    return a.code.localeCompare(b.code);
+  });
 }
 
 export default function HomePage() {
@@ -259,6 +300,17 @@ export default function HomePage() {
       setLoadingCourses(true);
 
       try {
+        const cachedSecs = await getCachedCourseSections();
+        if (!active) return;
+
+        let list: CourseSummary[] = [];
+        if (cachedSecs.length > 0) {
+          list = groupCourseSections(cachedSecs);
+          setAllCourses(list);
+          setAllSections(cachedSecs);
+          setLoadingCourses(false);
+        }
+
         const { data: secData } = await supabase
           .from("course_sections")
           .select("id, course_code, section_title, questions")
@@ -266,42 +318,13 @@ export default function HomePage() {
 
         if (!active) return;
 
-      const grouped = new Map<string, CourseSummary>();
-      (secData as CourseSection[] | null)?.forEach((sec) => {
-        const qs = Array.isArray(sec.questions) ? sec.questions : [];
-        const hasMtf = qs.some((q) => q.type === "mtf");
-        const hasMcq = qs.some((q) => !q.type || q.type === "mcq");
-        const meta = getCourseMeta(sec.course_code, sec.section_title);
-
-        const existing = grouped.get(sec.course_code);
-        if (existing) {
-          existing.sectionCount += 1;
-          existing.questionCount += qs.length;
-          existing.hasMtf = existing.hasMtf || hasMtf;
-          existing.hasMcq = existing.hasMcq || hasMcq;
-          existing.modules.push(sec.section_title);
-        } else {
-          grouped.set(sec.course_code, {
-            code: sec.course_code,
-            title: meta.title,
-            deptBadge: meta.deptBadge,
-            format: meta.format,
-            sectionCount: 1,
-            questionCount: qs.length,
-            hasMtf,
-            hasMcq,
-            modules: [sec.section_title],
-          });
+        const freshRows = (secData as CourseSection[] | null) || [];
+        if (freshRows.length > 0) {
+          list = groupCourseSections(freshRows);
+          setAllCourses(list);
+          setAllSections(freshRows);
+          void saveCourseSectionsToCache(freshRows);
         }
-      });
-
-      const list = Array.from(grouped.values()).sort((a, b) => {
-        if (a.code === "BCH 301") return -1;
-        if (b.code === "BCH 301") return 1;
-        return a.code.localeCompare(b.code);
-      });
-      setAllCourses(list);
-      setAllSections((secData as CourseSection[] | null) || []);
 
       // Read local Tutor Mode resume checkpoints
       if (typeof window !== "undefined") {
@@ -796,7 +819,17 @@ export default function HomePage() {
         {tab !== "profile" && (
           <header className="mb-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <UserAvatar avatarUrl={avatarUrl} name={firstName} size="sm" />
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  switchTab("profile");
+                }}
+                aria-label="Open profile"
+                className="shrink-0 rounded-full transition-transform active:scale-95"
+              >
+                <UserAvatar avatarUrl={avatarUrl} name={firstName} size="sm" />
+              </button>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-muted-ink">
                   {getTimeGreeting()}

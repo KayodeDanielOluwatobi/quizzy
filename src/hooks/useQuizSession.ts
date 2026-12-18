@@ -7,6 +7,11 @@ import { useAuth } from "@/components/AuthProvider";
 import { triggerHaptic } from "@/lib/haptics";
 import { getCourseMeta } from "@/lib/brand";
 import {
+  enqueueOfflineWrite,
+  getCachedSectionsForCourse,
+  saveCourseSectionsToCache,
+} from "@/lib/offlineCache";
+import {
   isMtfQuestion,
   scoreQuestion,
   type AiFeedbackResponse,
@@ -141,26 +146,60 @@ export function useQuizSession(params: {
       setLoadError(null);
 
       try {
-        let query = supabase
-          .from("course_sections")
-          .select("id, course_code, section_title, questions")
-          .eq("course_code", courseCode)
-          .order("id", { ascending: true });
+        let rawSections = await getCachedSectionsForCourse(
+          courseCode,
+          sectionFilter
+        );
 
-        if (sectionFilter) {
-          query = query.eq("section_title", sectionFilter);
+        if (rawSections.length > 0) {
+          // Silently refresh cache in the background when online without disrupting active questions
+          if (typeof navigator === "undefined" || navigator.onLine !== false) {
+            let bgQuery = supabase
+              .from("course_sections")
+              .select("id, course_code, section_title, questions")
+              .eq("course_code", courseCode)
+              .order("id", { ascending: true });
+            if (sectionFilter) {
+              bgQuery = bgQuery.eq("section_title", sectionFilter);
+            }
+            bgQuery.then(({ data: bgData }) => {
+              if (bgData && bgData.length > 0) {
+                void saveCourseSectionsToCache(bgData as CourseSection[]);
+              }
+            });
+          }
+        } else {
+          let query = supabase
+            .from("course_sections")
+            .select("id, course_code, section_title, questions")
+            .eq("course_code", courseCode)
+            .order("id", { ascending: true });
+
+          if (sectionFilter) {
+            query = query.eq("section_title", sectionFilter);
+          }
+
+          const { data, error } = await query;
+          if (!active) return;
+
+          if (error) {
+            setLoadError(
+              typeof navigator !== "undefined" && navigator.onLine === false
+                ? "You are offline and this course is not cached yet. Connect once to save it."
+                : error.message
+            );
+            setIsLoading(false);
+            return;
+          }
+
+          rawSections = (data as CourseSection[] | null) || [];
+          if (rawSections.length > 0) {
+            void saveCourseSectionsToCache(rawSections);
+          }
         }
 
-        const { data, error } = await query;
         if (!active) return;
 
-        if (error) {
-          setLoadError(error.message);
-          setIsLoading(false);
-          return;
-        }
-
-        const rawSections = (data as CourseSection[] | null) || [];
         if (rawSections.length === 0) {
           setLoadError(`No questions found for ${courseCode}.`);
           setIsLoading(false);
@@ -460,21 +499,40 @@ export function useQuizSession(params: {
     }
 
     if (user?.id && totalQuestions > 0 && answeredCount > 0) {
-      try {
-        await supabase.from("quiz_sessions").insert({
-          user_id: user.id,
-          course_code: courseCode,
-          course_title: resolvedTitle,
-          mode,
-          score: Number(earnedTotal.toFixed(2)),
-          total_questions: totalQuestions,
-          accuracy_pct: accuracyPct,
-          elapsed_seconds: elapsedSeconds,
-          xp_earned: xpEarned,
-          completed_at: completedAt,
+      const sessionPayload = {
+        user_id: user.id,
+        course_code: courseCode,
+        course_title: resolvedTitle,
+        mode,
+        score: Number(earnedTotal.toFixed(2)),
+        total_questions: totalQuestions,
+        accuracy_pct: accuracyPct,
+        elapsed_seconds: elapsedSeconds,
+        xp_earned: xpEarned,
+        completed_at: completedAt,
+      };
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        enqueueOfflineWrite({
+          kind: "quiz_session",
+          payload: sessionPayload,
         });
-      } catch {
-        // Non-blocking: still navigate to results offline
+      } else {
+        try {
+          const { error: insertErr } = await supabase
+            .from("quiz_sessions")
+            .insert(sessionPayload);
+          if (insertErr) {
+            enqueueOfflineWrite({
+              kind: "quiz_session",
+              payload: sessionPayload,
+            });
+          }
+        } catch {
+          enqueueOfflineWrite({
+            kind: "quiz_session",
+            payload: sessionPayload,
+          });
+        }
       }
     }
 
@@ -616,6 +674,11 @@ export function useQuizSession(params: {
       });
       setLoadingFeedbackIdx((curr) => (curr === idxAtCall ? null : curr));
     };
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      applyFallback();
+      return;
+    }
 
     // Wait up to 2s for AI explanation, and lock once fallback renders
     fallbackTimer = setTimeout(applyFallback, 2000);

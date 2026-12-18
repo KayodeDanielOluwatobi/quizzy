@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -37,6 +38,8 @@ export default function SettingsPage() {
   } = useAuth();
 
   const isIos = useSyncExternalStore(subscribeNoop, getIsIos, () => false);
+  const [showSignOutDialog, setShowSignOutDialog] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [accountDeleted, setAccountDeleted] = useState(false);
   const [notifHint, setNotifHint] = useState<string | null>(null);
@@ -361,7 +364,53 @@ export default function SettingsPage() {
             </button>
           </section>
 
-          {/* Card 3: Account */}
+          {/* Card 3: Legal & Support */}
+          <section className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+            <Link
+              href="/support"
+              onClick={() => triggerHaptic("tap", profile.haptics_enabled)}
+              className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+            >
+              <span className="text-sm font-bold text-ink">
+                Help &amp; data deletion
+              </span>
+              <HugeiconsIcon
+                icon={ArrowRight01Icon}
+                size={16}
+                className="text-muted-ink"
+              />
+            </Link>
+
+            <Link
+              href="/privacy"
+              onClick={() => triggerHaptic("tap", profile.haptics_enabled)}
+              className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+            >
+              <span className="text-sm font-bold text-ink">Privacy Policy</span>
+              <HugeiconsIcon
+                icon={ArrowRight01Icon}
+                size={16}
+                className="text-muted-ink"
+              />
+            </Link>
+
+            <Link
+              href="/terms"
+              onClick={() => triggerHaptic("tap", profile.haptics_enabled)}
+              className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+            >
+              <span className="text-sm font-bold text-ink">
+                Terms of Service
+              </span>
+              <HugeiconsIcon
+                icon={ArrowRight01Icon}
+                size={16}
+                className="text-muted-ink"
+              />
+            </Link>
+          </section>
+
+          {/* Card 4: Account */}
           <section className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
             <button
               type="button"
@@ -381,10 +430,9 @@ export default function SettingsPage() {
 
             <button
               type="button"
-              onClick={async () => {
+              onClick={() => {
                 triggerHaptic("tap", profile.haptics_enabled);
-                await signOut();
-                router.replace("/");
+                setShowSignOutDialog(true);
               }}
               className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
             >
@@ -416,6 +464,77 @@ export default function SettingsPage() {
           </section>
         </div>
       </div>
+
+      <AnimatePresence>
+        {showSignOutDialog && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => !signingOut && setShowSignOutDialog(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          >
+            <motion.div
+              initial={{ y: 20, opacity: 0, scale: 0.97 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={{ y: 16, opacity: 0, scale: 0.97 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="signout-dialog-title"
+              className="w-full max-w-sm rounded-[26px] border border-hairline bg-surface-raised p-5 text-ink shadow-xl"
+            >
+              <h2
+                id="signout-dialog-title"
+                className="font-display text-lg font-extrabold text-ink"
+              >
+                Sign out of Quizzy?
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-ink">
+                Your XP, streak, and study progress stay safely linked to your
+                Google account. You can sign back in anytime.
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={() => {
+                    triggerHaptic("tap", profile.haptics_enabled);
+                    setShowSignOutDialog(false);
+                  }}
+                  className="rounded-full bg-chip py-3 text-xs font-extrabold text-ink transition-colors hover:bg-ink/10 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={async () => {
+                    triggerHaptic("tap", profile.haptics_enabled);
+                    setSigningOut(true);
+                    await signOut();
+                    setSigningOut(false);
+                    setShowSignOutDialog(false);
+                    router.replace("/");
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-full bg-ink py-3 text-xs font-extrabold text-paper transition-opacity disabled:opacity-60"
+                >
+                  {signingOut && (
+                    <HugeiconsIcon
+                      icon={Loading03Icon}
+                      size={14}
+                      className="animate-spin"
+                    />
+                  )}
+                  <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {showDeleteDialog && (

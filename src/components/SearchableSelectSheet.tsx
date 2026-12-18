@@ -155,7 +155,6 @@ export function SearchableSelectSheet({
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={searchPlaceholder}
                     aria-label={searchPlaceholder}
-                    autoFocus
                     className="w-full rounded-full border border-hairline bg-surface py-2.5 pr-9 pl-9.5 text-sm font-semibold text-ink placeholder:text-muted-ink focus:border-ink focus:outline-none"
                   />
                   {query && (
