@@ -108,7 +108,7 @@ export function ExamNavigatorSheet({
         </div>
 
         {/* Question number grid */}
-        <div className="custom-scrollbar mt-4 grid max-h-[44dvh] grid-cols-5 gap-2 overflow-y-auto py-1 pr-1 sm:grid-cols-6">
+        <div className="custom-scrollbar mt-4 grid max-h-[44dvh] grid-cols-5 gap-2 overflow-y-auto p-1.5 sm:grid-cols-6">
           {Array.from({ length: totalQuestions }, (_, idx) => {
             const answered = isQuestionAnswered(userAnswers[idx]);
             const flagged = Boolean(flaggedMap[idx]);
