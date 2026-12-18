@@ -19,6 +19,7 @@ import { ChemText } from "@/components/ChemText";
 import { RichLinkPreview } from "@/components/study/RichLinkPreview";
 import { YouTubeMarquee } from "@/components/study/YouTubeMarquee";
 import { ConceptDiagram } from "@/components/study/ConceptDiagram";
+import { StudyAdSlot } from "@/components/study/StudyAdSlot";
 import { triggerHaptic } from "@/lib/haptics";
 import type {
   QuestionSource,
@@ -601,6 +602,16 @@ function StudyTopicContent() {
               </motion.div>
             )}
           </section>
+
+          {!loadingOverview && profile?.plan !== "premium" && (
+            <StudyAdSlot
+              plan={profile?.plan}
+              school={profile?.school}
+              studyTrack={profile?.study_track}
+              department={profile?.department}
+              hapticsEnabled={hapticsOn}
+            />
+          )}
         </div>
       </div>
 

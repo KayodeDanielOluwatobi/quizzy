@@ -21,6 +21,20 @@ export function buildWhatsAppRequestUrl(params: {
   return `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
+export function buildWhatsAppAdvertiseUrl(params?: {
+  school?: string | null;
+  studyTrack?: string | null;
+}): string {
+  const contextParts = [params?.school, params?.studyTrack].filter(
+    (v): v is string => Boolean(v && v.trim())
+  );
+  const text =
+    contextParts.length > 0
+      ? `Hi! I'd like to advertise my brand/business on ${APP_NAME} (targeting ${contextParts.join(", ")}). Please share sponsor rates and verification steps.`
+      : `Hi! I'd like to advertise my brand/business on ${APP_NAME}. Please share sponsor rates and verification steps.`;
+  return `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+}
+
 export interface AccentSwatch {
   id: string;
   name: string;
