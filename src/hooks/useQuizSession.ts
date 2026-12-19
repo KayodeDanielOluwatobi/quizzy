@@ -534,6 +534,63 @@ export function useQuizSession(params: {
           });
         }
       }
+
+      if (mode === "exam") {
+        const avgTimeMs = Math.max(
+          0,
+          Math.round((elapsedSeconds * 1000) / Math.max(1, answeredCount))
+        );
+        const examAttemptPayloads = flatQuestions
+          .map((item) => {
+            const res = scoreQuestion(
+              item.question,
+              userAnswers[item.globalIndex]
+            );
+            if (!res.isAnswered) return null;
+            return {
+              user_id: user.id,
+              course_code: courseCode,
+              section_title: item.sectionTitle,
+              question_index: item.questionIndexInSection,
+              is_correct: res.isFullyCorrect,
+              earned_score: res.earned,
+              time_spent_ms: avgTimeMs,
+            };
+          })
+          .filter((row): row is NonNullable<typeof row> => row !== null);
+
+        if (examAttemptPayloads.length > 0) {
+          if (typeof navigator !== "undefined" && navigator.onLine === false) {
+            examAttemptPayloads.forEach((payload) => {
+              enqueueOfflineWrite({
+                kind: "question_attempt",
+                payload,
+              });
+            });
+          } else {
+            try {
+              const { error: attemptInsertErr } = await supabase
+                .from("question_attempts")
+                .insert(examAttemptPayloads);
+              if (attemptInsertErr) {
+                examAttemptPayloads.forEach((payload) => {
+                  enqueueOfflineWrite({
+                    kind: "question_attempt",
+                    payload,
+                  });
+                });
+              }
+            } catch {
+              examAttemptPayloads.forEach((payload) => {
+                enqueueOfflineWrite({
+                  kind: "question_attempt",
+                  payload,
+                });
+              });
+            }
+          }
+        }
+      }
     }
 
     const paramsOut = new URLSearchParams({

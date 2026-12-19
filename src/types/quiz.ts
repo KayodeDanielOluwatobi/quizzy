@@ -140,6 +140,7 @@ export interface StudyOverviewContent {
     steps: StudyDiagramStep[];
   };
   wikimediaImage?: StudyWikimediaImage | null;
+  wikimediaImages?: StudyWikimediaImage[];
   referenceLinks: StudyReferenceLink[];
   youtubeSearchQuery?: string;
   wikimediaSearchTerm?: string;

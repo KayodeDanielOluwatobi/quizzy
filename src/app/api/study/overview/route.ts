@@ -415,19 +415,20 @@ function cleanWikiSearchTerm(term: string): string {
     .trim();
 }
 
-async function fetchWikipediaLeadImage(
+async function fetchWikipediaRelevantImages(
   cleanedTerm: string,
-  coreTokens: string[]
-): Promise<StudyWikimediaImage | null> {
+  coreTokens: string[],
+  maxCount = 3
+): Promise<StudyWikimediaImage[]> {
   try {
     const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
       cleanedTerm
-    )}&gsrlimit=4&prop=pageimages|info&piprop=thumbnail|name&pithumbsize=800&inprop=url&format=json&origin=*`;
+    )}&gsrlimit=8&prop=pageimages|info&piprop=thumbnail|name&pithumbsize=800&inprop=url&format=json&origin=*`;
 
     const res = await fetch(url, {
       headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
     });
-    if (!res.ok) return null;
+    if (!res.ok) return [];
 
     const data = (await res.json()) as {
       query?: {
@@ -452,7 +453,11 @@ async function fetchWikipediaLeadImage(
       (a, b) => (a.index ?? 999) - (b.index ?? 999)
     );
 
+    const results: StudyWikimediaImage[] = [];
+    const seen = new Set<string>();
+
     for (const page of pages) {
+      if (results.length >= maxCount) break;
       const thumb = page.thumbnail;
       const title = page.title?.trim();
       if (!thumb?.source || !title) continue;
@@ -473,34 +478,39 @@ async function fetchWikipediaLeadImage(
         lowerTerm.includes(lowerTitle);
       if (!tokenMatch) continue;
 
-      return {
+      const dedupeKey = `${title.toLowerCase()}|${thumb.source.split("?")[0]}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      results.push({
         title: stripEmDashes(title).slice(0, 120),
         imageUrl: thumb.source,
         pageUrl: page.fullurl || thumb.source,
         attribution: "Wikipedia / Wikimedia Commons",
-      };
+      });
     }
 
-    return null;
+    return results;
   } catch {
-    return null;
+    return [];
   }
 }
 
-async function fetchCommonsRankedDiagram(
+async function fetchCommonsRankedDiagrams(
   cleanedTerm: string,
   coreTokens: string[],
-  contextTokens: string[]
-): Promise<StudyWikimediaImage | null> {
+  contextTokens: string[],
+  maxCount = 5
+): Promise<StudyWikimediaImage[]> {
   try {
     const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
       cleanedTerm
-    )}&gsrlimit=12&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=800&format=json&origin=*`;
+    )}&gsrlimit=20&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=800&format=json&origin=*`;
 
     const res = await fetch(apiUrl, {
       headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
     });
-    if (!res.ok) return null;
+    if (!res.ok) return [];
 
     const data = (await res.json()) as {
       query?: {
@@ -529,7 +539,7 @@ async function fetchCommonsRankedDiagram(
       (a, b) => (a.index ?? 999) - (b.index ?? 999)
     );
 
-    let best: { score: number; image: StudyWikimediaImage } | null = null;
+    const ranked: { score: number; image: StudyWikimediaImage }[] = [];
 
     for (const page of pages) {
       const info = page.imageinfo?.[0];
@@ -581,14 +591,12 @@ async function fetchCommonsRankedDiagram(
         formatBonus -
         (page.index ?? 10) * 0.4;
 
-      if (best && score <= best.score) continue;
-
       const rawArtist = info.extmetadata?.Artist?.value
         ?.replace(/<[^>]+>/g, " ")
         .replace(/\s+/g, " ")
         .trim();
 
-      best = {
+      ranked.push({
         score,
         image: {
           title: stripEmDashes(cleanTitle).slice(0, 120),
@@ -598,31 +606,56 @@ async function fetchCommonsRankedDiagram(
             ? `Wikimedia Commons (${rawArtist.slice(0, 50)})`
             : "Wikimedia Commons",
         },
-      };
+      });
     }
 
-    return best ? best.image : null;
+    ranked.sort((a, b) => b.score - a.score);
+    const out: StudyWikimediaImage[] = [];
+    const seen = new Set<string>();
+    for (const item of ranked) {
+      if (out.length >= maxCount) break;
+      const key = item.image.imageUrl.split("?")[0];
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(item.image);
+    }
+    return out;
   } catch {
-    return null;
+    return [];
   }
 }
 
-async function fetchWikimediaImage(
+async function fetchWikimediaImages(
   term?: string,
   contextTitle?: string
-): Promise<StudyWikimediaImage | null> {
-  if (!term || !term.trim()) return null;
+): Promise<StudyWikimediaImage[]> {
+  if (!term || !term.trim()) return [];
   const cleanedTerm = cleanWikiSearchTerm(term);
-  if (!cleanedTerm) return null;
+  if (!cleanedTerm) return [];
 
   const coreTokens = extractCoreTokens(cleanedTerm);
-  if (coreTokens.length === 0) return null;
+  if (coreTokens.length === 0) return [];
   const contextTokens = extractCoreTokens(contextTitle || "");
 
-  const wikiLead = await fetchWikipediaLeadImage(cleanedTerm, coreTokens);
-  if (wikiLead) return wikiLead;
+  const [wikiLeads, commonsDiagrams] = await Promise.all([
+    fetchWikipediaRelevantImages(cleanedTerm, coreTokens, 3),
+    fetchCommonsRankedDiagrams(cleanedTerm, coreTokens, contextTokens, 5),
+  ]);
 
-  return fetchCommonsRankedDiagram(cleanedTerm, coreTokens, contextTokens);
+  const combined: StudyWikimediaImage[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const img of [...wikiLeads, ...commonsDiagrams]) {
+    if (combined.length >= 5) break;
+    const urlBase = img.imageUrl.split("?")[0].toLowerCase();
+    const filename = urlBase.split("/").pop() || urlBase;
+    if (seenKeys.has(urlBase) || seenKeys.has(filename)) continue;
+    seenKeys.add(urlBase);
+    seenKeys.add(filename);
+    combined.push(img);
+  }
+
+  return combined;
 }
 
 async function fetchWikipediaLinks(
@@ -872,19 +905,22 @@ Return ONLY valid JSON:
         : sectionTitle;
     const ytKey = process.env.YOUTUBE_API_KEY?.trim();
 
-    const [ytVideos, wmImage, wikiLinks] = await Promise.all([
+    const [ytVideos, wmImages, wikiLinks] = await Promise.all([
       ytKey
         ? fetchYouTubeWithApiKey(ytQuery, ytKey).then((v) =>
             v.length > 0 ? v : fetchYouTubeFallbackSearch(ytQuery)
           )
         : fetchYouTubeFallbackSearch(ytQuery),
-      wmTerm ? fetchWikimediaImage(wmTerm, overview?.title || sectionTitle) : Promise.resolve(null),
+      wmTerm
+        ? fetchWikimediaImages(wmTerm, overview?.title || sectionTitle)
+        : Promise.resolve([]),
       wmTerm ? fetchWikipediaLinks(wmTerm) : Promise.resolve([]),
     ]);
 
     if (!overview) {
       const fallbackOverview = buildLocalFallbackOverview(body);
-      fallbackOverview.wikimediaImage = wmImage;
+      fallbackOverview.wikimediaImages = wmImages;
+      fallbackOverview.wikimediaImage = wmImages[0] ?? null;
       fallbackOverview.referenceLinks = wikiLinks;
       return NextResponse.json({
         cached: false,
@@ -895,7 +931,8 @@ Return ONLY valid JSON:
       });
     }
 
-    overview.wikimediaImage = wmImage;
+    overview.wikimediaImages = wmImages;
+    overview.wikimediaImage = wmImages[0] ?? null;
     if (wikiLinks.length > 0) {
       const existingUrls = new Set(
         overview.referenceLinks.map((r) => r.url.toLowerCase())

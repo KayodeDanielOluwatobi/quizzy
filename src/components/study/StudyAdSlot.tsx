@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  ArrowRight01Icon,
+  Cancel01Icon,
   CheckmarkBadge01Icon,
-  SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { supabase } from "@/lib/supabase";
 import { APP_NAME, buildWhatsAppAdvertiseUrl } from "@/lib/brand";
@@ -72,7 +71,9 @@ function matchesSponsorTargeting(
     if (!userSchool) return false;
     const matchedSchool = sponsor.target_schools.some((entry) => {
       const target = entry.trim().toLowerCase();
-      return Boolean(target) && (userSchool === target || userSchool.includes(target));
+      return (
+        Boolean(target) && (userSchool === target || userSchool.includes(target))
+      );
     });
     if (!matchedSchool) return false;
   }
@@ -104,6 +105,7 @@ export function StudyAdSlot({
 }: StudyAdSlotProps) {
   const [sponsors, setSponsors] = useState<StudySponsorRow[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [failedImageId, setFailedImageId] = useState<string | null>(null);
 
   const isNative = useSyncExternalStore(
@@ -132,7 +134,7 @@ export function StudyAdSlot({
           setSponsors(data as StudySponsorRow[]);
         }
       } catch {
-        // Fall back silently to the house invite card on network errors
+        // Fall back silently to the house sponsor spot on network errors
       } finally {
         if (active) setLoaded(true);
       }
@@ -159,138 +161,121 @@ export function StudyAdSlot({
     [school, studyTrack]
   );
 
-  if (plan === "premium" || !loaded) {
+  if (plan === "premium" || !loaded || dismissed) {
     return null;
   }
 
   // Native Capacitor seam: when @capacitor-community/admob is added for the mobile app build,
-  // a native AdMob banner/native ad adapter can mount here when isNative is true.
+  // a native AdMob banner adapter can mount here when isNative is true.
   const adRuntime = isNative ? "capacitor" : "web";
 
-  if (activeSponsor) {
-    const safeCtaUrl = toSafeHttpUrl(activeSponsor.cta_url);
-    if (!safeCtaUrl) return null;
+  const safeCtaUrl = activeSponsor
+    ? toSafeHttpUrl(activeSponsor.cta_url)
+    : advertiseUrl;
+  if (!safeCtaUrl) return null;
 
-    const safeImageUrl =
-      failedImageId === activeSponsor.id
-        ? null
-        : toSafeHttpUrl(activeSponsor.image_url);
-    const badgeLabel = activeSponsor.badge_text?.trim();
+  const safeImageUrl =
+    activeSponsor && failedImageId !== activeSponsor.id
+      ? toSafeHttpUrl(activeSponsor.image_url)
+      : null;
 
-    return (
-      <section aria-label="Sponsored partner" data-ad-runtime={adRuntime}>
-        <div className="rounded-[22px] border border-hairline bg-surface-raised p-4.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-full bg-chip px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-ink">
-              SPONSORED
+  const headline = activeSponsor
+    ? activeSponsor.title
+    : `Advertise on ${APP_NAME}`;
+  const subline = activeSponsor
+    ? activeSponsor.subtitle
+    : school
+      ? `Feature your brand to ${school} students`
+      : "Reach Nigerian students where they study";
+  const ctaText = activeSponsor
+    ? activeSponsor.cta_label || "Open"
+    : "Book spot";
+
+  return (
+    <aside
+      aria-label={activeSponsor ? "Sponsored advertisement" : "Ad spot available"}
+      data-ad-runtime={adRuntime}
+      className="fixed bottom-0 left-0 right-0 z-30 border-t-2 border-amber-400/85 bg-[#121210]/96 text-[#F5F2EB] shadow-[0_-10px_28px_rgba(0,0,0,0.3)] backdrop-blur-md pb-[max(0.65rem,env(safe-area-inset-bottom))]"
+    >
+      <div className="mx-auto flex w-full max-w-md items-center gap-3 px-4 pt-2.5">
+        {safeImageUrl ? (
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-[10px] border border-white/15 bg-white/10">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={safeImageUrl}
+              alt={headline}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+              onError={() => activeSponsor && setFailedImageId(activeSponsor.id)}
+            />
+          </div>
+        ) : (
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-amber-400/45 bg-amber-400/15 text-[11px] font-black tracking-wider text-amber-300">
+            AD
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-[4px] bg-amber-400 px-1.5 py-[1px] text-[9px] font-black uppercase tracking-wider text-[#14130F]">
+              AD
             </span>
-            {badgeLabel && badgeLabel.toLowerCase() !== "sponsored" && (
-              <span className="rounded-full bg-accent-tint px-2.5 py-0.5 text-[10px] font-bold text-ink">
-                {badgeLabel}
-              </span>
-            )}
-            {activeSponsor.verified && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-chip px-2 py-0.5 text-[10px] font-bold text-ink">
-                <HugeiconsIcon
-                  icon={CheckmarkBadge01Icon}
-                  size={12}
-                  className="text-accent"
-                />
+            {activeSponsor?.verified ? (
+              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-300">
+                <HugeiconsIcon icon={CheckmarkBadge01Icon} size={11} />
                 Verified
               </span>
+            ) : (
+              <span className="truncate text-[9px] font-bold uppercase tracking-wider text-white/60">
+                {activeSponsor?.badge_text?.trim() || "SPONSOR SPOT"}
+              </span>
             )}
           </div>
+          <p className="mt-0.5 truncate text-[13px] font-extrabold leading-tight text-white">
+            {headline}
+          </p>
+          <p className="truncate text-[11px] leading-tight text-white/75">
+            {subline}
+          </p>
+        </div>
 
-          <div className="mt-3 flex items-start gap-3">
-            {safeImageUrl && (
-              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-[14px] border border-hairline bg-paper">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={safeImageUrl}
-                  alt={activeSponsor.title}
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                  onError={() => setFailedImageId(activeSponsor.id)}
-                />
-              </div>
-            )}
-
-            <div className="min-w-0 flex-1">
-              <h3 className="font-display text-[15px] font-extrabold leading-snug text-ink">
-                {activeSponsor.title}
-              </h3>
-              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-ink">
-                {activeSponsor.subtitle}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <a
-              href={safeCtaUrl}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
-              onClick={() => {
-                triggerHaptic("tap", hapticsEnabled);
+        <div className="flex shrink-0 items-center gap-1.5">
+          <a
+            href={safeCtaUrl}
+            target="_blank"
+            rel={
+              activeSponsor
+                ? "noopener noreferrer sponsored"
+                : "noopener noreferrer"
+            }
+            onClick={() => {
+              triggerHaptic("tap", hapticsEnabled);
+              if (activeSponsor) {
                 void supabase.rpc("increment_sponsor_click", {
                   p_sponsor_id: activeSponsor.id,
                 });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-paper transition-transform active:scale-95"
-            >
-              <span>{activeSponsor.cta_label || "Learn more"}</span>
-              <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
-            </a>
-
-            <a
-              href={advertiseUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => triggerHaptic("tap", hapticsEnabled)}
-              className="text-[11px] font-semibold text-muted-ink underline-offset-2 hover:text-ink hover:underline"
-            >
-              Advertise here
-            </a>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section aria-label="Campus partners" data-ad-runtime={adRuntime}>
-      <div className="rounded-[22px] border border-hairline bg-surface-raised p-4.5">
-        <div className="flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded-full bg-accent-tint px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ink">
-            <HugeiconsIcon icon={SparklesIcon} size={11} className="text-accent" />
-            CAMPUS PARTNERS
-          </span>
-        </div>
-
-        <h3 className="mt-2.5 font-display text-[15px] font-extrabold leading-snug text-ink">
-          Reach students right where they study
-        </h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted-ink">
-          {school
-            ? `Run a campus business, tutorial, or brand for ${school} students? Feature your offer on ${APP_NAME}.`
-            : `Run a campus business, tutorial, or brand? Feature your verified offer to students studying on ${APP_NAME}.`}
-        </p>
-
-        <div className="mt-4">
-          <a
-            href={advertiseUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => triggerHaptic("tap", hapticsEnabled)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-paper transition-transform active:scale-95"
+              }
+            }}
+            className="whitespace-nowrap rounded-full bg-amber-400 px-3.5 py-2 text-[11px] font-black text-[#14130F] transition-transform active:scale-95"
           >
-            <span>Advertise on {APP_NAME}</span>
-            <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
+            {ctaText}
           </a>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic("tap", hapticsEnabled);
+              setDismissed(true);
+            }}
+            aria-label="Hide ad banner"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-white/55 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <HugeiconsIcon icon={Cancel01Icon} size={14} />
+          </button>
         </div>
       </div>
-    </section>
+    </aside>
   );
 }

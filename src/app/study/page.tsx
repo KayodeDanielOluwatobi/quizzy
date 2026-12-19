@@ -244,6 +244,12 @@ function StudyTopicContent() {
   const citedSources = sources.filter((s) => !s.url);
   const overview = data?.overview || null;
   const videos = data?.youtubeVideos || [];
+  const studyImages =
+    overview?.wikimediaImages && overview.wikimediaImages.length > 0
+      ? overview.wikimediaImages
+      : overview?.wikimediaImage
+        ? [overview.wikimediaImage]
+        : [];
 
   return (
     <motion.div
@@ -252,7 +258,7 @@ function StudyTopicContent() {
       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       className="min-h-[100dvh] bg-paper text-ink"
     >
-      <div className="mx-auto w-full max-w-md px-5 pt-6 pb-16">
+      <div className="mx-auto w-full max-w-md px-5 pt-6 pb-32">
         {/* Header */}
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -507,22 +513,22 @@ function StudyTopicContent() {
                     />
                   )}
 
-                  {/* Wikimedia Commons Educational Visual */}
-                  {overview.wikimediaImage && (
+                  {/* Wikimedia Commons Educational Visuals */}
+                  {studyImages.length === 1 && (
                     <button
                       type="button"
                       onClick={() => {
                         triggerHaptic("tap", hapticsOn);
                         setZoomed(false);
-                        setViewerImage(overview.wikimediaImage!);
+                        setViewerImage(studyImages[0]);
                       }}
                       className="block w-full overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
                     >
                       <div className="flex max-h-60 items-center justify-center bg-white p-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={overview.wikimediaImage.imageUrl}
-                          alt={overview.wikimediaImage.title}
+                          src={studyImages[0].imageUrl}
+                          alt={studyImages[0].title}
                           loading="lazy"
                           className="max-h-52 w-auto object-contain"
                         />
@@ -530,11 +536,10 @@ function StudyTopicContent() {
                       <div className="flex items-center justify-between gap-2 border-t border-black/10 bg-surface-raised px-3.5 py-2.5">
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-bold text-ink">
-                            {overview.wikimediaImage.title}
+                            {studyImages[0].title}
                           </p>
                           <p className="mt-0.5 truncate text-[10px] text-muted-ink">
-                            {overview.wikimediaImage.attribution ||
-                              "Wikimedia Commons"}
+                            {studyImages[0].attribution || "Wikimedia Commons"}
                           </p>
                         </div>
                         <span className="shrink-0 rounded-full bg-chip px-2.5 py-1 text-[10px] font-bold text-ink">
@@ -542,6 +547,48 @@ function StudyTopicContent() {
                         </span>
                       </div>
                     </button>
+                  )}
+
+                  {studyImages.length > 1 && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-muted-ink">
+                        Visual diagrams ({studyImages.length}) · Swipe
+                      </p>
+                      <div className="custom-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1.5">
+                        {studyImages.map((img, idx) => (
+                          <button
+                            key={`${img.imageUrl}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic("tap", hapticsOn);
+                              setZoomed(false);
+                              setViewerImage(img);
+                            }}
+                            className="w-[250px] shrink-0 snap-start overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
+                          >
+                            <div className="flex h-44 items-center justify-center bg-white p-2.5">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={img.imageUrl}
+                                alt={img.title}
+                                loading="lazy"
+                                className="max-h-full w-auto object-contain"
+                              />
+                            </div>
+                            <div className="flex items-center justify-between gap-2 border-t border-black/10 bg-surface-raised px-3 py-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-bold text-ink">
+                                  {img.title}
+                                </p>
+                                <p className="mt-0.5 truncate text-[10px] text-muted-ink">
+                                  {img.attribution || "Wikimedia Commons"}
+                                </p>
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
 
                   {/* Analogy */}
@@ -602,18 +649,18 @@ function StudyTopicContent() {
               </motion.div>
             )}
           </section>
-
-          {!loadingOverview && profile?.plan !== "premium" && (
-            <StudyAdSlot
-              plan={profile?.plan}
-              school={profile?.school}
-              studyTrack={profile?.study_track}
-              department={profile?.department}
-              hapticsEnabled={hapticsOn}
-            />
-          )}
         </div>
       </div>
+
+      {profile?.plan !== "premium" && (
+        <StudyAdSlot
+          plan={profile?.plan}
+          school={profile?.school}
+          studyTrack={profile?.study_track}
+          department={profile?.department}
+          hapticsEnabled={hapticsOn}
+        />
+      )}
 
       <AnimatePresence>
         {viewerImage && (
