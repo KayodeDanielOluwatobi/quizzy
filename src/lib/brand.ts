@@ -357,6 +357,17 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
       levels: ["300L"],
     },
   },
+  "BCH 303": {
+    title: "Metabolism of Amino Acids",
+    format: "theory",
+    deptBadge: "BCH",
+    eligibility: {
+      studyTracks: ["university"],
+      schoolContains: "FUTA",
+      departments: ["Physiology", "Biochemistry"],
+      levels: ["300L"],
+    },
+  },
   "BCH 201": {
     title: "Biochemistry",
     format: "cbt",
