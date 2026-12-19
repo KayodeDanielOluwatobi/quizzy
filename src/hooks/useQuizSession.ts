@@ -101,7 +101,7 @@ export function useQuizSession(params: {
   const resolvedTitle = courseTitle || meta.title;
   const storagePrefix = `quizzy_${courseCode.replace(/\s+/g, "_")}_${mode}`;
   const tutorStorageKey = user
-    ? `quizzy_tutor_${user.id}_${courseCode.replace(/\s+/g, "_")}`
+    ? `quizzy_tutor_${user.id}_${courseCode.replace(/\s+/g, "_")}${sectionFilter ? `_${sectionFilter.replace(/\s+/g, "_").slice(0, 40)}` : ""}`
     : null;
 
   const [sections, setSections] = useState<CourseSection[]>([]);
@@ -260,7 +260,20 @@ export function useQuizSession(params: {
 
           if (fresh && tutorStorageKey && typeof window !== "undefined") {
             localStorage.removeItem(tutorStorageKey);
-          } else if (!sectionFilter && tutorStorageKey && typeof window !== "undefined") {
+            try {
+              const nextUrl = new URL(window.location.href);
+              if (nextUrl.searchParams.has("fresh")) {
+                nextUrl.searchParams.delete("fresh");
+                window.history.replaceState(
+                  window.history.state,
+                  "",
+                  nextUrl.toString()
+                );
+              }
+            } catch {
+              // Ignore history API errors
+            }
+          } else if (tutorStorageKey && typeof window !== "undefined") {
             let restoredFromLocal = false;
             const savedTutorRaw = localStorage.getItem(tutorStorageKey);
             if (savedTutorRaw) {
@@ -357,7 +370,6 @@ export function useQuizSession(params: {
     if (
       mode !== "tutor" ||
       isLoading ||
-      sectionFilter ||
       !tutorStorageKey ||
       sections.length === 0 ||
       typeof window === "undefined"
@@ -391,7 +403,6 @@ export function useQuizSession(params: {
   }, [
     mode,
     isLoading,
-    sectionFilter,
     tutorStorageKey,
     sections,
     currentIdx,

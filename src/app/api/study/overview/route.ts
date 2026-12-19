@@ -232,6 +232,19 @@ function normalizeOverview(
       typeof raw.wikimediaSearchTerm === "string"
         ? raw.wikimediaSearchTerm.trim().slice(0, 80)
         : undefined,
+    imageSearchQueries: Array.isArray(raw.imageSearchQueries)
+      ? raw.imageSearchQueries
+          .map((q) => String(q || "").trim().slice(0, 80))
+          .filter((q) => q.length >= 2)
+          .slice(0, 3)
+      : undefined,
+    academicDomain:
+      raw.academicDomain === "biomedical" ||
+      raw.academicDomain === "engineering" ||
+      raw.academicDomain === "math" ||
+      raw.academicDomain === "general"
+        ? raw.academicDomain
+        : "general",
   });
 }
 
@@ -625,34 +638,232 @@ async function fetchCommonsRankedDiagrams(
   }
 }
 
-async function fetchWikimediaImages(
-  term?: string,
+type AcademicDomain = "biomedical" | "engineering" | "math" | "general";
+
+function formatImageSourceLabel(rawUrl: string): string {
+  try {
+    const host = new URL(rawUrl).hostname.replace(/^www\./, "").toLowerCase();
+    if (host.includes("openstax.org")) return "OpenStax";
+    if (host.includes("libretexts.org")) return "LibreTexts";
+    if (host.includes("ncbi.nlm.nih.gov")) return "NCBI Bookshelf";
+    if (host.includes("engineeringtoolbox.com")) return "Engineering ToolBox";
+    if (host.includes("khanacademy.org")) return "Khan Academy";
+    if (host.includes("wikimedia.org") || host.includes("wikipedia.org")) {
+      return "Wikimedia Commons";
+    }
+    return host;
+  } catch {
+    return "Educational source";
+  }
+}
+
+async function fetchOpenIImages(
+  query: string,
+  coreTokens: string[],
+  maxCount = 3
+): Promise<StudyWikimediaImage[]> {
+  try {
+    const url = `https://openi.nlm.nih.gov/api/search?query=${encodeURIComponent(
+      query
+    )}&m=1&n=6&it=xg`;
+    const res = await fetch(url, {
+      headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+    });
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as {
+      list?: {
+        title?: string;
+        imgLarge?: string;
+        imgThumb?: string;
+        image?: { caption?: string };
+        pmc_url?: string;
+        articleUrl?: string;
+      }[];
+    };
+
+    const out: StudyWikimediaImage[] = [];
+    for (const item of data.list || []) {
+      if (out.length >= maxCount) break;
+      const rawImg = item.imgLarge || item.imgThumb;
+      if (!rawImg) continue;
+      const imageUrl = rawImg.startsWith("http")
+        ? rawImg
+        : `https://openi.nlm.nih.gov${rawImg.startsWith("/") ? "" : "/"}${rawImg}`;
+      const titleText = stripEmDashes(
+        String(item.title || item.image?.caption || query)
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+      );
+      const captionText = String(item.image?.caption || "")
+        .replace(/<[^>]+>/g, " ")
+        .toLowerCase();
+      const hay = `${titleText.toLowerCase()} ${captionText}`;
+      if (BLOCKED_IMAGE_REGEX.test(hay)) continue;
+      if (
+        coreTokens.length > 0 &&
+        !coreTokens.some((tok) => hay.includes(tok))
+      ) {
+        continue;
+      }
+
+      const rawPage = item.pmc_url || item.articleUrl || imageUrl;
+      const pageUrl = rawPage.startsWith("http")
+        ? rawPage
+        : `https://openi.nlm.nih.gov${rawPage.startsWith("/") ? "" : "/"}${rawPage}`;
+
+      out.push({
+        title: titleText.slice(0, 120) || query,
+        imageUrl,
+        pageUrl,
+        attribution: "NIH Open-i / PubMed Central",
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchSerperEducationalImages(
+  query: string,
+  domain: AcademicDomain,
+  apiKey: string,
+  maxCount = 4
+): Promise<StudyWikimediaImage[]> {
+  try {
+    const siteFilter =
+      domain === "biomedical"
+        ? "(site:ncbi.nlm.nih.gov OR site:bio.libretexts.org OR site:openstax.org OR site:commons.wikimedia.org)"
+        : domain === "engineering"
+          ? "(site:eng.libretexts.org OR site:openstax.org OR site:engineeringtoolbox.com OR site:commons.wikimedia.org)"
+          : domain === "math"
+            ? "(site:math.libretexts.org OR site:openstax.org OR site:khanacademy.org OR site:commons.wikimedia.org)"
+            : "(site:libretexts.org OR site:openstax.org OR site:khanacademy.org OR site:commons.wikimedia.org)";
+
+    const res = await fetch("https://google.serper.dev/images", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-KEY": apiKey,
+      },
+      body: JSON.stringify({
+        q: `${query} ${siteFilter}`,
+        num: 8,
+      }),
+    });
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as {
+      images?: {
+        title?: string;
+        imageUrl?: string;
+        link?: string;
+        imageWidth?: number;
+        imageHeight?: number;
+      }[];
+    };
+
+    const out: StudyWikimediaImage[] = [];
+    for (const img of data.images || []) {
+      if (out.length >= maxCount) break;
+      const imageUrl = img.imageUrl?.trim();
+      const pageUrl = img.link?.trim() || imageUrl;
+      if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) continue;
+      if (img.imageWidth && img.imageWidth < 240) continue;
+      if (img.imageHeight && img.imageHeight < 140) continue;
+      const cleanTitle = stripEmDashes((img.title || query).trim()).slice(
+        0,
+        120
+      );
+      if (BLOCKED_IMAGE_REGEX.test(cleanTitle)) continue;
+
+      out.push({
+        title: cleanTitle || query,
+        imageUrl,
+        pageUrl: pageUrl && /^https?:\/\//i.test(pageUrl) ? pageUrl : imageUrl,
+        attribution: formatImageSourceLabel(pageUrl || imageUrl),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchAcademicImages(
+  rawQueries: string[],
+  domain: AcademicDomain,
   contextTitle?: string
 ): Promise<StudyWikimediaImage[]> {
-  if (!term || !term.trim()) return [];
-  const cleanedTerm = cleanWikiSearchTerm(term);
-  if (!cleanedTerm) return [];
+  const uniqueQueries: string[] = [];
+  const seenQ = new Set<string>();
+  for (const raw of rawQueries) {
+    const cleaned = cleanWikiSearchTerm(raw);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seenQ.has(key)) continue;
+    seenQ.add(key);
+    uniqueQueries.push(cleaned);
+    if (uniqueQueries.length >= 3) break;
+  }
+  if (uniqueQueries.length === 0) return [];
 
-  const coreTokens = extractCoreTokens(cleanedTerm);
-  if (coreTokens.length === 0) return [];
   const contextTokens = extractCoreTokens(contextTitle || "");
+  const primaryQuery = uniqueQueries[0];
+  const primaryTokens = extractCoreTokens(primaryQuery);
 
-  const [wikiLeads, commonsDiagrams] = await Promise.all([
-    fetchWikipediaRelevantImages(cleanedTerm, coreTokens, 3),
-    fetchCommonsRankedDiagrams(cleanedTerm, coreTokens, contextTokens, 5),
+  const wikiTasks = uniqueQueries.map((q) => {
+    const tokens = extractCoreTokens(q);
+    if (tokens.length === 0) return Promise.resolve([] as StudyWikimediaImage[]);
+    return Promise.all([
+      fetchWikipediaRelevantImages(q, tokens, 2),
+      fetchCommonsRankedDiagrams(q, tokens, contextTokens, 3),
+    ]).then(([leads, diagrams]) => [...leads, ...diagrams]);
+  });
+
+  const openITask =
+    domain === "biomedical" && primaryTokens.length > 0
+      ? fetchOpenIImages(primaryQuery, primaryTokens, 3)
+      : Promise.resolve([] as StudyWikimediaImage[]);
+
+  const [wikiGroups, openIResults] = await Promise.all([
+    Promise.all(wikiTasks),
+    openITask,
   ]);
 
   const combined: StudyWikimediaImage[] = [];
   const seenKeys = new Set<string>();
 
-  for (const img of [...wikiLeads, ...commonsDiagrams]) {
-    if (combined.length >= 5) break;
-    const urlBase = img.imageUrl.split("?")[0].toLowerCase();
-    const filename = urlBase.split("/").pop() || urlBase;
-    if (seenKeys.has(urlBase) || seenKeys.has(filename)) continue;
-    seenKeys.add(urlBase);
-    seenKeys.add(filename);
-    combined.push(img);
+  const pushUnique = (items: StudyWikimediaImage[]) => {
+    for (const img of items) {
+      if (combined.length >= 5) break;
+      const urlBase = img.imageUrl.split("?")[0].toLowerCase();
+      const filename = urlBase.split("/").pop() || urlBase;
+      if (seenKeys.has(urlBase) || seenKeys.has(filename)) continue;
+      seenKeys.add(urlBase);
+      seenKeys.add(filename);
+      combined.push(img);
+    }
+  };
+
+  for (const group of wikiGroups) {
+    pushUnique(group);
+  }
+  if (openIResults.length > 0) {
+    pushUnique(openIResults);
+  }
+
+  const serperKey = process.env.SERPER_API_KEY?.trim();
+  if (combined.length < 4 && serperKey) {
+    const serperResults = await fetchSerperEducationalImages(
+      primaryQuery,
+      domain,
+      serperKey,
+      5 - combined.length
+    );
+    pushUnique(serperResults);
   }
 
   return combined;
@@ -849,8 +1060,10 @@ Formatting & accuracy rules:
 4. Make "sections" 2 to 4 structured teaching blocks ("heading", "body", optional "bullets", optional "callout" warning about exam traps).
 5. Provide "diagram": a short step-by-step concept flow ("title" + 3 to 5 "steps" with "label" and "detail").
 6. Provide "youtubeSearchQuery": 5 to 8 focused keywords to find the best university lecture video for this exact topic.
-7. Provide "wikimediaSearchTerm": the exact 1 to 3 word Wikipedia article title for the core scientific concept (e.g. "Amino acid", "Glycolysis", "Citric acid cycle", "Triceps brachii", "pH scale") so we can fetch its verified diagram. Do NOT add generic words like "diagram", "chart", or "backbone". Return "" if the question is purely algebraic/abstract with no helpful visual.
-8. In "referenceLinks", include 1 to 2 reputable educational URLs (such as https://en.wikipedia.org/wiki/... or https://www.ncbi.nlm.nih.gov/books/... or https://bio.libretexts.org/...) if confident they exist; otherwise leave empty.
+7. Set "academicDomain" to one of: "biomedical", "engineering", "math", or "general" based on the course subject.
+8. Provide "wikimediaSearchTerm": the exact 1 to 3 word Wikipedia article title for the core scientific concept (e.g. "Amino acid", "Glycolysis", "Bending moment", "Sine wave", "Supply and demand"). Do NOT add generic words like "diagram", "chart", or "backbone".
+9. Provide "imageSearchQueries": an array of 2 to 3 distinct, specific visual diagram queries covering complementary angles of the topic (works for engineering, math, physics, arts, commerce, and medical subjects alike).
+10. In "referenceLinks", include 1 to 2 reputable educational URLs (such as https://en.wikipedia.org/wiki/... or https://www.ncbi.nlm.nih.gov/books/... or https://openstax.org/... or https://libretexts.org/...) if confident they exist; otherwise leave empty.
 
 Return ONLY valid JSON:
 {
@@ -878,7 +1091,9 @@ Return ONLY valid JSON:
     { "title": "string", "url": "https://...", "source": "string", "snippet": "string" }
   ],
   "youtubeSearchQuery": "string",
-  "wikimediaSearchTerm": "string"
+  "wikimediaSearchTerm": "string",
+  "imageSearchQueries": ["string", "string"],
+  "academicDomain": "biomedical" | "engineering" | "math" | "general"
 }`;
 
     const groqKey = process.env.GROQ_API_KEY?.trim();
@@ -903,6 +1118,15 @@ Return ONLY valid JSON:
       overview && typeof overview.wikimediaSearchTerm === "string"
         ? overview.wikimediaSearchTerm
         : sectionTitle;
+    const domain: AcademicDomain = overview?.academicDomain || "general";
+    const imageQueries = Array.from(
+      new Set(
+        [
+          ...(overview?.imageSearchQueries || []),
+          ...(wmTerm ? [wmTerm] : []),
+        ].filter((q) => q && q.trim().length >= 2)
+      )
+    ).slice(0, 3);
     const ytKey = process.env.YOUTUBE_API_KEY?.trim();
 
     const [ytVideos, wmImages, wikiLinks] = await Promise.all([
@@ -911,8 +1135,8 @@ Return ONLY valid JSON:
             v.length > 0 ? v : fetchYouTubeFallbackSearch(ytQuery)
           )
         : fetchYouTubeFallbackSearch(ytQuery),
-      wmTerm
-        ? fetchWikimediaImages(wmTerm, overview?.title || sectionTitle)
+      imageQueries.length > 0
+        ? fetchAcademicImages(imageQueries, domain, overview?.title || sectionTitle)
         : Promise.resolve([]),
       wmTerm ? fetchWikipediaLinks(wmTerm) : Promise.resolve([]),
     ]);

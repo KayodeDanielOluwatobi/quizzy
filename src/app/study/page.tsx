@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
+  ArrowRight01Icon,
   BookOpen01Icon,
   Cancel01Icon,
   Idea01Icon,
@@ -24,7 +25,6 @@ import { triggerHaptic } from "@/lib/haptics";
 import type {
   QuestionSource,
   StudyOverviewResponse,
-  StudyWikimediaImage,
 } from "@/types/quiz";
 
 interface StoredStudyContext {
@@ -114,18 +114,52 @@ function StudyTopicContent() {
   const [data, setData] = useState<StudyOverviewResponse | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [viewerImage, setViewerImage] = useState<StudyWikimediaImage | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
 
+  const overview = data?.overview || null;
+  const studyImages =
+    overview?.wikimediaImages && overview.wikimediaImages.length > 0
+      ? overview.wikimediaImages
+      : overview?.wikimediaImage
+        ? [overview.wikimediaImage]
+        : [];
+  const viewerImage =
+    viewerIndex !== null ? studyImages[viewerIndex] ?? null : null;
+  const safeViewerSourceUrl = (() => {
+    const raw = viewerImage?.pageUrl;
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === "http:" || parsed.protocol === "https:"
+        ? parsed.toString()
+        : null;
+    } catch {
+      return null;
+    }
+  })();
+
   useEffect(() => {
-    if (!viewerImage) return;
+    if (viewerIndex === null || studyImages.length === 0) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setViewerImage(null);
+        setViewerIndex(null);
         setZoomed(false);
+      } else if (e.key === "ArrowLeft" && studyImages.length > 1) {
+        setZoomed(false);
+        setViewerIndex((prev) =>
+          prev === null
+            ? 0
+            : (prev - 1 + studyImages.length) % studyImages.length
+        );
+      } else if (e.key === "ArrowRight" && studyImages.length > 1) {
+        setZoomed(false);
+        setViewerIndex((prev) =>
+          prev === null ? 0 : (prev + 1) % studyImages.length
+        );
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -133,7 +167,7 @@ function StudyTopicContent() {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [viewerImage]);
+  }, [viewerIndex, studyImages.length]);
 
   const courseCode = studyCtx?.courseCode || courseParam;
   const courseTitle = studyCtx?.courseTitle || courseCode;
@@ -242,14 +276,7 @@ function StudyTopicContent() {
   const materials = data?.materials || [];
   const sourceUrls = sources.filter((s) => Boolean(s.url));
   const citedSources = sources.filter((s) => !s.url);
-  const overview = data?.overview || null;
   const videos = data?.youtubeVideos || [];
-  const studyImages =
-    overview?.wikimediaImages && overview.wikimediaImages.length > 0
-      ? overview.wikimediaImages
-      : overview?.wikimediaImage
-        ? [overview.wikimediaImage]
-        : [];
 
   return (
     <motion.div
@@ -520,7 +547,7 @@ function StudyTopicContent() {
                       onClick={() => {
                         triggerHaptic("tap", hapticsOn);
                         setZoomed(false);
-                        setViewerImage(studyImages[0]);
+                        setViewerIndex(0);
                       }}
                       className="block w-full overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
                     >
@@ -562,7 +589,7 @@ function StudyTopicContent() {
                             onClick={() => {
                               triggerHaptic("tap", hapticsOn);
                               setZoomed(false);
-                              setViewerImage(img);
+                              setViewerIndex(idx);
                             }}
                             className="w-[250px] shrink-0 snap-start overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
                           >
@@ -675,9 +702,16 @@ function StudyTopicContent() {
             aria-label={viewerImage.title}
           >
             <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
-              <p className="min-w-0 truncate font-display text-sm font-bold text-white">
-                {viewerImage.title}
-              </p>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-display text-sm font-bold text-white">
+                  {viewerImage.title}
+                </p>
+                {studyImages.length > 1 && viewerIndex !== null && (
+                  <p className="text-[10px] font-semibold text-white/65 tabular-nums">
+                    {viewerIndex + 1} / {studyImages.length}
+                  </p>
+                )}
+              </div>
               <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
@@ -694,7 +728,7 @@ function StudyTopicContent() {
                   aria-label="Close image viewer"
                   onClick={() => {
                     triggerHaptic("tap", hapticsOn);
-                    setViewerImage(null);
+                    setViewerIndex(null);
                     setZoomed(false);
                   }}
                   className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20"
@@ -709,7 +743,7 @@ function StudyTopicContent() {
                 className="flex min-h-full items-center justify-center"
                 onClick={(e) => {
                   if (e.target === e.currentTarget) {
-                    setViewerImage(null);
+                    setViewerIndex(null);
                     setZoomed(false);
                   }
                 }}
@@ -733,8 +767,64 @@ function StudyTopicContent() {
               </div>
             </div>
 
-            <div className="border-t border-white/10 px-4 py-3 text-center text-[11px] text-white/75">
-              {viewerImage.attribution || "Wikimedia Commons"}
+            <div className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-3 text-[11px] text-white/75">
+              {studyImages.length > 1 ? (
+                <button
+                  type="button"
+                  aria-label="Previous image"
+                  onClick={() => {
+                    triggerHaptic("tap", hapticsOn);
+                    setZoomed(false);
+                    setViewerIndex((prev) =>
+                      prev === null
+                        ? 0
+                        : (prev - 1 + studyImages.length) % studyImages.length
+                    );
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 text-[11px] font-bold text-white hover:bg-white/20"
+                >
+                  <HugeiconsIcon icon={ArrowLeft01Icon} size={13} />
+                  <span>Prev</span>
+                </button>
+              ) : (
+                <span className="w-12 shrink-0" aria-hidden="true" />
+              )}
+
+              <div className="min-w-0 flex-1 text-center">
+                <p className="truncate">
+                  {viewerImage.attribution || "Wikimedia Commons"}
+                </p>
+                {safeViewerSourceUrl && (
+                  <a
+                    href={safeViewerSourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-0.5 inline-block text-[10px] font-bold text-white underline underline-offset-2"
+                  >
+                    Source
+                  </a>
+                )}
+              </div>
+
+              {studyImages.length > 1 ? (
+                <button
+                  type="button"
+                  aria-label="Next image"
+                  onClick={() => {
+                    triggerHaptic("tap", hapticsOn);
+                    setZoomed(false);
+                    setViewerIndex((prev) =>
+                      prev === null ? 0 : (prev + 1) % studyImages.length
+                    );
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 text-[11px] font-bold text-white hover:bg-white/20"
+                >
+                  <span>Next</span>
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
+                </button>
+              ) : (
+                <span className="w-12 shrink-0" aria-hidden="true" />
+              )}
             </div>
           </motion.div>
         )}

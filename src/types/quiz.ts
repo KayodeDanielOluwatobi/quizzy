@@ -144,6 +144,8 @@ export interface StudyOverviewContent {
   referenceLinks: StudyReferenceLink[];
   youtubeSearchQuery?: string;
   wikimediaSearchTerm?: string;
+  imageSearchQueries?: string[];
+  academicDomain?: "biomedical" | "engineering" | "math" | "general";
 }
 
 export interface StudyOverviewResponse {

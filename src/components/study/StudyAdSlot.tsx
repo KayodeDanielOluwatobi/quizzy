@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowRight01Icon,
   Cancel01Icon,
   CheckmarkBadge01Icon,
 } from "@hugeicons/core-free-icons";
@@ -105,7 +106,7 @@ export function StudyAdSlot({
 }: StudyAdSlotProps) {
   const [sponsors, setSponsors] = useState<StudySponsorRow[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [minimized, setMinimized] = useState(false);
   const [failedImageId, setFailedImageId] = useState<string | null>(null);
 
   const isNative = useSyncExternalStore(
@@ -161,12 +162,12 @@ export function StudyAdSlot({
     [school, studyTrack]
   );
 
-  if (plan === "premium" || !loaded || dismissed) {
+  if (plan === "premium" || !loaded) {
     return null;
   }
 
   // Native Capacitor seam: when @capacitor-community/admob is added for the mobile app build,
-  // a native AdMob banner adapter can mount here when isNative is true.
+  // a native AdMob anchor banner adapter can mount here when isNative is true.
   const adRuntime = isNative ? "capacitor" : "web";
 
   const safeCtaUrl = activeSponsor
@@ -191,57 +192,104 @@ export function StudyAdSlot({
     ? activeSponsor.cta_label || "Open"
     : "Book spot";
 
+  if (minimized) {
+    return (
+      <aside
+        aria-label="Minimized advertisement"
+        data-ad-runtime={adRuntime}
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/15 bg-[#101318]/94 text-white backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic("tap", hapticsEnabled);
+            setMinimized(false);
+          }}
+          className="mx-auto flex h-7 w-full max-w-md items-center justify-between px-4 text-left"
+        >
+          <span className="flex items-center gap-2">
+            <span className="rounded-[3px] bg-[#FBBC04] px-1.5 py-[1px] text-[9px] font-black uppercase tracking-wider text-[#111111]">
+              Ad
+            </span>
+            <span className="truncate text-[10px] font-semibold text-white/75">
+              Sponsored · Tap to expand
+            </span>
+          </span>
+          <HugeiconsIcon
+            icon={ArrowRight01Icon}
+            size={12}
+            className="-rotate-90 text-white/70"
+          />
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <aside
       aria-label={activeSponsor ? "Sponsored advertisement" : "Ad spot available"}
       data-ad-runtime={adRuntime}
-      className="fixed bottom-0 left-0 right-0 z-30 border-t-2 border-amber-400/85 bg-[#121210]/96 text-[#F5F2EB] shadow-[0_-10px_28px_rgba(0,0,0,0.3)] backdrop-blur-md pb-[max(0.65rem,env(safe-area-inset-bottom))]"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/15 bg-[#101318] text-white shadow-[0_-8px_24px_rgba(0,0,0,0.35)] pb-[max(0.6rem,env(safe-area-inset-bottom))]"
     >
-      <div className="mx-auto flex w-full max-w-md items-center gap-3 px-4 pt-2.5">
-        {safeImageUrl ? (
-          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-[10px] border border-white/15 bg-white/10">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={safeImageUrl}
-              alt={headline}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
-              onError={() => activeSponsor && setFailedImageId(activeSponsor.id)}
-            />
-          </div>
-        ) : (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-amber-400/45 bg-amber-400/15 text-[11px] font-black tracking-wider text-amber-300">
-            AD
-          </div>
-        )}
+      <div className="relative mx-auto w-full max-w-md px-3.5 pt-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic("tap", hapticsEnabled);
+            setMinimized(true);
+          }}
+          aria-label="Minimize ad"
+          className="absolute -top-5 right-3 flex h-5 items-center gap-1 rounded-t-[6px] border border-b-0 border-white/15 bg-[#101318] px-1.5 text-[9px] font-bold text-white/65 transition-colors hover:text-white"
+        >
+          <HugeiconsIcon icon={Cancel01Icon} size={10} />
+        </button>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="rounded-[4px] bg-amber-400 px-1.5 py-[1px] text-[9px] font-black uppercase tracking-wider text-[#14130F]">
-              AD
-            </span>
-            {activeSponsor?.verified ? (
-              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-300">
-                <HugeiconsIcon icon={CheckmarkBadge01Icon} size={11} />
-                Verified
-              </span>
-            ) : (
-              <span className="truncate text-[9px] font-bold uppercase tracking-wider text-white/60">
-                {activeSponsor?.badge_text?.trim() || "SPONSOR SPOT"}
-              </span>
-            )}
-          </div>
-          <p className="mt-0.5 truncate text-[13px] font-extrabold leading-tight text-white">
-            {headline}
-          </p>
-          <p className="truncate text-[11px] leading-tight text-white/75">
-            {subline}
-          </p>
-        </div>
+        <div className="flex items-center gap-3">
+          {safeImageUrl ? (
+            <div className="h-11 w-11 shrink-0 overflow-hidden rounded-[8px] border border-white/15 bg-white/10">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={safeImageUrl}
+                alt={headline}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+                onError={() =>
+                  activeSponsor && setFailedImageId(activeSponsor.id)
+                }
+              />
+            </div>
+          ) : (
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] border border-[#FBBC04]/45 bg-[#FBBC04]/15 text-[11px] font-black tracking-wider text-[#FBBC04]">
+              Ad
+            </div>
+          )}
 
-        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="rounded-[3px] bg-[#FBBC04] px-1.5 py-[1px] text-[9px] font-black uppercase tracking-wider text-[#111111]">
+                Ad
+              </span>
+              {activeSponsor?.verified ? (
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#8AB4F8]">
+                  <HugeiconsIcon icon={CheckmarkBadge01Icon} size={11} />
+                  Verified
+                </span>
+              ) : (
+                <span className="truncate text-[9px] font-semibold uppercase tracking-wider text-white/60">
+                  {activeSponsor?.badge_text?.trim() || "Sponsored"}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-[13px] font-extrabold leading-tight text-white">
+              {headline}
+            </p>
+            <p className="truncate text-[11px] leading-tight text-white/70">
+              {subline}
+            </p>
+          </div>
+
           <a
             href={safeCtaUrl}
             target="_blank"
@@ -258,22 +306,10 @@ export function StudyAdSlot({
                 });
               }
             }}
-            className="whitespace-nowrap rounded-full bg-amber-400 px-3.5 py-2 text-[11px] font-black text-[#14130F] transition-transform active:scale-95"
+            className="shrink-0 whitespace-nowrap rounded-[8px] bg-[#1A73E8] px-3 py-2 text-[11px] font-extrabold text-white transition-transform active:scale-95"
           >
             {ctaText}
           </a>
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic("tap", hapticsEnabled);
-              setDismissed(true);
-            }}
-            aria-label="Hide ad banner"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-white/55 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <HugeiconsIcon icon={Cancel01Icon} size={14} />
-          </button>
         </div>
       </div>
     </aside>
