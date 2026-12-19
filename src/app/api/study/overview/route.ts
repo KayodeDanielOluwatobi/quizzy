@@ -440,6 +440,7 @@ async function fetchWikipediaRelevantImages(
 
     const res = await fetch(url, {
       headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+      signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) return [];
 
@@ -522,6 +523,7 @@ async function fetchCommonsRankedDiagrams(
 
     const res = await fetch(apiUrl, {
       headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+      signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) return [];
 
@@ -657,6 +659,8 @@ function formatImageSourceLabel(rawUrl: string): string {
   }
 }
 
+/*
+// Disabled temporarily: NIH Open-i figures frequently failed to load or returned off-topic clinical photos.
 async function fetchOpenIImages(
   query: string,
   coreTokens: string[],
@@ -668,6 +672,7 @@ async function fetchOpenIImages(
     )}&m=1&n=6&it=xg`;
     const res = await fetch(url, {
       headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+      signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) return [];
 
@@ -725,6 +730,7 @@ async function fetchOpenIImages(
     return [];
   }
 }
+*/
 
 async function fetchSerperEducationalImages(
   query: string,
@@ -752,6 +758,7 @@ async function fetchSerperEducationalImages(
         q: `${query} ${siteFilter}`,
         num: 8,
       }),
+      signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) return [];
 
@@ -806,13 +813,12 @@ async function fetchAcademicImages(
     if (seenQ.has(key)) continue;
     seenQ.add(key);
     uniqueQueries.push(cleaned);
-    if (uniqueQueries.length >= 3) break;
+    if (uniqueQueries.length >= 2) break;
   }
   if (uniqueQueries.length === 0) return [];
 
   const contextTokens = extractCoreTokens(contextTitle || "");
   const primaryQuery = uniqueQueries[0];
-  const primaryTokens = extractCoreTokens(primaryQuery);
 
   const wikiTasks = uniqueQueries.map((q) => {
     const tokens = extractCoreTokens(q);
@@ -823,15 +829,15 @@ async function fetchAcademicImages(
     ]).then(([leads, diagrams]) => [...leads, ...diagrams]);
   });
 
+  /*
+  const primaryTokens = extractCoreTokens(primaryQuery);
   const openITask =
     domain === "biomedical" && primaryTokens.length > 0
       ? fetchOpenIImages(primaryQuery, primaryTokens, 3)
       : Promise.resolve([] as StudyWikimediaImage[]);
+  */
 
-  const [wikiGroups, openIResults] = await Promise.all([
-    Promise.all(wikiTasks),
-    openITask,
-  ]);
+  const wikiGroups = await Promise.all(wikiTasks);
 
   const combined: StudyWikimediaImage[] = [];
   const seenKeys = new Set<string>();
@@ -851,9 +857,9 @@ async function fetchAcademicImages(
   for (const group of wikiGroups) {
     pushUnique(group);
   }
-  if (openIResults.length > 0) {
-    pushUnique(openIResults);
-  }
+  // if (openIResults.length > 0) {
+  //   pushUnique(openIResults);
+  // }
 
   const serperKey = process.env.SERPER_API_KEY?.trim();
   if (combined.length < 4 && serperKey) {

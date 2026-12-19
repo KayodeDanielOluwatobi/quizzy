@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -116,6 +116,7 @@ function StudyTopicContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const overview = data?.overview || null;
   const studyImages =
@@ -686,6 +687,7 @@ function StudyTopicContent() {
           studyTrack={profile?.study_track}
           department={profile?.department}
           hapticsEnabled={hapticsOn}
+          resolvedTheme={resolvedTheme}
         />
       )}
 
@@ -703,14 +705,11 @@ function StudyTopicContent() {
           >
             <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-sm font-bold text-white">
-                  {viewerImage.title}
+                <p className="text-xs font-bold text-white/85 tabular-nums">
+                  {studyImages.length > 1 && viewerIndex !== null
+                    ? `${viewerIndex + 1} / ${studyImages.length}`
+                    : "Diagram"}
                 </p>
-                {studyImages.length > 1 && viewerIndex !== null && (
-                  <p className="text-[10px] font-semibold text-white/65 tabular-nums">
-                    {viewerIndex + 1} / {studyImages.length}
-                  </p>
-                )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <button
@@ -738,9 +737,42 @@ function StudyTopicContent() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto p-4">
+            <div
+              className="flex-1 overflow-auto p-4"
+              onTouchStart={(e) => {
+                if (zoomed || studyImages.length <= 1) {
+                  touchStartRef.current = null;
+                  return;
+                }
+                const touch = e.touches[0];
+                touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+              }}
+              onTouchEnd={(e) => {
+                const start = touchStartRef.current;
+                touchStartRef.current = null;
+                if (!start || zoomed || studyImages.length <= 1) return;
+                const touch = e.changedTouches[0];
+                const dx = touch.clientX - start.x;
+                const dy = touch.clientY - start.y;
+                if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                  triggerHaptic("tap", hapticsOn);
+                  setZoomed(false);
+                  if (dx < 0) {
+                    setViewerIndex((prev) =>
+                      prev === null ? 0 : (prev + 1) % studyImages.length
+                    );
+                  } else {
+                    setViewerIndex((prev) =>
+                      prev === null
+                        ? 0
+                        : (prev - 1 + studyImages.length) % studyImages.length
+                    );
+                  }
+                }
+              }}
+            >
               <div
-                className="flex min-h-full items-center justify-center"
+                className="flex min-h-full flex-col items-center justify-center"
                 onClick={(e) => {
                   if (e.target === e.currentTarget) {
                     setViewerIndex(null);
@@ -760,10 +792,13 @@ function StudyTopicContent() {
                     className={
                       zoomed
                         ? "h-auto w-[175vw] max-w-[1100px] cursor-zoom-out object-contain"
-                        : "max-h-[74dvh] w-auto max-w-full cursor-zoom-in object-contain"
+                        : "max-h-[68dvh] w-auto max-w-full cursor-zoom-in object-contain"
                     }
                   />
                 </div>
+                <p className="mt-3 max-w-md px-2 text-center font-display text-sm font-bold leading-snug text-white">
+                  {viewerImage.title}
+                </p>
               </div>
             </div>
 
