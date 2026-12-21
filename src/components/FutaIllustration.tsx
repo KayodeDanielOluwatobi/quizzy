@@ -24,7 +24,7 @@ export function FutaIllustration({ isFuta = true }: { isFuta?: boolean }) {
         />
 
         {/* Subtle ground band */}
-        <rect x="0" y="216" width="360" height="64" rx="4" fill="#E3E0DB" />
+        <rect x="0" y="216" width="360" height="64" rx="4" fill="var(--illus-ground)" />
 
         {/* Left academic block with crisp grid windows */}
         <motion.g
@@ -32,7 +32,7 @@ export function FutaIllustration({ isFuta = true }: { isFuta?: boolean }) {
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.08, type: "spring", stiffness: 260, damping: 26 }}
         >
-          <rect x="64" y="122" width="124" height="94" rx="6" fill="#2A2926" />
+          <rect x="64" y="122" width="124" height="94" rx="6" fill="var(--illus-building)" />
           {[0, 1, 2].map((row) =>
             [0, 1, 2, 3].map((col) => (
               <rect
@@ -42,7 +42,7 @@ export function FutaIllustration({ isFuta = true }: { isFuta?: boolean }) {
                 width="13"
                 height="11"
                 rx="2"
-                fill="#F4F1EC"
+                fill="var(--illus-window)"
               />
             ))
           )}
@@ -54,7 +54,7 @@ export function FutaIllustration({ isFuta = true }: { isFuta?: boolean }) {
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.14, type: "spring", stiffness: 260, damping: 26 }}
         >
-          <rect x="206" y="76" width="50" height="140" rx="6" fill="#2A2926" />
+          <rect x="206" y="76" width="50" height="140" rx="6" fill="var(--illus-building)" />
           <rect x="218" y="90" width="26" height="8" rx="4" fill="var(--accent)" />
         </motion.g>
 
@@ -64,7 +64,7 @@ export function FutaIllustration({ isFuta = true }: { isFuta?: boolean }) {
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.18, type: "spring", stiffness: 260, damping: 26 }}
         >
-          <rect x="268" y="138" width="44" height="78" rx="6" fill="#5A5853" />
+          <rect x="268" y="138" width="44" height="78" rx="6" fill="var(--illus-hall)" />
         </motion.g>
 
         {/* Floating warm accent orb */}

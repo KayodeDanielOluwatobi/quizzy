@@ -110,6 +110,15 @@ export const InteractiveDotGrid = forwardRef<InteractiveDotGridHandle>(
       let rafId = 0;
       let running = false;
       let lastTime = 0;
+      let dotRgb = "255, 255, 255";
+
+      const syncDotColor = () => {
+        const raw = getComputedStyle(document.documentElement)
+          .getPropertyValue("--hero-dot-rgb")
+          .trim();
+        dotRgb = raw || "255, 255, 255";
+      };
+      syncDotColor();
 
       const rebuildDots = (width: number, height: number) => {
         if (width <= 0 || height <= 0) return;
@@ -172,7 +181,7 @@ export const InteractiveDotGrid = forwardRef<InteractiveDotGridHandle>(
           const alpha = 0.075 + light * 0.28;
           const radius = 0.8 + light * 0.25;
 
-          ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+          ctx.fillStyle = `rgba(${dotRgb}, ${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(dot.x, dot.y, radius, 0, Math.PI * 2);
           ctx.fill();
@@ -291,10 +300,22 @@ export const InteractiveDotGrid = forwardRef<InteractiveDotGridHandle>(
       const ro = new ResizeObserver(syncSize);
       ro.observe(canvas);
 
+      const mo = new MutationObserver(() => {
+        syncDotColor();
+        if (!running) {
+          renderFrame(false);
+        }
+      });
+      mo.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme", "data-accent"],
+      });
+
       return () => {
         running = false;
         if (rafId) cancelAnimationFrame(rafId);
         ro.disconnect();
+        mo.disconnect();
         media.removeEventListener("change", handleMediaChange);
         startLoopRef.current = null;
       };

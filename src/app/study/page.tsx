@@ -267,10 +267,10 @@ function StudyTopicContent() {
     }
   };
 
-  const handleQuickThemeToggle = () => {
+  const handleQuickThemeToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
     triggerHaptic("tap", hapticsOn);
-    applyThemePreview(nextTheme);
+    applyThemePreview(nextTheme, e.currentTarget);
     void updateProfile({ theme: nextTheme });
   };
 

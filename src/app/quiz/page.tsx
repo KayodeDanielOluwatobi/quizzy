@@ -196,10 +196,10 @@ function QuizWorkspace() {
     });
   };
 
-  const handleQuickThemeToggle = () => {
+  const handleQuickThemeToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
     triggerHaptic("tap", profile?.haptics_enabled ?? true);
-    applyThemePreview(nextTheme);
+    applyThemePreview(nextTheme, e.currentTarget);
     void updateProfile({ theme: nextTheme });
   };
 
@@ -294,12 +294,7 @@ function QuizWorkspace() {
               <HugeiconsIcon
                 icon={FireIcon}
                 size={16}
-                style={{
-                  color:
-                    resolvedTheme === "dark"
-                      ? "var(--accent)"
-                      : "color-mix(in srgb, var(--accent) 68%, #1C1B19)",
-                }}
+                style={{ color: "var(--streak-flame)" }}
               />
               <span className="tabular-nums">{streakCount}</span>
             </div>

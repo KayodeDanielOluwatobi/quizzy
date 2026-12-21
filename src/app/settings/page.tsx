@@ -207,9 +207,9 @@ export default function SettingsPage() {
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
                         triggerHaptic("tap", profile.haptics_enabled);
-                        applyThemePreview(opt.id);
+                        applyThemePreview(opt.id, e.currentTarget);
                         updateProfile({ theme: opt.id });
                       }}
                       className={`rounded-full py-2 text-xs font-bold transition-colors ${

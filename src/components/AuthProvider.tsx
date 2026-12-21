@@ -13,6 +13,11 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { getAccentSwatch } from "@/lib/brand";
 import { enqueueOfflineWrite, flushOfflineSyncQueue } from "@/lib/offlineCache";
+import {
+  runThemeTransition,
+  syncNativeThemeShell,
+  type ThemeTransitionOrigin,
+} from "@/lib/themeTransition";
 import type { ThemePreference, UserProfile } from "@/types/quiz";
 
 interface RecordAttemptInput {
@@ -41,7 +46,10 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<UserProfile | null>;
   applyAccentPreview: (hex: string) => void;
-  applyThemePreview: (theme: ThemePreference) => void;
+  applyThemePreview: (
+    theme: ThemePreference,
+    origin?: ThemeTransitionOrigin
+  ) => void;
   recordAttempt: (input: RecordAttemptInput) => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -95,14 +103,13 @@ function resolveEffectiveTheme(pref?: ThemePreference | null): "light" | "dark" 
   return "light";
 }
 
-function applyCssAccent(
-  hex?: string | null,
-  resolvedTheme: "light" | "dark" = "light"
-) {
+function applyCssAccent(hex?: string | null) {
   if (typeof document === "undefined") return;
   const swatch = getAccentSwatch(hex);
   const root = document.documentElement;
-  root.dataset.accent = swatch.id;
+  if (root.dataset.accent !== swatch.id) {
+    root.dataset.accent = swatch.id;
+  }
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem("quizzy_accent", swatch.hex);
@@ -110,40 +117,6 @@ function applyCssAccent(
       // Ignore storage errors
     }
   }
-  const isDark = resolvedTheme === "dark";
-  const isBlack = swatch.id === "black";
-
-  if (isDark && isBlack) {
-    root.style.setProperty("--accent", "#F4F1EC");
-    root.style.setProperty("--accent-tint", "rgba(244, 241, 236, 0.14)");
-    root.style.setProperty("--on-accent", "#14130F");
-    root.style.setProperty("--accent-glow", "rgba(244, 241, 236, 0.14)");
-  } else {
-    const effectiveHex = isDark && swatch.darkHex ? swatch.darkHex : swatch.hex;
-    const effectiveOnAccent =
-      isDark && swatch.darkOnAccent ? swatch.darkOnAccent : swatch.onAccent;
-    const effectiveGlow =
-      isDark && swatch.darkGlow ? swatch.darkGlow : swatch.glow;
-
-    root.style.setProperty("--accent", effectiveHex);
-    root.style.setProperty(
-      "--accent-tint",
-      isDark
-        ? `color-mix(in srgb, ${effectiveHex} 20%, #1E1C18)`
-        : swatch.tint
-    );
-    root.style.setProperty("--on-accent", effectiveOnAccent);
-    root.style.setProperty("--accent-glow", effectiveGlow);
-  }
-
-  root.style.setProperty(
-    "--accent-on-dark",
-    isBlack ? "#FFFFFF" : swatch.darkHex ?? swatch.hex
-  );
-  root.style.setProperty(
-    "--on-accent-dark",
-    isBlack ? "#1C1B19" : swatch.darkOnAccent ?? swatch.onAccent
-  );
 }
 
 function applyThemeToDom(
@@ -155,11 +128,11 @@ function applyThemeToDom(
   const resolved = resolveEffectiveTheme(safePref);
 
   if (typeof document !== "undefined") {
-    document.documentElement.dataset.theme = resolved;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute("content", resolved === "dark" ? "#14130F" : "#F4F1EC");
+    const root = document.documentElement;
+    if (root.dataset.theme !== resolved) {
+      root.dataset.theme = resolved;
     }
+    syncNativeThemeShell(resolved);
   }
   if (typeof window !== "undefined") {
     try {
@@ -168,7 +141,7 @@ function applyThemeToDom(
       // Ignore storage errors
     }
   }
-  applyCssAccent(accentHex, resolved);
+  applyCssAccent(accentHex);
   return resolved;
 }
 
@@ -408,42 +381,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (activeThemePref !== "auto" || typeof window === "undefined") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handleChange = () => {
-      setResolvedTheme(applyThemeToDom("auto", activeAccentHex));
+      runThemeTransition(() => {
+        setResolvedTheme(applyThemeToDom("auto", activeAccentHex));
+      });
     };
     mq.addEventListener("change", handleChange);
     return () => mq.removeEventListener("change", handleChange);
   }, [activeThemePref, activeAccentHex]);
 
-  const applyAccentPreview = useCallback(
-    (hex: string) => {
-      setProfile((prev) => {
-        const themePref = prev?.theme || "light";
-        setResolvedTheme(applyThemeToDom(themePref, hex));
-        return prev ? { ...prev, accent_color: hex } : prev;
-      });
-    },
-    []
-  );
+  const applyAccentPreview = useCallback((hex: string) => {
+    const themePref = profile?.theme || "light";
+    setResolvedTheme(applyThemeToDom(themePref, hex));
+    setProfile((prev) => (prev ? { ...prev, accent_color: hex } : prev));
+  }, [profile?.theme]);
 
-  const applyThemePreview = useCallback((theme: ThemePreference) => {
-    setProfile((prev) => {
-      const hex = prev?.accent_color || "#FF6A2B";
-      setResolvedTheme(applyThemeToDom(theme, hex));
-      return prev ? { ...prev, theme } : prev;
-    });
-  }, []);
+  const applyThemePreview = useCallback(
+    (theme: ThemePreference, origin?: ThemeTransitionOrigin) => {
+      const hex = profile?.accent_color || "#FF6A2B";
+      runThemeTransition(() => {
+        setResolvedTheme(applyThemeToDom(theme, hex));
+        setProfile((prev) => (prev ? { ...prev, theme } : prev));
+      }, origin);
+    },
+    [profile?.accent_color]
+  );
 
   const updateProfile = useCallback(
     async (patch: Partial<UserProfile>) => {
       const userId = session?.user?.id;
       if (!userId) return null;
 
+      const syncThemeIfNeeded = (
+        nextPref?: ThemePreference | null,
+        nextAccent?: string | null
+      ) => {
+        const resolved = resolveEffectiveTheme(nextPref);
+        const swatch = getAccentSwatch(nextAccent);
+        const root =
+          typeof document !== "undefined" ? document.documentElement : null;
+        if (
+          root &&
+          root.dataset.theme === resolved &&
+          root.dataset.accent === swatch.id
+        ) {
+          setResolvedTheme((prev) => (prev === resolved ? prev : resolved));
+          return;
+        }
+        setResolvedTheme(applyThemeToDom(nextPref, nextAccent));
+      };
+
       if (patch.accent_color || patch.theme) {
-        setResolvedTheme(
-          applyThemeToDom(
-            patch.theme ?? profile?.theme ?? "light",
-            patch.accent_color ?? profile?.accent_color ?? "#FF6A2B"
-          )
+        syncThemeIfNeeded(
+          patch.theme ?? profile?.theme ?? "light",
+          patch.accent_color ?? profile?.accent_color ?? "#FF6A2B"
         );
       }
 
@@ -460,7 +450,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!error && data) {
         const updated = data as UserProfile;
         setProfile(updated);
-        setResolvedTheme(applyThemeToDom(updated.theme, updated.accent_color));
+        syncThemeIfNeeded(updated.theme, updated.accent_color);
         return updated;
       }
 
@@ -494,7 +484,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             academic_stream: patch.academic_stream ?? profile?.academic_stream,
           };
           setProfile(updated);
-          setResolvedTheme(applyThemeToDom(updated.theme, updated.accent_color));
+          syncThemeIfNeeded(updated.theme, updated.accent_color);
           return updated;
         }
       }

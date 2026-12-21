@@ -105,7 +105,6 @@ export function StudyAdSlot({
   studyTrack,
   department,
   hapticsEnabled = true,
-  resolvedTheme = "light",
 }: StudyAdSlotProps) {
   const [sponsors, setSponsors] = useState<StudySponsorRow[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -195,29 +194,22 @@ export function StudyAdSlot({
     ? activeSponsor.cta_label || "Open"
     : "Book spot";
 
-  // Invert contrast relative to the app theme so the ad slot stands out clearly
-  const isLightAd = resolvedTheme === "dark";
-
-  const barSurfaceClass = isLightAd
-    ? "border-t border-black/12 bg-[#FFFFFF] text-[#111318] shadow-[0_-10px_28px_rgba(0,0,0,0.45)]"
-    : "border-t border-white/15 bg-[#101318] text-white shadow-[0_-8px_24px_rgba(0,0,0,0.35)]";
-  const tabClass = isLightAd
-    ? "border-black/12 bg-[#FFFFFF] text-black/60 hover:text-black"
-    : "border-white/15 bg-[#101318] text-white/65 hover:text-white";
-  const titleClass = isLightAd ? "text-[#111318]" : "text-white";
-  const sublineClass = isLightAd ? "text-black/65" : "text-white/70";
-  const labelMutedClass = isLightAd ? "text-black/60" : "text-white/60";
-  const verifiedClass = isLightAd ? "text-[#1A73E8]" : "text-[#8AB4F8]";
-  const stubClass = isLightAd
-    ? "border-t border-black/12 bg-[#FFFFFF]/96 text-[#111318] backdrop-blur-md"
-    : "border-t border-white/15 bg-[#101318]/94 text-white backdrop-blur-md";
-  const stubTextClass = isLightAd ? "text-black/70" : "text-white/75";
-  const thumbFrameClass = isLightAd
-    ? "border-black/10 bg-black/5"
-    : "border-white/15 bg-white/10";
-  const adBoxClass = isLightAd
-    ? "border-[#FBBC04]/60 bg-[#FBBC04]/20 text-[#7A5200]"
-    : "border-[#FBBC04]/45 bg-[#FBBC04]/15 text-[#FBBC04]";
+  // Theme-inverted ad surface colors are driven purely by CSS variables under html[data-theme]
+  const barSurfaceClass =
+    "border-t border-[var(--ad-border)] bg-[var(--ad-bg)] text-[var(--ad-ink)] shadow-[var(--ad-shadow)]";
+  const tabClass =
+    "border-[var(--ad-border)] bg-[var(--ad-bg)] text-[var(--ad-muted)] hover:text-[var(--ad-ink)]";
+  const titleClass = "text-[var(--ad-ink)]";
+  const sublineClass = "text-[var(--ad-subline)]";
+  const labelMutedClass = "text-[var(--ad-muted)]";
+  const verifiedClass = "text-[var(--ad-verified)]";
+  const stubClass =
+    "border-t border-[var(--ad-border)] bg-[var(--ad-stub-bg)] text-[var(--ad-ink)] backdrop-blur-md";
+  const stubTextClass = "text-[var(--ad-subline)]";
+  const thumbFrameClass =
+    "border-[var(--ad-thumb-border)] bg-[var(--ad-thumb-bg)]";
+  const adBoxClass =
+    "border-[var(--ad-badge-border)] bg-[var(--ad-badge-bg)] text-[var(--ad-badge-ink)]";
 
   return (
     <AnimatePresence mode="wait" initial={false}>
