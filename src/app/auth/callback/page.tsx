@@ -41,7 +41,7 @@ export default function AuthCallbackPage() {
       } catch (err: unknown) {
         if (active) {
           setErrorMessage(
-            err instanceof Error ? err.message : "Could not complete Google sign-in."
+            err instanceof Error ? err.message : "Could not complete sign-in."
           );
         }
       }
@@ -72,7 +72,7 @@ export default function AuthCallbackPage() {
               onClick={() => router.replace("/")}
               className="w-full rounded-full bg-accent py-3.5 text-sm font-bold text-on-accent"
             >
-              Back to Quizzy
+              Back to Sability
             </button>
           </>
         ) : (

@@ -1,6 +1,6 @@
 # Question Generation Playbook ("Stacked Mastery")
 
-This is Quizzy's permanent workflow for extracting and seeding high-signal, exam-ready course packs from lecture slides, handouts, textbooks, and past questions.
+This is Sability's permanent workflow for extracting and seeding high-signal, exam-ready course packs from lecture slides, handouts, textbooks, and past questions.
 
 ## 1. Full Source Inspection First
 - Read **every** lecture slide deck, handout PDF, and past question paper before writing any question.

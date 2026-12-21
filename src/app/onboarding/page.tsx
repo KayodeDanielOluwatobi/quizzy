@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -12,8 +12,6 @@ import {
   Layers01Icon,
   Note01Icon,
   Loading03Icon,
-  BookOpen01Icon,
-  Award01Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { CourseWishlistComposer } from "@/components/CourseWishlistComposer";
@@ -84,6 +82,7 @@ export default function OnboardingPage() {
     "guy" | "girl" | "prefer_not_to_say" | null
   >(null);
   const [draftAccentColor, setAccentColor] = useState<string | null>(null);
+  const [inviteCodeInput, setInviteCodeInput] = useState("");
   const [saving, setSaving] = useState(false);
 
   // Step 3 Welcome Stage state
@@ -95,6 +94,10 @@ export default function OnboardingPage() {
   const [beat1Done, setBeat1Done] = useState(false);
   const [beat2Done, setBeat2Done] = useState(false);
   const [wishlistSubmitted, setWishlistSubmitted] = useState(false);
+  const welcomeCardContentRef = useRef<HTMLDivElement | null>(null);
+  const [welcomeCardHeight, setWelcomeCardHeight] = useState<number | "auto">(
+    "auto"
+  );
 
   const preferredName =
     draftPreferredName ?? profile?.preferred_name ?? firstName ?? "";
@@ -154,6 +157,19 @@ export default function OnboardingPage() {
       router.replace("/");
     }
   }, [loading, user, router]);
+
+  useEffect(() => {
+    if (step !== 3) return;
+    const node = welcomeCardContentRef.current;
+    if (!node) return;
+    const measure = () => {
+      setWelcomeCardHeight(node.offsetHeight);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [step, beat1Done, coursesLoaded, checkingCourses]);
 
   // Check course availability for the selected profile before/during Step 3
   useEffect(() => {
@@ -333,6 +349,8 @@ export default function OnboardingPage() {
           ? [selectedScholarship]
           : [];
 
+    const cleanedInvite = inviteCodeInput.trim().toUpperCase() || null;
+
     await updateProfile({
       preferred_name: cleanedName,
       google_name: googleName || null,
@@ -344,6 +362,7 @@ export default function OnboardingPage() {
       level: finalLevel,
       gender,
       accent_color: accentColor,
+      referred_by_code: cleanedInvite,
       onboarded: true,
     });
     setSaving(false);
@@ -362,7 +381,7 @@ export default function OnboardingPage() {
         ? selectedScholarship || "Scholarship Prep"
         : `${department} (${level})`;
 
-  const welcomeBeat1Text = `Welcome, ${displayFirstName}, to Quizzy. Built to help you learn smarter, remember deeper, and walk into every exam ready.`;
+  const welcomeBeat1Text = `Welcome, ${displayFirstName}, to Sability. Built to help you learn smarter, remember deeper, and walk into every exam ready.`;
 
   const welcomeBeat2Text =
     eligibleCourses.length > 0
@@ -387,35 +406,42 @@ export default function OnboardingPage() {
         aria-hidden="true"
       />
 
-      {/* Header with Back + 3-Step Segmented Progress */}
-      <header className="relative z-10 mx-auto flex w-full max-w-md items-center gap-3 px-5 pt-6 pb-2">
-        <button
-          type="button"
-          onClick={() => {
-            if (step > 1) setStep((s) => (s - 1) as 1 | 2 | 3);
-            else router.push("/");
-          }}
-          aria-label="Go back"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface text-ink transition-transform active:scale-[0.95]"
-        >
-          <HugeiconsIcon icon={ArrowLeft01Icon} size={18} />
-        </button>
-
-        <div className="grid flex-1 grid-cols-3 gap-2">
+      {/* Header with Top Progress Bar + Pill Back & Step Count */}
+      <header className="relative z-10 mx-auto w-full max-w-md px-5 pt-4 pb-2">
+        <div className="mb-3 grid grid-cols-3 gap-1.5">
           {[1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="h-1.5 overflow-hidden rounded-full bg-chip"
+              className="h-1 overflow-hidden rounded-full bg-chip"
             >
               <motion.div
                 initial={false}
                 animate={{ scaleX: step >= idx ? 1 : 0 }}
                 transition={{ type: "spring", stiffness: 300, damping: 28 }}
                 style={{ originX: 0 }}
-                className="h-full w-full rounded-full bg-accent accent-transition"
+                className="h-full w-full rounded-full bg-[var(--brand)] accent-transition"
               />
             </div>
           ))}
+        </div>
+
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => {
+              if (step > 1) setStep((s) => (s - 1) as 1 | 2 | 3);
+              else router.push("/");
+            }}
+            aria-label="Go back"
+            className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-raised px-4 py-1.5 text-xs font-bold text-ink shadow-xs transition-transform active:scale-[0.96]"
+          >
+            <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
+            <span>Back</span>
+          </button>
+
+          <span className="text-xs font-semibold text-muted-ink">
+            Step {step} of 3
+          </span>
         </div>
       </header>
 
@@ -463,19 +489,13 @@ export default function OnboardingPage() {
               </div>
 
               {/* Study Track Selector */}
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <label className="block text-xs font-bold text-ink">
-                  What are you preparing for?
+                  Your study track
                 </label>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {STUDY_TRACKS.map((track) => {
                     const active = studyTrack === track.id;
-                    const Icon =
-                      track.id === "university"
-                        ? BookOpen01Icon
-                        : track.id === "secondary"
-                          ? Layers01Icon
-                          : Award01Icon;
                     return (
                       <button
                         key={track.id}
@@ -484,35 +504,24 @@ export default function OnboardingPage() {
                           triggerHaptic("tap", true);
                           setDraftTrack(track.id);
                         }}
-                        className={`flex w-full items-center gap-3 rounded-[16px] border p-3.5 text-left transition-all active:scale-[0.99] ${
+                        className={`flex w-full items-center justify-between gap-3 rounded-[20px] bg-surface-raised p-4 text-left shadow-xs transition-all active:scale-[0.99] ${
                           active
-                            ? "border-ink bg-accent-tint/65 shadow-xs"
-                            : "border-hairline bg-surface hover:border-ink/30"
+                            ? "border-2 border-ink"
+                            : "border border-hairline hover:border-ink/30"
                         }`}
                       >
-                        <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                            active
-                              ? "bg-ink text-paper"
-                              : "bg-chip text-ink"
-                          }`}
-                        >
-                          <HugeiconsIcon icon={Icon} size={17} />
-                        </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-extrabold text-ink">
+                          <p className="text-[15px] font-extrabold text-ink">
                             {track.title}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-muted-ink">
+                          <p className="mt-0.5 text-xs leading-snug text-muted-ink">
                             {track.subtitle}
                           </p>
                         </div>
                         {active && (
-                          <HugeiconsIcon
-                            icon={Tick02Icon}
-                            size={16}
-                            className="shrink-0 text-ink"
-                          />
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[var(--brand)]">
+                            <HugeiconsIcon icon={Tick02Icon} size={14} />
+                          </span>
                         )}
                       </button>
                     );
@@ -541,7 +550,7 @@ export default function OnboardingPage() {
                           triggerHaptic("tap", true);
                           setPickerModal("school");
                         }}
-                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink transition-colors hover:border-ink/30"
+                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink shadow-xs transition-colors hover:border-ink/30"
                       >
                         <span className="truncate pr-2">{school}</span>
                         <HugeiconsIcon
@@ -562,7 +571,7 @@ export default function OnboardingPage() {
                           triggerHaptic("tap", true);
                           setPickerModal("department");
                         }}
-                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink transition-colors hover:border-ink/30"
+                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink shadow-xs transition-colors hover:border-ink/30"
                       >
                         <span className="truncate pr-2">{department}</span>
                         <HugeiconsIcon
@@ -577,7 +586,7 @@ export default function OnboardingPage() {
                       <label className="block text-xs font-bold text-ink">
                         Level
                       </label>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="grid grid-cols-5 gap-2">
                         {LEVELS.map((lvl) => {
                           const active = level === lvl;
                           return (
@@ -588,10 +597,10 @@ export default function OnboardingPage() {
                                 triggerHaptic("tap", true);
                                 setLevel(lvl);
                               }}
-                              className={`rounded-full border px-4 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
+                              className={`rounded-full border py-2.5 text-xs font-bold transition-all active:scale-[0.97] ${
                                 active
-                                  ? "border-ink bg-ink text-paper"
-                                  : "border-hairline bg-surface text-ink"
+                                  ? "border-ink bg-ink text-paper shadow-xs"
+                                  : "border-hairline bg-surface-raised text-ink"
                               }`}
                             >
                               {lvl}
@@ -642,11 +651,17 @@ export default function OnboardingPage() {
                                     filtered.length > 0
                                       ? filtered
                                       : pool.slice(0, 4);
-                                  setSelectedSubjects(
-                                    nextJambOnly
-                                      ? nextSubjects.slice(0, 4)
-                                      : nextSubjects
-                                  );
+                                  if (nextJambOnly) {
+                                    const extras = nextSubjects
+                                      .filter((s) => s !== "Use of English")
+                                      .slice(0, 3);
+                                    setSelectedSubjects([
+                                      "Use of English",
+                                      ...extras,
+                                    ]);
+                                  } else {
+                                    setSelectedSubjects(nextSubjects);
+                                  }
                                 }
                               }}
                               className={`rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
@@ -702,59 +717,116 @@ export default function OnboardingPage() {
                     )}
 
                     {/* Step 1B-3: Subjects revealed after picking stream */}
-                    {selectedStream && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="space-y-2"
-                      >
-                        <div className="flex items-center justify-between">
-                          <label className="block text-xs font-bold text-ink">
-                            {isJambOnly
-                              ? "Pick your 4 JAMB subjects"
-                              : "Subjects you're taking"}
-                          </label>
-                          <span className="text-[11px] font-semibold text-muted-ink">
-                            {isJambOnly
-                              ? `${selectedSubjects.length}/4`
-                              : `${selectedSubjects.length} selected`}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {availableSecondarySubjects.map((subj) => {
-                            const active = selectedSubjects.includes(subj);
-                            return (
-                              <button
-                                key={subj}
-                                type="button"
-                                onClick={() => {
-                                  if (
-                                    isJambOnly &&
-                                    !active &&
-                                    selectedSubjects.length >= 4
-                                  ) {
-                                    triggerHaptic("tap", true);
-                                    return;
-                                  }
-                                  toggleMulti(
-                                    subj,
-                                    selectedSubjects,
-                                    setSelectedSubjects
-                                  );
-                                }}
-                                className={`rounded-full border px-3 py-1.5 text-xs font-bold transition-all active:scale-[0.97] ${
-                                  active
-                                    ? "border-ink bg-ink text-paper"
-                                    : "border-hairline bg-surface text-ink"
-                                }`}
-                              >
-                                {subj}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </motion.div>
-                    )}
+                    {selectedStream && (() => {
+                      const extraPicked = selectedSubjects.filter(
+                        (s) => s !== "Use of English"
+                      );
+                      const jambPool = isJambOnly
+                        ? availableSecondarySubjects.filter(
+                            (s) => s !== "Use of English"
+                          )
+                        : availableSecondarySubjects;
+                      const jambMaxReached =
+                        isJambOnly && extraPicked.length >= 3;
+
+                      return (
+                        <motion.div
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between">
+                            <label className="block text-xs font-bold text-ink">
+                              {isJambOnly
+                                ? "Pick your 3 other JAMB subjects"
+                                : "Subjects you're taking"}
+                            </label>
+                            <span
+                              className={`text-[11px] font-bold ${
+                                isJambOnly && jambMaxReached
+                                  ? "text-[var(--brand)]"
+                                  : "text-muted-ink"
+                              }`}
+                            >
+                              {isJambOnly
+                                ? `${extraPicked.length} of 3 picked`
+                                : `${selectedSubjects.length} selected`}
+                            </span>
+                          </div>
+
+                          {isJambOnly && (
+                            <div className="flex items-center justify-between rounded-[16px] border border-hairline bg-surface-raised px-4 py-3 shadow-xs">
+                              <div className="flex items-center gap-2.5">
+                                <svg
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  className="text-muted-ink"
+                                  aria-hidden="true"
+                                >
+                                  <rect x="4" y="11" width="16" height="10" rx="2" />
+                                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                                </svg>
+                                <span className="text-sm font-bold text-ink">
+                                  Use of English
+                                </span>
+                              </div>
+                              <span className="rounded-full bg-chip px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-ink">
+                                Compulsory
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-2">
+                            {jambPool.map((subj) => {
+                              const active = selectedSubjects.includes(subj);
+                              const lockedOut = jambMaxReached && !active;
+                              return (
+                                <button
+                                  key={subj}
+                                  type="button"
+                                  disabled={lockedOut}
+                                  onClick={() => {
+                                    if (isJambOnly) {
+                                      triggerHaptic("tap", true);
+                                      const nextExtras = active
+                                        ? extraPicked.filter((x) => x !== subj)
+                                        : extraPicked.length < 3
+                                          ? [...extraPicked, subj]
+                                          : extraPicked;
+                                      setSelectedSubjects([
+                                        "Use of English",
+                                        ...nextExtras,
+                                      ]);
+                                      return;
+                                    }
+                                    toggleMulti(
+                                      subj,
+                                      selectedSubjects,
+                                      setSelectedSubjects
+                                    );
+                                  }}
+                                  className={`rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-[0.97] ${
+                                    active
+                                      ? "border-ink bg-ink text-paper shadow-xs"
+                                      : lockedOut
+                                        ? "border-hairline bg-surface text-muted-ink opacity-45 cursor-not-allowed"
+                                        : "border-hairline bg-surface-raised text-ink"
+                                  }`}
+                                >
+                                  {subj}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      );
+                    })()}
                   </motion.div>
                 )}
 
@@ -834,6 +906,42 @@ export default function OnboardingPage() {
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {/* Optional Friend's Invite Code */}
+              {studyTrack && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="invite-code-input"
+                      className="text-xs font-bold text-ink"
+                    >
+                      Friend&apos;s invite code{" "}
+                      <span className="font-normal text-muted-ink">
+                        (optional)
+                      </span>
+                    </label>
+                    <span className="rounded-full bg-accent-tint px-2.5 py-0.5 text-[11px] font-bold text-[var(--brand)]">
+                      Get 3 days of Pro
+                    </span>
+                  </div>
+                  <input
+                    id="invite-code-input"
+                    type="text"
+                    value={inviteCodeInput}
+                    onChange={(e) =>
+                      setInviteCodeInput(e.target.value.toUpperCase())
+                    }
+                    maxLength={24}
+                    placeholder="e.g. FUTA-ADA24"
+                    className="w-full rounded-[16px] border border-hairline bg-surface-raised px-4 py-3.5 text-sm font-semibold uppercase tracking-wide text-ink shadow-xs placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-ink/70 focus:border-ink focus:outline-none"
+                  />
+                </motion.div>
+              )}
 
               {/* Gender + Favorite Color revealed once track details are filled */}
               {showSharedFinishFields && (
@@ -997,28 +1105,39 @@ export default function OnboardingPage() {
               {isFuta && <FutaIllustration isFuta={true} />}
 
               <div className="space-y-4">
-                <div className="rounded-[26px] border border-hairline bg-surface p-6 shadow-xs">
-                  <p className="font-display text-[22px] font-extrabold leading-snug tracking-tight text-ink">
-                    <FluidTypewriter
-                      text={welcomeBeat1Text}
-                      hideCursorOnComplete={beat1Done && coursesLoaded}
-                      onComplete={() => setBeat1Done(true)}
-                    />
-                  </p>
-
-                  {beat1Done && coursesLoaded && !checkingCourses && (
-                    <motion.p
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="mt-3 text-sm leading-relaxed text-muted-ink"
-                    >
+                <motion.div
+                  animate={{ height: welcomeCardHeight }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 220,
+                    damping: 28,
+                    mass: 0.75,
+                  }}
+                  className="overflow-hidden rounded-[26px] border border-hairline bg-surface shadow-xs"
+                >
+                  <div ref={welcomeCardContentRef} className="p-6">
+                    <p className="font-display text-[22px] font-extrabold leading-snug tracking-tight text-ink">
                       <FluidTypewriter
-                        text={welcomeBeat2Text}
-                        onComplete={() => setBeat2Done(true)}
+                        text={welcomeBeat1Text}
+                        hideCursorOnComplete={beat1Done && coursesLoaded}
+                        onComplete={() => setBeat1Done(true)}
                       />
-                    </motion.p>
-                  )}
-                </div>
+                    </p>
+
+                    {beat1Done && coursesLoaded && !checkingCourses && (
+                      <motion.p
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="mt-3 text-sm leading-relaxed text-muted-ink"
+                      >
+                        <FluidTypewriter
+                          text={welcomeBeat2Text}
+                          onComplete={() => setBeat2Done(true)}
+                        />
+                      </motion.p>
+                    )}
+                  </div>
+                </motion.div>
 
                 {/* Branch 2A: Courses Ready */}
                 {beat2Done && eligibleCourses.length > 0 && (
@@ -1111,8 +1230,8 @@ export default function OnboardingPage() {
             <span>
               {step === 3
                 ? eligibleCourses.length === 0 && !wishlistSubmitted
-                  ? "Skip & enter Quizzy"
-                  : "Enter Quizzy"
+                  ? "Skip & enter Sability"
+                  : "Enter Sability"
                 : "Continue"}
             </span>
           </motion.button>

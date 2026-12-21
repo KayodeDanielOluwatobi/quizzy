@@ -439,7 +439,7 @@ async function fetchWikipediaRelevantImages(
     )}&gsrlimit=8&prop=pageimages|info&piprop=thumbnail|name&pithumbsize=800&inprop=url&format=json&origin=*`;
 
     const res = await fetch(url, {
-      headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+      headers: { "User-Agent": "SabilityEduApp/1.0 (student-learning)" },
       signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) return [];
@@ -522,7 +522,7 @@ async function fetchCommonsRankedDiagrams(
     )}&gsrlimit=20&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=800&format=json&origin=*`;
 
     const res = await fetch(apiUrl, {
-      headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+      headers: { "User-Agent": "SabilityEduApp/1.0 (student-learning)" },
       signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) return [];
@@ -671,7 +671,7 @@ async function fetchOpenIImages(
       query
     )}&m=1&n=6&it=xg`;
     const res = await fetch(url, {
-      headers: { "User-Agent": "QuizzyEduApp/1.0 (student-learning)" },
+      headers: { "User-Agent": "SabilityEduApp/1.0 (student-learning)" },
       signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) return [];
@@ -883,7 +883,7 @@ async function fetchWikipediaLinks(
       term
     )}&limit=2&namespace=0&format=json`;
     const res = await fetch(url, {
-      headers: { "User-Agent": "QuizzyEduApp/1.0" },
+      headers: { "User-Agent": "SabilityEduApp/1.0" },
     });
     if (!res.ok) return [];
     const data = (await res.json()) as [
@@ -1197,7 +1197,7 @@ Return ONLY valid JSON:
       modelUsed,
     });
   } catch (err) {
-    console.error("Quizzy /api/study/overview error:", err);
+    console.error("Sability /api/study/overview error:", err);
     return NextResponse.json(
       { error: "Unable to load topic study overview." },
       { status: 500 }

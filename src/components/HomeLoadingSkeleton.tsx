@@ -8,7 +8,7 @@ export function HomeLoadingSkeleton() {
   return (
     <main
       role="status"
-      aria-label="Loading Quizzy"
+      aria-label="Loading Sability"
       aria-busy="true"
       className="min-h-[100dvh] bg-paper text-ink"
     >

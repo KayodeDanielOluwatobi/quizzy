@@ -772,7 +772,7 @@ export async function downloadProgressReportPdf(
     doc.setFontSize(8.5);
     doc.setTextColor(...mutedRgb);
     doc.text(
-      "Complete your first Tutor or Exam session in Quizzy to populate session history here.",
+      "Complete your first Tutor or Exam session in Sability to populate session history here.",
       pageWidth / 2,
       y + 9.5,
       { align: "center" }
@@ -800,7 +800,7 @@ export async function downloadProgressReportPdf(
     doc.text(`  |  ${APP_TAGLINE}`, marginX + brandWidth, pageHeight - 8);
 
     doc.text(
-      `quizzy-ng.netlify.app  |  Page ${p} of ${totalPages}`,
+      `Sability  |  Page ${p} of ${totalPages}`,
       pageWidth - marginX,
       pageHeight - 8,
       { align: "right" }
@@ -808,6 +808,6 @@ export async function downloadProgressReportPdf(
   }
 
   const todayISO = new Date().toISOString().slice(0, 10);
-  const fileName = `quizzy-progress-${slugifyFilename(input.studentName)}-${todayISO}.pdf`;
+  const fileName = `sability-progress-${slugifyFilename(input.studentName)}-${todayISO}.pdf`;
   doc.save(fileName);
 }

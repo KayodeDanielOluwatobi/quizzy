@@ -1863,7 +1863,7 @@ export default function HomePage() {
             onClose={() => setShowReportSheet(false)}
             onSubmitted={() => {
               setShowReportSheet(false);
-              setHomeToast("Report sent. Thanks for helping improve Quizzy!");
+              setHomeToast("Report sent. Thanks for helping improve Sability!");
             }}
           />
         )}

@@ -175,7 +175,7 @@ async function callGroq(
           {
             role: "system",
             content:
-              'You are Quizzy\'s Academic Companion. Return ONLY valid JSON with keys "feedback" and "keyTakeaway". Never use em dashes.',
+              'You are Sability\'s Academic Companion. Return ONLY valid JSON with keys "feedback" and "keyTakeaway". Never use em dashes.',
           },
           { role: "user", content: prompt },
         ],
@@ -428,7 +428,7 @@ export async function POST(req: Request) {
         ? `2. You may casually address ${name} at most once inside "feedback" if it fits naturally.`
         : `2. Do NOT mention any student name anywhere in "feedback" or "keyTakeaway". Speak directly without using a name.`;
 
-    const prompt = `You are Quizzy's Academic Companion.
+    const prompt = `You are Sability's Academic Companion.
 The UI already displays this exact opener headline above your reply: "${chosenOpener.text}"
 Do NOT repeat that opener headline in your "feedback" text. Continue naturally right after it.
 
@@ -491,7 +491,7 @@ Respond ONLY as valid JSON:
       latencyMs: Date.now() - reqStartedAt,
     });
   } catch (err) {
-    console.error("Quizzy /api/explain error:", err);
+    console.error("Sability /api/explain error:", err);
     return NextResponse.json(
       {
         opener: "Let's check this together.",

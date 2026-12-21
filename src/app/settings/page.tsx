@@ -489,7 +489,7 @@ export default function SettingsPage() {
                 id="signout-dialog-title"
                 className="font-display text-lg font-extrabold text-ink"
               >
-                Sign out of Quizzy?
+                Sign out of Sability?
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-muted-ink">
                 Your XP, streak, and study progress stay safely linked to your

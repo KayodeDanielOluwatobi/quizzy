@@ -1,6 +1,6 @@
 import { UNIVERSITY_DEPARTMENTS } from "@/lib/universities";
 
-export const APP_NAME = "Quizzy";
+export const APP_NAME = "Sability";
 export const APP_TAGLINE = "Practice like it's exam day.";
 export const SUPPORT_WHATSAPP_NUMBER = "2348146219868";
 

@@ -7,7 +7,6 @@ import {
   Add01Icon,
   Cancel01Icon,
   Loading03Icon,
-  SparklesIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { supabase } from "@/lib/supabase";
@@ -174,7 +173,7 @@ export function CourseWishlistComposer({
           <span className="font-bold text-ink">
             {selectedCourses.join(", ")}
           </span>{" "}
-          for the Quizzy content team. Tap Enter below to explore the app.
+          for the Sability content team. Tap Enter below to explore the app.
         </p>
       </motion.div>
     );
@@ -187,18 +186,13 @@ export function CourseWishlistComposer({
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className="space-y-4 rounded-[22px] border border-hairline bg-surface p-4.5 shadow-xs"
     >
-      <div className="flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-tint text-ink">
-          <HugeiconsIcon icon={SparklesIcon} size={14} />
-        </span>
-        <div>
-          <p className="font-display text-sm font-extrabold text-ink">
-            Build your wish-pack
-          </p>
-          <p className="text-[11px] text-muted-ink">
-            Tap or type what you want us to add first
-          </p>
-        </div>
+      <div>
+        <p className="font-display text-sm font-extrabold text-ink">
+          Build your wish-pack
+        </p>
+        <p className="text-[11px] text-muted-ink">
+          Tap or type what you want us to add first
+        </p>
       </div>
 
       {/* Interactive Sentence + Snap Pills */}

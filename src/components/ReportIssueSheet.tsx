@@ -308,7 +308,7 @@ export function ReportIssueSheet({
             )}
 
             <p className="mt-3 text-xs leading-relaxed text-muted-ink">
-              The Quizzy team reviews every report and uses your feedback to keep
+              The Sability team reviews every report and uses your feedback to keep
               improving the app for every student.
             </p>
 
@@ -360,7 +360,7 @@ export function ReportIssueSheet({
 
             {/* Team review assurance banner */}
             <div className="mt-3.5 rounded-[14px] border border-accent/20 bg-accent-tint/50 px-3.5 py-2.5 text-[11px] font-semibold leading-snug text-ink">
-              Every report is reviewed by the Quizzy team. Attach a screenshot
+              Every report is reviewed by the Sability team. Attach a screenshot
               if it helps explain the issue.
             </div>
 

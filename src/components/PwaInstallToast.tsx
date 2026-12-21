@@ -132,7 +132,7 @@ export function PwaInstallToast({ hapticsEnabled }: PwaInstallToastProps) {
       {visible && (
         <motion.div
           role="region"
-          aria-label="Install Quizzy app"
+          aria-label="Install Sability app"
           initial={{ opacity: 0, y: 18, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 14, scale: 0.97 }}
@@ -144,7 +144,7 @@ export function PwaInstallToast({ hapticsEnabled }: PwaInstallToastProps) {
 
             <div className="min-w-0 flex-1">
               <p className="font-display text-xs font-extrabold text-ink">
-                Install Quizzy
+                Install Sability
               </p>
               <p className="mt-0.5 text-[11px] leading-snug text-muted-ink">
                 {isIosSafari ? (

@@ -191,7 +191,7 @@ export function buildExamCalendarIcs(options: ExamCalendarOptions): string {
 
   const lines: string[] = [
     "BEGIN:VCALENDAR",
-    "PRODID:-//Quizzy//Exam Countdown//EN",
+    "PRODID:-//Sability//Exam Countdown//EN",
     "VERSION:2.0",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
@@ -200,14 +200,14 @@ export function buildExamCalendarIcs(options: ExamCalendarOptions): string {
   // Event 1: Exam Day with selected countdown alarms
   lines.push(
     "BEGIN:VEVENT",
-    `UID:quizzy-exam-${userSlug}-${examSlug}@quizzy.app`,
+    `UID:sability-exam-${userSlug}-${examSlug}@sability.app`,
     `DTSTAMP:${dtStamp}`,
     `SEQUENCE:${sequence}`,
     `DTSTART:${formatIcsLocalDateTime(options.examDateISO, "08:00")}`,
     `DTEND:${formatIcsLocalDateTime(options.examDateISO, "09:00")}`,
     `SUMMARY:${escapeIcsText(title)}`,
     `DESCRIPTION:${escapeIcsText(
-      `Exam countdown via Quizzy. Recommended pace: ${options.recommendedPace} Qs/day. Practice now: ${url}`
+      `Exam countdown via Sability. Recommended pace: ${options.recommendedPace} Qs/day. Practice now: ${url}`
     )}`,
     `URL:${url}`,
     "STATUS:CONFIRMED"
@@ -239,13 +239,13 @@ export function buildExamCalendarIcs(options: ExamCalendarOptions): string {
       const endHHMM = addMinutesToTime(hhmm, 30);
       lines.push(
         "BEGIN:VEVENT",
-        `UID:quizzy-study-${userSlug}-${examSlug}@quizzy.app`,
+        `UID:sability-study-${userSlug}-${examSlug}@sability.app`,
         `DTSTAMP:${dtStamp}`,
         `SEQUENCE:${sequence}`,
         `DTSTART:${formatIcsLocalDateTime(schedule.startDateISO, hhmm)}`,
         `DTEND:${formatIcsLocalDateTime(schedule.startDateISO, endHHMM)}`,
         `RRULE:FREQ=DAILY;COUNT=${schedule.count}`,
-        `SUMMARY:${escapeIcsText(`Quizzy Study: ${title}`)}`,
+        `SUMMARY:${escapeIcsText(`Sability Study: ${title}`)}`,
         `DESCRIPTION:${escapeIcsText(
           `Daily target: ${options.recommendedPace} questions for ${title}. Practice now: ${url}`
         )}`,
@@ -255,7 +255,7 @@ export function buildExamCalendarIcs(options: ExamCalendarOptions): string {
         "ACTION:DISPLAY",
         "TRIGGER:-PT0M",
         `DESCRIPTION:${escapeIcsText(
-          `Time for your ${options.recommendedPace}-question Quizzy session for ${title}!`
+          `Time for your ${options.recommendedPace}-question Sability session for ${title}!`
         )}`,
         "END:VALARM",
         "END:VEVENT"
@@ -298,7 +298,7 @@ export function buildGoogleCalendarExamUrl(options: ExamCalendarOptions): string
     action: "TEMPLATE",
     text: title,
     dates: `${start}/${end}`,
-    details: `Exam countdown via Quizzy. Recommended pace: ${options.recommendedPace} Qs/day.\nPractice here: ${url}`,
+    details: `Exam countdown via Sability. Recommended pace: ${options.recommendedPace} Qs/day.\nPractice here: ${url}`,
   });
 
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -322,7 +322,7 @@ export function buildGoogleCalendarStudyUrl(
 
   const params = new URLSearchParams({
     action: "TEMPLATE",
-    text: `Quizzy Study: ${title}`,
+    text: `Sability Study: ${title}`,
     dates: `${start}/${end}`,
     recur: `RRULE:FREQ=DAILY;COUNT=${schedule.count}`,
     details: `Daily target: ${options.recommendedPace} questions for ${title}.\nPractice here: ${url}`,

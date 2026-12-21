@@ -199,6 +199,7 @@ html[data-theme="dark"] .shadow-xl {
   0% {
     transform: translateX(0);
   }
+
   100% {
     transform: translateX(-50%);
   }
@@ -220,6 +221,7 @@ html[data-theme="dark"] .shadow-xl {
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }
@@ -227,39 +229,31 @@ html[data-theme="dark"] .shadow-xl {
 
 .skeleton-shimmer {
   background-color: #E6E3DC;
-  background-image: linear-gradient(
-    105deg,
-    rgba(255, 255, 255, 0) 25%,
-    rgba(255, 255, 255, 0.55) 50%,
-    rgba(255, 255, 255, 0) 75%
-  );
+  background-image: linear-gradient(105deg,
+      rgba(255, 255, 255, 0) 25%,
+      rgba(255, 255, 255, 0.55) 50%,
+      rgba(255, 255, 255, 0) 75%);
   background-size: 220% 100%;
   animation: skeletonShimmer 1.65s ease-in-out infinite;
 }
 
 [data-theme="dark"] .skeleton-shimmer {
   background-color: rgba(255, 255, 255, 0.075);
-  background-image: linear-gradient(
-    105deg,
-    rgba(255, 255, 255, 0) 25%,
-    rgba(255, 255, 255, 0.09) 50%,
-    rgba(255, 255, 255, 0) 75%
-  );
+  background-image: linear-gradient(105deg,
+      rgba(255, 255, 255, 0) 25%,
+      rgba(255, 255, 255, 0.09) 50%,
+      rgba(255, 255, 255, 0) 75%);
 }
 
 .hero-dot-grid-vignette {
-  -webkit-mask-image: radial-gradient(
-    ellipse 94% 90% at 50% 48%,
-    rgba(0, 0, 0, 0.95) 30%,
-    rgba(0, 0, 0, 0.35) 78%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
-    ellipse 94% 90% at 50% 48%,
-    rgba(0, 0, 0, 0.95) 30%,
-    rgba(0, 0, 0, 0.35) 78%,
-    transparent 100%
-  );
+  -webkit-mask-image: radial-gradient(ellipse 94% 90% at 50% 48%,
+      rgba(0, 0, 0, 0.95) 30%,
+      rgba(0, 0, 0, 0.35) 78%,
+      transparent 100%);
+  mask-image: radial-gradient(ellipse 94% 90% at 50% 48%,
+      rgba(0, 0, 0, 0.95) 30%,
+      rgba(0, 0, 0, 0.35) 78%,
+      transparent 100%);
 }
 
 :root {
@@ -385,19 +379,12 @@ html[data-theme="dark"][data-accent="teal"] {
   --accent-tint: color-mix(in srgb, var(--accent) 20%, #1E1C18);
 }
 
-/* View Transitions API theme reveal */
+/* View Transitions API smooth crossfade */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   mix-blend-mode: normal;
-}
-
-::view-transition-old(root) {
-  z-index: 1;
-}
-
-::view-transition-new(root) {
-  z-index: 9999;
 }
 
 /* Fallback transition class when View Transitions API is unavailable */
@@ -408,34 +395,78 @@ html.theme-animating *::after {
   transition: background-color 250ms ease, color 250ms ease, border-color 250ms ease, fill 250ms ease, stroke 250ms ease !important;
 }
 
+/* Google Antigravity style rainbow-gradient typing caret */
+.ag-caret {
+  position: relative;
+  display: inline-block;
+  width: 2px;
+  height: 1.4em;
+  margin-left: 2px;
+  vertical-align: -0.28em;
+  border-radius: 999px;
+  background: linear-gradient(180deg,
+      #4285f4 0%,
+      #4285f4 48%,
+      #34a853 68%,
+      #fbbc05 84%,
+      #ff7b7b 100%);
+}
+
+@keyframes ag-caret-pulse {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.ag-caret-idle {
+  animation: ag-caret-pulse 1.1s ease-in-out infinite;
+}
+
 @keyframes heroMeshDriftA {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translate3d(0%, 0%, 0) scale(1);
   }
+
   35% {
     transform: translate3d(-8%, 6%, 0) scale(1.09);
   }
+
   70% {
     transform: translate3d(6%, -5%, 0) scale(0.95);
   }
 }
 
 @keyframes heroMeshDriftB {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translate3d(0%, 0%, 0) scale(1);
   }
+
   40% {
     transform: translate3d(9%, -7%, 0) scale(1.1);
   }
+
   75% {
     transform: translate3d(-6%, 5%, 0) scale(0.94);
   }
 }
 
 @keyframes heroMeshDriftVoid {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translate3d(0%, 0%, 0) scale(1);
   }
+
   50% {
     transform: translate3d(7%, 6%, 0) scale(1.06);
   }
@@ -456,7 +487,9 @@ html.theme-animating *::after {
   will-change: transform;
 }
 
-@media (display-mode: standalone), (display-mode: fullscreen) {
+@media (display-mode: standalone),
+(display-mode: fullscreen) {
+
   html,
   body {
     touch-action: pan-x pan-y;
@@ -469,13 +502,16 @@ html[data-pwa="true"] body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .hero-mesh-drift-a,
   .hero-mesh-drift-b,
   .hero-mesh-drift-void {
     animation: none;
   }
 
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

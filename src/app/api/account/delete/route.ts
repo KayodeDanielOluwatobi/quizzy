@@ -67,7 +67,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("Quizzy /api/account/delete error:", err);
+    console.error("Sability /api/account/delete error:", err);
     return NextResponse.json(
       { error: "Unexpected error deleting account." },
       { status: 500 }

@@ -92,6 +92,7 @@ export function runThemeTransition(
   applyFn: () => void,
   origin?: ThemeTransitionOrigin
 ): void {
+  void origin;
   if (typeof document === "undefined" || typeof window === "undefined") {
     applyFn();
     return;
@@ -103,47 +104,9 @@ export function runThemeTransition(
   }
 
   if (typeof document.startViewTransition === "function") {
-    let x = window.innerWidth / 2;
-    let y = window.innerHeight / 2;
-
-    if (origin instanceof HTMLElement) {
-      const rect = origin.getBoundingClientRect();
-      x = rect.left + rect.width / 2;
-      y = rect.top + rect.height / 2;
-    } else if (origin && typeof origin.x === "number" && typeof origin.y === "number") {
-      x = origin.x;
-      y = origin.y;
-    }
-
-    const maxRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    );
-
-    const transition = document.startViewTransition(() => {
+    document.startViewTransition(() => {
       flushSync(applyFn);
     });
-
-    transition.ready
-      .then(() => {
-        document.documentElement.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${maxRadius}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 460,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            pseudoElement: "::view-transition-new(root)",
-          }
-        );
-      })
-      .catch(() => {
-        // Ignore aborted or interrupted view transitions
-      });
-
     return;
   }
 

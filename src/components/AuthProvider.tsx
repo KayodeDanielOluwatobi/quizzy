@@ -29,6 +29,12 @@ interface RecordAttemptInput {
   timeSpentMs: number;
 }
 
+export interface EmailAuthResult {
+  ok: boolean;
+  needsEmailConfirmation?: boolean;
+  error?: string;
+}
+
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
@@ -43,6 +49,16 @@ interface AuthContextValue {
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
   signInWithGoogleIdToken: (idToken: string, nonce?: string) => Promise<boolean>;
+  signUpWithEmail: (input: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+    phone?: string;
+  }) => Promise<EmailAuthResult>;
+  signInWithEmail: (email: string, password: string) => Promise<EmailAuthResult>;
+  sendMagicLink: (email: string) => Promise<EmailAuthResult>;
+  sendPasswordReset: (email: string) => Promise<EmailAuthResult>;
   signOut: () => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<UserProfile | null>;
   applyAccentPreview: (hex: string) => void;
@@ -266,10 +282,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return normalized;
       }
 
+      const metaPhone =
+        typeof authUser?.user_metadata?.phone === "string"
+          ? authUser.user_metadata.phone.trim() || null
+          : null;
+
       const defaultRow: Partial<UserProfile> & { id: string } = {
         id: userId,
         preferred_name: defaultFirst || "Scholar",
         google_name: defaultFull || null,
+        phone: metaPhone,
         school: "FUTA, Akure",
         department: "Electrical and Electronics Engineering",
         level: "300L",
@@ -649,6 +671,110 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const signUpWithEmail = useCallback(
+    async (input: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      password: string;
+      phone?: string;
+    }): Promise<EmailAuthResult> => {
+      setAuthError(null);
+      const firstName = input.firstName.trim();
+      const lastName = input.lastName.trim();
+      const email = input.email.trim();
+      const phone = input.phone?.trim() || "";
+      const fullName = [firstName, lastName].filter(Boolean).join(" ");
+      const emailRedirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback`
+          : undefined;
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password: input.password,
+        options: {
+          emailRedirectTo,
+          data: {
+            full_name: fullName || undefined,
+            given_name: firstName || undefined,
+            family_name: lastName || undefined,
+            phone: phone || undefined,
+          },
+        },
+      });
+
+      if (error) {
+        setAuthError(error.message);
+        return { ok: false, error: error.message };
+      }
+
+      return { ok: true, needsEmailConfirmation: !data.session };
+    },
+    []
+  );
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string): Promise<EmailAuthResult> => {
+      setAuthError(null);
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error) {
+        setAuthError(error.message);
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const sendMagicLink = useCallback(
+    async (email: string): Promise<EmailAuthResult> => {
+      setAuthError(null);
+      const emailRedirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback`
+          : undefined;
+
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo },
+      });
+
+      if (error) {
+        setAuthError(error.message);
+        return { ok: false, error: error.message };
+      }
+      return { ok: true, needsEmailConfirmation: true };
+    },
+    []
+  );
+
+  const sendPasswordReset = useCallback(
+    async (email: string): Promise<EmailAuthResult> => {
+      setAuthError(null);
+      const redirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback`
+          : undefined;
+
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo }
+      );
+
+      if (error) {
+        setAuthError(error.message);
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
   const signOut = useCallback(async () => {
     setAuthError(null);
     const { error } = await supabase.auth.signOut();
@@ -698,6 +824,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authError,
       signInWithGoogle,
       signInWithGoogleIdToken,
+      signUpWithEmail,
+      signInWithEmail,
+      sendMagicLink,
+      sendPasswordReset,
       signOut,
       updateProfile,
       applyAccentPreview,
@@ -719,6 +849,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authError,
       signInWithGoogle,
       signInWithGoogleIdToken,
+      signUpWithEmail,
+      signInWithEmail,
+      sendMagicLink,
+      sendPasswordReset,
       signOut,
       updateProfile,
       applyAccentPreview,

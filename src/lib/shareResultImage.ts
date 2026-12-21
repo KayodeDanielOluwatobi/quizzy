@@ -65,27 +65,27 @@ function ensureCanvasBrandFonts(): Promise<{
       weight: string;
     }> = [
       {
-        family: "QuizzyDisplay",
+        family: "SabilityDisplay",
         url: "url(/fonts/BricolageGrotesque-Bold.ttf)",
         weight: "700",
       },
       {
-        family: "QuizzyDisplay",
+        family: "SabilityDisplay",
         url: "url(/fonts/BricolageGrotesque-ExtraBold.ttf)",
         weight: "800",
       },
       {
-        family: "QuizzyBody",
+        family: "SabilityBody",
         url: "url(/fonts/PlusJakartaSans-Regular.ttf)",
         weight: "500",
       },
       {
-        family: "QuizzyBody",
+        family: "SabilityBody",
         url: "url(/fonts/PlusJakartaSans-SemiBold.ttf)",
         weight: "600",
       },
       {
-        family: "QuizzyBody",
+        family: "SabilityBody",
         url: "url(/fonts/PlusJakartaSans-Bold.ttf)",
         weight: "700",
       },
@@ -101,19 +101,19 @@ function ensureCanvasBrandFonts(): Promise<{
     );
 
     const hasDisplay = results.some(
-      (r) => r.status === "fulfilled" && r.value === "QuizzyDisplay"
+      (r) => r.status === "fulfilled" && r.value === "SabilityDisplay"
     );
     const hasBody = results.some(
-      (r) => r.status === "fulfilled" && r.value === "QuizzyBody"
+      (r) => r.status === "fulfilled" && r.value === "SabilityBody"
     );
 
     if (hasDisplay || hasBody) {
       const fallback = resolveBrandFonts();
       return {
         displayFont: hasDisplay
-          ? '"QuizzyDisplay", sans-serif'
+          ? '"SabilityDisplay", sans-serif'
           : fallback.displayFont,
-        bodyFont: hasBody ? '"QuizzyBody", sans-serif' : fallback.bodyFont,
+        bodyFont: hasBody ? '"SabilityBody", sans-serif' : fallback.bodyFont,
       };
     }
 
@@ -134,7 +134,7 @@ function loadAppIconImage(): Promise<HTMLImageElement | null> {
   });
 }
 
-function drawVectorQuizzyIcon(
+function drawVectorBrandIcon(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -224,7 +224,7 @@ export async function renderBrandedResultCardBlob(
   ctx.fillStyle = bottomGlow;
   ctx.fillRect(0, 580, 900, 560);
 
-  // 2. Top Branded Bar: Quizzy App Icon + Wordmark + Mode Pill
+  // 2. Top Branded Bar: Sability App Icon + Wordmark + Mode Pill
   const padX = 56;
   const cardW = canvas.width - padX * 2;
 
@@ -236,7 +236,7 @@ export async function renderBrandedResultCardBlob(
     ctx.drawImage(iconImg, padX, 46, 56, 56);
     ctx.restore();
   } else {
-    drawVectorQuizzyIcon(ctx, padX, 46, 56);
+    drawVectorBrandIcon(ctx, padX, 46, 56);
   }
 
   ctx.fillStyle = "#1C1B19";
@@ -375,7 +375,7 @@ export async function renderBrandedResultCardBlob(
 
     ctx.fillStyle = "#6B6760";
     ctx.font = `500 21px ${bodyFont}`;
-    ctx.fillText("Completed session recorded on Quizzy.", padX + 28, topicsY + 78);
+    ctx.fillText("Completed session recorded on Sability.", padX + 28, topicsY + 78);
   } else {
     visibleBars.forEach((bar, i) => {
       const y = topicsY + 24 + i * 94;

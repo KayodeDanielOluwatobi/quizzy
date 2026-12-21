@@ -210,7 +210,7 @@ function ResultsContent() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${courseCode.replace(/\s+/g, "-")}-quizzy-result.png`;
+    a.download = `${courseCode.replace(/\s+/g, "-")}-sability-result.png`;
     a.click();
     URL.revokeObjectURL(url);
     setShareNote("Result card downloaded! Share it on WhatsApp or X.");
