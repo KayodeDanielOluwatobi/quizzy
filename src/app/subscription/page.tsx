@@ -166,7 +166,7 @@ export default function SubscriptionPage() {
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-[11px] font-bold text-ink/75 tabular-nums">
+                <p className="font-display text-sm font-extrabold text-ink tabular-nums">
                   {formatRoughNaira(2.5, usdNgnRate)}
                 </p>
                 <p className="mt-1 text-[11px] font-semibold text-muted-ink">
@@ -197,7 +197,7 @@ export default function SubscriptionPage() {
               <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
                 per month
               </p>
-              <p className="mt-1.5 text-[11px] font-bold text-ink/75 tabular-nums">
+              <p className="mt-1.5 font-display text-sm font-extrabold text-ink tabular-nums">
                 {formatRoughNaira(1, usdNgnRate)}
               </p>
             </button>
@@ -225,7 +225,7 @@ export default function SubscriptionPage() {
               <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
                 per year
               </p>
-              <p className="mt-1.5 text-[11px] font-bold text-ink/75 tabular-nums">
+              <p className="mt-1.5 font-display text-sm font-extrabold text-ink tabular-nums">
                 {formatRoughNaira(8, usdNgnRate)}
               </p>
             </button>

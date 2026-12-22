@@ -708,6 +708,22 @@ html.theme-animating *::after {
   vertical-align: bottom;
 }
 
+/* Microsoft Word equation font (Cambria Math) for KaTeX & inline math/chem */
+.katex,
+.katex .mathnormal,
+.katex .mord,
+.katex .mainrm,
+.math-expr {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", KaTeX_Main, Georgia, serif;
+}
+
+sub,
+sup {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", KaTeX_Main, Georgia, serif;
+  font-size: 76%;
+  line-height: 0;
+}
+
 .arena-whatsapp-bg {
   background-color: color-mix(in srgb, var(--surface) 60%, var(--paper));
   background-image: radial-gradient(

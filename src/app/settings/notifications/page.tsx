@@ -104,6 +104,8 @@ export default function NotificationPreferencesPage() {
     }
   }, [loading, user, router]);
 
+  const profileNotifEnabled = Boolean(profile?.notifications_enabled);
+
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
@@ -122,8 +124,9 @@ export default function NotificationPreferencesPage() {
       .then(({ data }) => {
         if (!active) return;
         if (data) {
+          const rowEnabled = Boolean(data.enabled);
           setPrefs({
-            enabled: Boolean(data.enabled),
+            enabled: rowEnabled,
             classes_enabled: Boolean(data.classes_enabled),
             assignments_enabled: Boolean(data.assignments_enabled),
             streak_enabled: Boolean(data.streak_enabled),
@@ -135,6 +138,14 @@ export default function NotificationPreferencesPage() {
             daily_cap: Number(data.daily_cap || 2),
             timezone: String(data.timezone || "Africa/Lagos"),
           });
+          if (rowEnabled !== profileNotifEnabled) {
+            void updateProfile({ notifications_enabled: rowEnabled });
+          }
+        } else {
+          setPrefs({
+            ...DEFAULT_PREFS,
+            enabled: profileNotifEnabled,
+          });
         }
         setHydrated(true);
       });
@@ -143,7 +154,7 @@ export default function NotificationPreferencesPage() {
       active = false;
       window.cancelAnimationFrame(raf);
     };
-  }, [user?.id]);
+  }, [user?.id, profileNotifEnabled, updateProfile]);
 
   const savePrefs = async (next: PrefState) => {
     if (!user?.id) return;
@@ -156,6 +167,9 @@ export default function NotificationPreferencesPage() {
       },
       { onConflict: "user_id" }
     );
+    if (Boolean(next.enabled) !== profileNotifEnabled) {
+      await updateProfile({ notifications_enabled: next.enabled });
+    }
   };
 
   const handleMasterToggle = async () => {

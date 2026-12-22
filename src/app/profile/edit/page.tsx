@@ -14,6 +14,35 @@ import { SearchableSelectSheet } from "@/components/SearchableSelectSheet";
 import { LEVELS, SCHOOLS } from "@/lib/brand";
 import { getDepartmentsForSchool } from "@/lib/universities";
 import { triggerHaptic } from "@/lib/haptics";
+import type { StudyTrack } from "@/types/quiz";
+
+const TRACK_OPTIONS: { id: StudyTrack; label: string; desc: string }[] = [
+  {
+    id: "university",
+    label: "University / Polytechnic",
+    desc: "Campus courses, CBT & past questions",
+  },
+  {
+    id: "secondary",
+    label: "Secondary / Exam Prep",
+    desc: "JAMB UTME, WAEC, NECO & Post-UTME",
+  },
+  {
+    id: "scholarship",
+    label: "Scholarship & Aptitude",
+    desc: "MTN, PTDF, NNPC/Total & aptitude drills",
+  },
+];
+
+const SECONDARY_EXAMS = ["JAMB UTME", "WAEC (WASSCE)", "NECO", "Post-UTME"];
+const STREAMS = ["Science", "Commercial", "Art"];
+const SCHOLARSHIPS = [
+  "MTN Foundation",
+  "PTDF",
+  "NNPC / TotalEnergies",
+  "Chevening / Commonwealth",
+  "General Aptitude",
+];
 
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
@@ -34,9 +63,13 @@ export default function EditProfilePage() {
   } = useAuth();
 
   const [draftName, setDraftName] = useState<string | null>(null);
+  const [draftTrack, setDraftTrack] = useState<StudyTrack | null>(null);
   const [draftSchool, setDraftSchool] = useState<string | null>(null);
   const [draftDepartment, setDraftDepartment] = useState<string | null>(null);
   const [draftLevel, setDraftLevel] = useState<string | null>(null);
+  const [draftExams, setDraftExams] = useState<string[] | null>(null);
+  const [draftStream, setDraftStream] = useState<string | null>(null);
+  const [draftScholarship, setDraftScholarship] = useState<string | null>(null);
   const [draftGender, setDraftGender] = useState<
     "guy" | "girl" | "prefer_not_to_say" | null
   >(null);
@@ -52,7 +85,14 @@ export default function EditProfilePage() {
     }
   }, [loading, user, router]);
 
-  const school = draftSchool ?? profile?.school ?? "FUTA, Akure";
+  const profileTrack: StudyTrack = profile?.study_track ?? "university";
+  const studyTrack: StudyTrack = draftTrack ?? profileTrack;
+  const isStoredUniSchool =
+    profile?.study_track === "university" &&
+    Boolean(profile?.school) &&
+    SCHOOLS.some((s) => s.id === profile.school);
+  const school =
+    draftSchool ?? (isStoredUniSchool ? profile!.school : "FUTA, Akure");
 
   const schoolOptions = useMemo(
     () => SCHOOLS.map((s) => ({ value: s.id, label: s.name })),
@@ -81,16 +121,51 @@ export default function EditProfilePage() {
 
   const baseName = (profile.preferred_name ?? firstName ?? "").trim();
   const preferredName = draftName ?? baseName;
-  const department = draftDepartment ?? profile.department;
-  const level = draftLevel ?? profile.level;
+  const department =
+    draftDepartment ??
+    (profile.study_track === "university" && profile.department
+      ? profile.department
+      : "Biochemistry");
+  const level =
+    draftLevel ??
+    (profile.study_track === "university" &&
+    (LEVELS as readonly string[]).includes(profile.level)
+      ? profile.level
+      : "100L");
+  const baseExams =
+    profile.study_track === "secondary" && profile.exam_targets?.length
+      ? profile.exam_targets
+      : ["JAMB UTME"];
+  const selectedExams = draftExams ?? baseExams;
+  const baseStream =
+    profile.study_track === "secondary" && profile.academic_stream
+      ? profile.academic_stream
+      : "Science";
+  const selectedStream = draftStream ?? baseStream;
+  const baseScholarship =
+    profile.study_track === "scholarship" && profile.exam_targets?.[0]
+      ? profile.exam_targets[0]
+      : "MTN Foundation";
+  const selectedScholarship = draftScholarship ?? baseScholarship;
   const gender = draftGender ?? profile.gender;
 
   const trimmedName = preferredName.trim();
   const isNameValid = trimmedName.length >= 1 && trimmedName.length <= 30;
+  const trackChanged = studyTrack !== profileTrack;
+  const uniChanged =
+    studyTrack === "university" &&
+    (school !== profile.school ||
+      department !== profile.department ||
+      level !== profile.level);
+  const secondaryChanged =
+    studyTrack === "secondary" &&
+    (selectedStream !== baseStream ||
+      selectedExams.slice().sort().join("|") !==
+        baseExams.slice().sort().join("|"));
+  const scholarshipChanged =
+    studyTrack === "scholarship" && selectedScholarship !== baseScholarship;
   const studiesChanged =
-    school !== profile.school ||
-    department !== profile.department ||
-    level !== profile.level;
+    trackChanged || uniChanged || secondaryChanged || scholarshipChanged;
   const isDirty =
     trimmedName !== baseName || studiesChanged || gender !== profile.gender;
 
@@ -120,12 +195,46 @@ export default function EditProfilePage() {
     if (!canSave) return;
     triggerHaptic("tap", profile.haptics_enabled);
     setSaving(true);
+
+    const finalSchool =
+      studyTrack === "university"
+        ? school
+        : studyTrack === "secondary"
+          ? selectedExams.join(", ") || "JAMB / WAEC"
+          : selectedScholarship || "Scholarship Prep";
+
+    const finalDepartment =
+      studyTrack === "university"
+        ? department.trim() || "Biochemistry"
+        : studyTrack === "secondary"
+          ? selectedStream || "Science"
+          : "Aptitude";
+
+    const finalLevel =
+      studyTrack === "university"
+        ? level
+        : studyTrack === "secondary"
+          ? profile.study_track === "secondary" && profile.level
+            ? profile.level
+            : "UTME / SSCE"
+          : "Scholarship";
+
+    const finalExamTargets =
+      studyTrack === "secondary"
+        ? selectedExams
+        : studyTrack === "scholarship"
+          ? [selectedScholarship]
+          : [];
+
     await updateProfile({
       preferred_name: trimmedName.slice(0, 30),
       google_name: googleName || profile.google_name || null,
-      school,
-      department,
-      level,
+      study_track: studyTrack,
+      exam_targets: finalExamTargets,
+      academic_stream: studyTrack === "secondary" ? selectedStream : null,
+      school: finalSchool,
+      department: finalDepartment,
+      level: finalLevel,
       gender,
     });
     setSaving(false);
@@ -228,84 +337,228 @@ export default function EditProfilePage() {
             </div>
           </section>
 
-          {/* Your studies */}
+          {/* Study Track Switcher */}
           <section className="space-y-2">
-            <p className="text-xs font-semibold text-muted-ink">Your studies</p>
-            <div className="divide-y divide-hairline overflow-hidden rounded-[18px] border border-hairline bg-surface-raised">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("tap", profile.haptics_enabled);
-                  setPickerModal("school");
-                }}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
-              >
-                <span className="shrink-0 text-xs font-medium text-muted-ink">
-                  School
-                </span>
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-right text-xs font-bold text-ink">
-                    {school}
-                  </span>
-                  <HugeiconsIcon
-                    icon={ArrowRight01Icon}
-                    size={14}
-                    className="shrink-0 text-muted-ink"
-                  />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("tap", profile.haptics_enabled);
-                  setPickerModal("department");
-                }}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
-              >
-                <span className="shrink-0 text-xs font-medium text-muted-ink">
-                  Department
-                </span>
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-right text-xs font-bold text-ink">
-                    {department}
-                  </span>
-                  <HugeiconsIcon
-                    icon={ArrowRight01Icon}
-                    size={14}
-                    className="shrink-0 text-muted-ink"
-                  />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("tap", profile.haptics_enabled);
-                  setPickerModal("level");
-                }}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
-              >
-                <span className="shrink-0 text-xs font-medium text-muted-ink">
-                  Level
-                </span>
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-right text-xs font-bold text-ink">
-                    {level}
-                  </span>
-                  <HugeiconsIcon
-                    icon={ArrowRight01Icon}
-                    size={14}
-                    className="shrink-0 text-muted-ink"
-                  />
-                </div>
-              </button>
+            <p className="text-xs font-semibold text-muted-ink">Study track</p>
+            <div className="space-y-2">
+              {TRACK_OPTIONS.map((option) => {
+                const active = studyTrack === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      triggerHaptic("tap", profile.haptics_enabled);
+                      setDraftTrack(option.id);
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3 text-left transition-colors active:scale-[0.99] ${
+                      active
+                        ? "border-accent bg-accent-tint/70 text-ink"
+                        : "border-hairline bg-surface-raised text-ink hover:border-ink/25"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-ink">
+                        {option.label}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-ink">
+                        {option.desc}
+                      </p>
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                        active ? "border-accent" : "border-hairline"
+                      }`}
+                    >
+                      {active && (
+                        <span className="h-2.5 w-2.5 rounded-full bg-accent" />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
+          </section>
+
+          {/* Your studies */}
+          <section className="space-y-2.5">
+            <p className="text-xs font-semibold text-muted-ink">Your studies</p>
+
+            {studyTrack === "university" && (
+              <div className="divide-y divide-hairline overflow-hidden rounded-[18px] border border-hairline bg-surface-raised">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("tap", profile.haptics_enabled);
+                    setPickerModal("school");
+                  }}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
+                >
+                  <span className="shrink-0 text-xs font-medium text-muted-ink">
+                    School
+                  </span>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-right text-xs font-bold text-ink">
+                      {school}
+                    </span>
+                    <HugeiconsIcon
+                      icon={ArrowRight01Icon}
+                      size={14}
+                      className="shrink-0 text-muted-ink"
+                    />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("tap", profile.haptics_enabled);
+                    setPickerModal("department");
+                  }}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
+                >
+                  <span className="shrink-0 text-xs font-medium text-muted-ink">
+                    Department
+                  </span>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-right text-xs font-bold text-ink">
+                      {department}
+                    </span>
+                    <HugeiconsIcon
+                      icon={ArrowRight01Icon}
+                      size={14}
+                      className="shrink-0 text-muted-ink"
+                    />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("tap", profile.haptics_enabled);
+                    setPickerModal("level");
+                  }}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-chip/40"
+                >
+                  <span className="shrink-0 text-xs font-medium text-muted-ink">
+                    Level
+                  </span>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-right text-xs font-bold text-ink">
+                      {level}
+                    </span>
+                    <HugeiconsIcon
+                      icon={ArrowRight01Icon}
+                      size={14}
+                      className="shrink-0 text-muted-ink"
+                    />
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {studyTrack === "secondary" && (
+              <div className="space-y-3 rounded-[18px] border border-hairline bg-surface-raised p-4">
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold text-muted-ink">
+                    Target exams
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {SECONDARY_EXAMS.map((exam) => {
+                      const active = selectedExams.includes(exam);
+                      return (
+                        <button
+                          key={exam}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic("tap", profile.haptics_enabled);
+                            if (active && selectedExams.length === 1) return;
+                            setDraftExams(
+                              active
+                                ? selectedExams.filter((e) => e !== exam)
+                                : [...selectedExams, exam]
+                            );
+                          }}
+                          className={`rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+                            active
+                              ? "border-ink bg-ink text-paper"
+                              : "border-hairline bg-paper text-ink"
+                          }`}
+                        >
+                          {exam}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold text-muted-ink">
+                    Academic stream
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {STREAMS.map((stream) => {
+                      const active = selectedStream === stream;
+                      return (
+                        <button
+                          key={stream}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic("tap", profile.haptics_enabled);
+                            setDraftStream(stream);
+                          }}
+                          className={`rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+                            active
+                              ? "border-ink bg-ink text-paper"
+                              : "border-hairline bg-paper text-ink"
+                          }`}
+                        >
+                          {stream}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {studyTrack === "scholarship" && (
+              <div className="space-y-2 rounded-[18px] border border-hairline bg-surface-raised p-4">
+                <p className="text-[11px] font-semibold text-muted-ink">
+                  Target test / scholarship
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {SCHOLARSHIPS.map((item) => {
+                    const active = selectedScholarship === item;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic("tap", profile.haptics_enabled);
+                          setDraftScholarship(item);
+                        }}
+                        className={`rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+                          active
+                            ? "border-ink bg-ink text-paper"
+                            : "border-hairline bg-paper text-ink"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {studiesChanged && (
               <p className="rounded-[12px] bg-accent-tint px-3.5 py-2 text-[11px] font-semibold text-ink">
-                Updating school, department, or level will refresh the courses
-                shown on your dashboard.
+                {trackChanged
+                  ? "Switching your study track will update the courses, Quiz Arenas, and Home cards shown to you."
+                  : "Updating your study details will refresh the courses shown on your dashboard."}
               </p>
             )}
           </section>

@@ -7,7 +7,7 @@ const MATH_REGEX =
   /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$([^\s$](?:[^$]*[^\s$])?)\$(?!\d)/g;
 
 const TOKEN_REGEX =
-  /(Cn\(H2O\)n|C3H3O3-|NADP\+|NAD\+|Mg2\+|Mn2\+|Fe2\+|Fe3\+|Ca2\+|Zn2\+|Cu2\+|K\+|H\+|PPi|Pi|COO-|OH-|delta G°'|delta G|<=>|->|\b(?:[A-Z][a-z]?\d*){2,}\b|\b[A-Z][a-z]?\d+\b)/g;
+  /(Cn\(H2O\)n|C3H3O3-|NADP\+|NAD\+|Mg2\+|Mn2\+|Fe2\+|Fe3\+|Ca2\+|Zn2\+|Cu2\+|K\+|H\+|PPi|Pi|COO-|OH-|delta G°'|delta G|<=>|->|log\d+|[A-Za-z0-9)]\^(?:-?\d+|[a-z])|\b(?:[A-Z][a-z]?\d*){2,}\b|\b[A-Z][a-z]?\d+\b)/g;
 
 const FORMULA_PART_REGEX = /([A-Z][a-z]?)(\d*)/g;
 
@@ -149,6 +149,22 @@ function renderToken(token: string, key: number): React.ReactNode {
     case "->":
       return <span key={key}>&rarr;</span>;
     default:
+      if (/^log\d+$/i.test(token)) {
+        return (
+          <span key={key} className="math-expr">
+            log<sub>{token.slice(3)}</sub>
+          </span>
+        );
+      }
+      if (token.includes("^")) {
+        const [base, exp] = token.split("^");
+        return (
+          <span key={key} className="math-expr">
+            {base}
+            <sup>{exp}</sup>
+          </span>
+        );
+      }
       if (
         /\d/.test(token) &&
         !/^(G6P|F6P|G1P|R5P|E4P|F1P|Q\d+[a-z]?|C\d+|BCH|EEE|MTH|GET|ANA)$/i.test(

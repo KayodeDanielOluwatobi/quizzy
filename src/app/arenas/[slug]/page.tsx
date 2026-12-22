@@ -39,7 +39,6 @@ export default function ArenaRoomPage() {
   const [onlineCount, setOnlineCount] = useState(1);
 
   const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [msLeft, setMsLeft] = useState<{ roundId: string; ms: number } | null>(null);
   const [me, setMe] = useState<ArenaStanding | null>(null);
@@ -107,14 +106,16 @@ export default function ArenaRoomPage() {
     }
   }, [loading, user, router]);
 
+  const accessToken = session?.access_token;
+
   const loadRoom = useCallback(async () => {
-    if (!session?.access_token || !slug) return;
+    if (!accessToken || !slug) return;
     const request = ++requestRef.current;
     try {
       const res = await fetch(
         `/api/arena/room?slug=${encodeURIComponent(slug)}`,
         {
-          headers: { Authorization: `Bearer ${session.access_token}` },
+          headers: { Authorization: `Bearer ${accessToken}` },
         }
       );
       if (!res.ok) {
@@ -147,7 +148,7 @@ export default function ArenaRoomPage() {
       setErrorMsg("Network error loading room.");
       setFetching(false);
     }
-  }, [session?.access_token, slug]);
+  }, [accessToken, slug]);
 
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
@@ -156,13 +157,64 @@ export default function ArenaRoomPage() {
     return () => window.cancelAnimationFrame(raf);
   }, [loadRoom]);
 
-  // Subscribe to Realtime messages, scores, and room presence
+  const mergeMessage = useCallback(
+    (prev: ArenaMessage[], incoming: ArenaMessage): ArenaMessage[] => {
+      // Exact ID match replaces pending copy
+      const byIdIdx = prev.findIndex((m) => m.id === incoming.id);
+      if (byIdIdx >= 0) {
+        const next = prev.slice();
+        next[byIdIdx] = { ...incoming, pending: false };
+        return next;
+      }
+
+      // Reconcile optimistic or broadcast echo from same sender & text within 8s
+      if (incoming.kind === "chat" && incoming.user_id) {
+        const inTime = Date.parse(incoming.created_at) || Date.now();
+        const echoIdx = prev.findIndex((m) => {
+          if (m.kind !== "chat") return false;
+          if (!m.id.startsWith("temp-") && !m.id.startsWith("bc-")) return false;
+          if (m.user_id !== incoming.user_id || m.body !== incoming.body) return false;
+          const mTime = Date.parse(m.created_at) || inTime;
+          return Math.abs(inTime - mTime) < 8000;
+        });
+        if (echoIdx >= 0) {
+          const next = prev.slice();
+          next[echoIdx] = { ...incoming, pending: false };
+          return next;
+        }
+      }
+
+      return [...prev.slice(-49), incoming];
+    },
+    []
+  );
+
+  // Subscribe to Realtime broadcast (fast ~50ms), DB changes, scores, and room presence
   useEffect(() => {
     if (!room?.id || !user?.id) return;
 
     const channel = supabase
       .channel(`arena:${room.id}`, {
         config: { presence: { key: user.id } },
+      })
+      .on("broadcast", { event: "fast_chat" }, ({ payload }) => {
+        const fast = payload as {
+          tempId?: string;
+          user_id?: string;
+          handle?: string;
+          body?: string;
+          created_at?: string;
+        };
+        if (!fast?.body || !fast?.user_id || fast.user_id === user.id) return;
+        const msg: ArenaMessage = {
+          id: `bc-${fast.tempId || Date.now()}`,
+          user_id: fast.user_id,
+          handle: fast.handle || "Scholar",
+          body: fast.body,
+          kind: "chat",
+          created_at: fast.created_at || new Date().toISOString(),
+        };
+        setMessages((prev) => mergeMessage(prev, msg));
       })
       .on(
         "postgres_changes",
@@ -174,10 +226,8 @@ export default function ArenaRoomPage() {
         },
         (payload) => {
           const msg = payload.new as ArenaMessage;
-          setMessages((prev) =>
-            prev.some((m) => m.id === msg.id) ? prev : [...prev.slice(-49), msg]
-          );
-          if (msg.kind === "bot_winner" || msg.kind === "bot_question") {
+          setMessages((prev) => mergeMessage(prev, msg));
+          if (msg.kind === "bot_winner") {
             void loadRoom();
           }
         }
@@ -230,7 +280,7 @@ export default function ArenaRoomPage() {
       setTypingHandles([]);
       void supabase.removeChannel(channel);
     };
-  }, [room?.id, user?.id, myHandle, loadRoom]);
+  }, [room?.id, user?.id, myHandle, loadRoom, mergeMessage]);
 
   // Countdown synced to the server clock, not the phone's clock.
   useEffect(() => {
@@ -291,22 +341,51 @@ export default function ArenaRoomPage() {
   }, []);
 
   useEffect(() => {
-    if (view === "chat") scrollToBottom("auto");
-    else feedRef.current?.scrollTo({ top: 0 });
+    if (view === "chat") {
+      const raf = window.requestAnimationFrame(() => scrollToBottom("auto"));
+      return () => window.cancelAnimationFrame(raf);
+    }
+    feedRef.current?.scrollTo({ top: 0 });
   }, [view, scrollToBottom]);
 
   const submitGuess = async (text: string) => {
     const cleaned = text.trim();
-    if (!cleaned || sending || !session?.access_token) return;
+    if (!cleaned || !session?.access_token || !user?.id) return;
     clearTyping();
     triggerHaptic("tap", haptics);
-    setSending(true);
     setErrorMsg(null);
     setInput("");
-    // Put a rejected message back, unless the student already typed something new.
-    const restore = () => {
-      setInput((current) => current || text);
+
+    // 0ms optimistic bubble on the right with single check
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nowIso = new Date().toISOString();
+    const optimisticMsg: ArenaMessage = {
+      id: tempId,
+      user_id: user.id,
+      handle: myHandle,
+      body: cleaned,
+      kind: "chat",
+      created_at: nowIso,
+      pending: true,
     };
+    setMessages((prev) => [...prev.slice(-49), optimisticMsg]);
+    scrollToBottom();
+
+    // Instant peer broadcast (~50ms) over Realtime WebSocket
+    if (channelRef.current) {
+      void channelRef.current.send({
+        type: "broadcast",
+        event: "fast_chat",
+        payload: {
+          tempId,
+          user_id: user.id,
+          handle: myHandle,
+          body: cleaned,
+          created_at: nowIso,
+        },
+      });
+    }
+
     const roundId = round?.id || "";
 
     try {
@@ -321,20 +400,41 @@ export default function ArenaRoomPage() {
       const data = (await res.json().catch(() => ({}))) as {
         won?: boolean;
         error?: string;
+        message?: ArenaMessage | null;
+        winnerMessage?: ArenaMessage | null;
         nextRound?: ArenaRound | null;
+        nextQuestionMessage?: ArenaMessage | null;
       };
       if (!res.ok) {
-        restore();
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        setInput((current) => current || text);
         setErrorMsg(data.error || "Could not send.");
-      } else if (data.won) {
+        return;
+      }
+
+      // Confirm bubble (✓ -> ✓✓) and append bot replies immediately if won
+      setMessages((prev) => {
+        let next = prev;
+        if (data.message) {
+          next = next.some((m) => m.id === data.message!.id)
+            ? next.filter((m) => m.id !== tempId)
+            : next.map((m) => (m.id === tempId ? { ...data.message!, pending: false } : m));
+        } else {
+          next = next.map((m) => (m.id === tempId ? { ...m, pending: false } : m));
+        }
+        if (data.winnerMessage) next = mergeMessage(next, data.winnerMessage);
+        if (data.nextQuestionMessage) next = mergeMessage(next, data.nextQuestionMessage);
+        return next;
+      });
+
+      if (data.won) {
         triggerHaptic("correct", haptics);
         if (data.nextRound) setRound(data.nextRound);
       }
     } catch {
-      restore();
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setInput((current) => current || text);
       setErrorMsg("Network error. Your message did not send.");
-    } finally {
-      setSending(false);
     }
   };
 
@@ -368,8 +468,8 @@ export default function ArenaRoomPage() {
       style={viewport ? { top: viewport.offsetTop, height: viewport.height } : { top: 0, height: "100dvh" }}
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
     >
-      {/* Compact WhatsApp-style header */}
-      <header className="mx-auto w-full max-w-md shrink-0 border-b border-hairline bg-paper px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      {/* Full-width WhatsApp-style header */}
+      <header className="w-full shrink-0 border-b border-hairline bg-paper px-2 py-1.5 pt-[max(0.4rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -419,9 +519,9 @@ export default function ArenaRoomPage() {
         </div>
       </header>
 
-      {/* Slim live round countdown bar (zero question duplication, zero clickable buttons) */}
+      {/* Slim live round countdown bar (full width) */}
       {round && secondsLeft != null && (
-        <div className="mx-auto w-full max-w-md shrink-0 border-b border-hairline bg-surface px-4 py-1.5">
+        <div className="w-full shrink-0 border-b border-hairline bg-surface px-3 py-1">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="text-muted-ink">
               {roundNumber ? `Round #${roundNumber}` : "Live round"}
@@ -444,8 +544,8 @@ export default function ArenaRoomPage() {
         </div>
       )}
 
-      {/* WhatsApp-style chat canvas */}
-      <div className="arena-whatsapp-bg relative mx-auto min-h-0 w-full max-w-md flex-1">
+      {/* Full-width WhatsApp-style chat canvas */}
+      <div className="arena-whatsapp-bg relative min-h-0 w-full flex-1">
         <div
           ref={attachFeed}
           data-view={view}
@@ -462,10 +562,12 @@ export default function ArenaRoomPage() {
             }
             lastTopRef.current = el.scrollTop;
           }}
-          className="custom-scrollbar h-full overflow-y-auto overscroll-contain px-3 py-3"
+          className="custom-scrollbar h-full w-full overflow-y-auto overscroll-contain px-2 py-2 sm:px-5"
         >
           {view === "board" ? (
-            <Leaderboard scores={scores} me={me} myId={user.id} myHandle={myHandle} onBack={() => setView("chat")} />
+            <div className="mx-auto w-full max-w-md py-2">
+              <Leaderboard scores={scores} me={me} myId={user.id} myHandle={myHandle} onBack={() => setView("chat")} />
+            </div>
           ) : (
             <ChatFeed messages={messages} myId={user.id} myHandle={myHandle} />
           )}
@@ -481,7 +583,7 @@ export default function ArenaRoomPage() {
         )}
       </div>
 
-      <footer className="mx-auto w-full max-w-md shrink-0 border-t border-hairline bg-paper px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <footer className="w-full shrink-0 border-t border-hairline bg-paper px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4">
         {view === "chat" && <TypingBar handles={typingHandles} />}
         {errorMsg && (
           <p role="alert" className="mb-2 rounded-2xl bg-danger-tint px-3 py-2 text-xs font-bold text-danger">
@@ -514,13 +616,13 @@ export default function ArenaRoomPage() {
             />
             <button
               type="submit"
-              disabled={sending || !input.trim()}
+              disabled={!input.trim()}
               // Sending must not close the keyboard between guesses.
               onMouseDown={(e) => e.preventDefault()}
               aria-label="Send answer"
               className="accent-transition flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent active:scale-90 disabled:opacity-45"
             >
-              <HugeiconsIcon icon={sending ? Loading03Icon : SentIcon} size={20} className={sending ? "animate-spin" : undefined} />
+              <HugeiconsIcon icon={SentIcon} size={20} />
             </button>
           </form>
         )}

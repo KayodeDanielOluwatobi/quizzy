@@ -27,11 +27,11 @@ export function buildWhatsAppParentPayUrl(params?: {
   planLabel?: string | null;
   priceText?: string | null;
 }): string {
-  const name = params?.name?.trim() || "me";
-  const track = params?.trackLabel?.trim() || "my exam prep";
+  const rawTrack = (params?.trackLabel || "my exams").trim();
+  const track = rawTrack.replace(/\s+prep$/i, "") || "my exams";
   const plan = params?.planLabel?.trim() || "the 3-month Sability Pro pass";
   const price = params?.priceText?.trim() ? ` (${params.priceText.trim()})` : "";
-  const text = `Hi! I'm using ${APP_NAME} to prepare for ${track}. Could you help support ${name} with ${plan}${price}? It unlocks unlimited CBT mocks, full explanations, and ad-free studying.`;
+  const text = `Good day! I've been using ${APP_NAME} to prepare for ${track}, and it's really helping me study. Please, could you help me get ${plan}${price}? It unlocks unlimited CBT mock exams, full explanations, and ad-free practice. Thank you so much! 🙏`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 

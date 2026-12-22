@@ -87,6 +87,9 @@ export default function OnboardingPage() {
   const [draftAccentColor, setAccentColor] = useState<string | null>(null);
   const [inviteCodeInput, setInviteCodeInput] = useState("");
   const [saving, setSaving] = useState(false);
+  const [selectedOnboardingPlan, setSelectedOnboardingPlan] = useState<
+    "quarterly" | "monthly"
+  >("quarterly");
 
   // Step 3 Welcome Stage state
   const [checkingCourses, setCheckingCourses] = useState(false);
@@ -1268,42 +1271,99 @@ export default function OnboardingPage() {
                 ))}
               </div>
 
-              <div className="rounded-[20px] border border-ink bg-accent-tint/70 p-4">
-                <div className="flex items-end justify-between gap-3">
-                  <div>
-                    <span className="inline-block rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold text-on-accent">
-                      3-Month Pass · Best Value
-                    </span>
-                    <p className="mt-1.5 font-display text-3xl font-extrabold leading-none text-ink">
-                      $2.50
-                    </p>
-                  </div>
-                  <p className="text-right text-xs font-bold text-ink/80 tabular-nums">
-                    ~₦{(Math.round((2.5 * usdNgnRate) / 50) * 50).toLocaleString("en-NG")}
-                    <br />
-                    <span className="text-[10px] font-semibold text-muted-ink">
-                      Save 17%
-                    </span>
-                  </p>
-                </div>
-              </div>
+              {(() => {
+                const quarterNaira = (
+                  Math.round((2.5 * usdNgnRate) / 50) * 50
+                ).toLocaleString("en-NG");
+                const monthNaira = (
+                  Math.round((1 * usdNgnRate) / 50) * 50
+                ).toLocaleString("en-NG");
+                const isQuarter = selectedOnboardingPlan === "quarterly";
+                return (
+                  <>
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOnboardingPlan("quarterly")}
+                        className={`w-full rounded-[20px] border p-4 text-left transition-colors ${
+                          isQuarter
+                            ? "border-ink bg-accent-tint/70"
+                            : "border-hairline bg-surface-raised"
+                        }`}
+                      >
+                        <div className="flex items-end justify-between gap-3">
+                          <div>
+                            <span className="inline-block rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold text-on-accent">
+                              3-Month Pass · Best Value
+                            </span>
+                            <p className="mt-1.5 font-display text-3xl font-extrabold leading-none text-ink">
+                              $2.50
+                            </p>
+                          </div>
+                          <div className="text-right tabular-nums">
+                            <p className="font-display text-base font-extrabold text-ink">
+                              ~₦{quarterNaira}
+                            </p>
+                            <p className="text-[11px] font-semibold text-muted-ink">
+                              Save 17%
+                            </p>
+                          </div>
+                        </div>
+                      </button>
 
-              <a
-                href={buildWhatsAppParentPayUrl({
-                  name: displayFirstName,
-                  trackLabel:
-                    studyTrack === "secondary"
-                      ? "JAMB / WAEC prep"
-                      : `${school} exams`,
-                  planLabel: "the 3-month Sability Pro pass",
-                  priceText: `$2.50 / ~₦${(Math.round((2.5 * usdNgnRate) / 50) * 50).toLocaleString("en-NG")}`,
-                })}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex w-full items-center justify-center rounded-full border border-hairline bg-surface-raised py-3 text-xs font-extrabold text-ink transition-colors hover:bg-chip"
-              >
-                Ask a Parent or Sponsor on WhatsApp
-              </a>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOnboardingPlan("monthly")}
+                        className={`w-full rounded-[20px] border p-4 text-left transition-colors ${
+                          !isQuarter
+                            ? "border-ink bg-accent-tint/70"
+                            : "border-hairline bg-surface-raised"
+                        }`}
+                      >
+                        <div className="flex items-end justify-between gap-3">
+                          <div>
+                            <span className="inline-block rounded-full bg-chip px-2 py-0.5 text-[10px] font-extrabold text-ink">
+                              1-Month Pass
+                            </span>
+                            <p className="mt-1.5 font-display text-3xl font-extrabold leading-none text-ink">
+                              $1
+                            </p>
+                          </div>
+                          <div className="text-right tabular-nums">
+                            <p className="font-display text-base font-extrabold text-ink">
+                              ~₦{monthNaira}
+                            </p>
+                            <p className="text-[11px] font-semibold text-muted-ink">
+                              per month
+                            </p>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+
+                    <a
+                      href={buildWhatsAppParentPayUrl({
+                        name: displayFirstName,
+                        trackLabel:
+                          studyTrack === "secondary"
+                            ? "JAMB / WAEC"
+                            : `${school} exams`,
+                        planLabel: isQuarter
+                          ? "the 3-month Sability Pro pass"
+                          : "the 1-month Sability Pro pass",
+                        priceText: isQuarter
+                          ? `$2.50 / ~₦${quarterNaira}`
+                          : `$1 / ~₦${monthNaira}`,
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex w-full items-center justify-center rounded-full border border-hairline bg-surface-raised py-3 text-xs font-extrabold text-ink transition-colors hover:bg-chip"
+                    >
+                      Ask a Parent or Sponsor on WhatsApp
+                    </a>
+                  </>
+                );
+              })()}
 
               <button
                 type="button"

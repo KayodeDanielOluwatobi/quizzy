@@ -36,6 +36,7 @@ export interface ArenaMessage {
     xp?: number;
   } | null;
   created_at: string;
+  pending?: boolean;
 }
 
 export interface ArenaScore {

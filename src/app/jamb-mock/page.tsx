@@ -11,6 +11,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
+import { ChemText } from "@/components/ChemText";
 import { LegalBackButton } from "@/components/LegalBackButton";
 import { supabase } from "@/lib/supabase";
 import { buildWhatsAppParentPayUrl, getCourseMeta } from "@/lib/brand";
@@ -473,7 +474,7 @@ export default function JambMockPage() {
               >
                 <p className="text-sm font-bold leading-snug text-ink">
                   <span className="mr-1.5 text-muted-ink">{qIdx + 1}.</span>
-                  {q.question}
+                  <ChemText text={q.question} />
                 </p>
                 <div className="space-y-2">
                   {q.options.map((opt) => {
@@ -492,7 +493,9 @@ export default function JambMockPage() {
                             : "border-hairline bg-paper text-ink hover:border-ink/30"
                         }`}
                       >
-                        <span>{opt}</span>
+                        <span>
+                          <ChemText text={opt} />
+                        </span>
                         {selected && (
                           <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent">
                             <HugeiconsIcon icon={Tick02Icon} size={10} />
