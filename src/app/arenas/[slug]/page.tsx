@@ -5,71 +5,60 @@ import { useParams, useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
-  Award01Icon,
   Loading03Icon,
   SentIcon,
-  UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
-
-interface ArenaRoom {
-  id: string;
-  slug: string;
-  name: string;
-  mode: "type" | "mcq" | "mixed";
-}
-
-interface ArenaRound {
-  id: string;
-  question_text: string;
-  mode: "type" | "mcq";
-  options: string[] | null;
-  starts_at: string;
-  ends_at: string;
-  status: string;
-}
-
-interface ArenaMessage {
-  id: string;
-  user_id: string | null;
-  handle: string;
-  body: string;
-  kind: string;
-  created_at: string;
-}
-
-interface ArenaScore {
-  user_id: string;
-  handle: string;
-  points: number;
-  wins: number;
-}
-
-const LETTERS = ["A", "B", "C", "D"] as const;
+import { ChatFeed } from "@/components/arenas/ChatFeed";
+import { HandleSheet } from "@/components/arenas/HandleSheet";
+import { Leaderboard } from "@/components/arenas/Leaderboard";
+import { QuestionCard } from "@/components/arenas/QuestionCard";
+import { TypingBar } from "@/components/arenas/TypingBar";
+import { useVisualViewport } from "@/components/arenas/useVisualViewport";
+import {
+  LETTERS,
+  type ArenaMessage,
+  type ArenaRoom,
+  type ArenaRound,
+  type ArenaScore,
+  type ArenaStanding,
+} from "@/components/arenas/types";
 
 export default function ArenaRoomPage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug || "");
   const router = useRouter();
-  const { user, session, profile, loading } = useAuth();
+  const { user, session, profile, loading, refreshProfile } = useAuth();
 
   const [room, setRoom] = useState<ArenaRoom | null>(null);
   const [round, setRound] = useState<ArenaRound | null>(null);
   const [messages, setMessages] = useState<ArenaMessage[]>([]);
   const [scores, setScores] = useState<ArenaScore[]>([]);
   const [fetching, setFetching] = useState(true);
-  const [showScores, setShowScores] = useState(false);
+  const [view, setView] = useState<"chat" | "board">("chat");
   const [onlineCount, setOnlineCount] = useState(1);
 
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [msLeft, setMsLeft] = useState<{ roundId: string; ms: number } | null>(null);
+  const [me, setMe] = useState<ArenaStanding | null>(null);
+  const [roundNumber, setRoundNumber] = useState<number | null>(null);
+  const [winner, setWinner] = useState<{ handle: string; mine: boolean } | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [wrong, setWrong] = useState<{ roundId: string; picks: number[] }>({ roundId: "", picks: [] });
+  const [hasUnread, setHasUnread] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const viewport = useVisualViewport();
   const [typingHandles, setTypingHandles] = useState<string[]>([]);
 
-  const endRef = useRef<HTMLDivElement>(null);
+  const feedRef = useRef<HTMLDivElement>(null);
+  const atBottomRef = useRef(true);
+  const lastTopRef = useRef(0);
+  const clockOffsetRef = useRef(0);
+  const requestRef = useRef(0);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const isTypingRef = useRef(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -125,6 +114,7 @@ export default function ArenaRoomPage() {
 
   const loadRoom = useCallback(async () => {
     if (!session?.access_token || !slug) return;
+    const request = ++requestRef.current;
     try {
       const res = await fetch(
         `/api/arena/room?slug=${encodeURIComponent(slug)}`,
@@ -142,7 +132,17 @@ export default function ArenaRoomPage() {
         round: ArenaRound | null;
         messages: ArenaMessage[];
         scores: ArenaScore[];
+        me?: ArenaStanding | null;
+        roundNumber?: number | null;
+        serverTime?: string;
       };
+      // A slower, older response must not overwrite a newer one.
+      if (request !== requestRef.current) return;
+      if (data.serverTime) {
+        clockOffsetRef.current = Date.parse(data.serverTime) - Date.now();
+      }
+      setMe(data.me ?? null);
+      setRoundNumber(data.roundNumber ?? null);
       setRoom(data.room);
       setRound(data.round);
       setMessages(data.messages || []);
@@ -182,6 +182,10 @@ export default function ArenaRoomPage() {
           setMessages((prev) =>
             prev.some((m) => m.id === msg.id) ? prev : [...prev.slice(-49), msg]
           );
+          if (msg.kind === "bot_winner") {
+            const handle = msg.meta?.winner_handle ?? "Someone";
+            setWinner({ handle, mine: handle === myHandle });
+          }
           if (msg.kind === "bot_winner" || msg.kind === "bot_question") {
             void loadRoom();
           }
@@ -237,34 +241,89 @@ export default function ArenaRoomPage() {
     };
   }, [room?.id, user?.id, myHandle, loadRoom]);
 
-  // Countdown timer synced to round.ends_at
+  // Countdown synced to the server clock, not the phone's clock.
   useEffect(() => {
     if (!round?.ends_at) return;
     const endMs = Date.parse(round.ends_at);
+    let lastReload = 0;
     const tick = () => {
-      const rem = Math.max(0, Math.ceil((endMs - Date.now()) / 1000));
-      setSecondsLeft(rem);
-      if (rem === 0) {
+      const now = Date.now();
+      const ms = Math.max(0, endMs - (now + clockOffsetRef.current));
+      setMsLeft({ roundId: round.id, ms });
+      if (ms === 0 && now - lastReload > 2500) {
+        lastReload = now;
         void loadRoom();
       }
     };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [round?.ends_at, loadRoom]);
+    const first = window.requestAnimationFrame(tick);
+    const id = setInterval(tick, 200);
+    return () => {
+      window.cancelAnimationFrame(first);
+      clearInterval(id);
+    };
+  }, [round?.id, round?.ends_at, loadRoom]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
+    if (!winner) return;
+    const id = setTimeout(() => setWinner(null), 3000);
+    return () => clearTimeout(id);
+  }, [winner]);
 
-  const submitGuess = async (text: string) => {
+  useEffect(() => {
+    if (!errorMsg) return;
+    const id = setTimeout(() => setErrorMsg(null), 3500);
+    return () => clearTimeout(id);
+  }, [errorMsg]);
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const el = feedRef.current;
+    if (!el) return;
+    atBottomRef.current = true;
+    setHasUnread(false);
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  }, []);
+
+  // Keyed on the last message id: the list length stops growing at its cap.
+  const lastMessage = messages[messages.length - 1];
+  useEffect(() => {
+    if (view !== "chat" || !lastMessage?.id) return;
+    const id = window.requestAnimationFrame(() => {
+      if (atBottomRef.current || lastMessage.user_id === user?.id) scrollToBottom();
+      else setHasUnread(true);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [lastMessage?.id, lastMessage?.user_id, user?.id, view, scrollToBottom]);
+
+  // Stay pinned to the newest message when the keyboard or question card resizes the feed.
+  const attachFeed = useCallback((el: HTMLDivElement | null) => {
+    feedRef.current = el;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current && el.dataset.view === "chat") el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (view === "chat") scrollToBottom("auto");
+    else feedRef.current?.scrollTo({ top: 0 });
+  }, [view, scrollToBottom]);
+
+  const submitGuess = async (text: string, optionIndex: number | null = null) => {
     const cleaned = text.trim();
     if (!cleaned || sending || !session?.access_token) return;
     clearTyping();
     triggerHaptic("tap", haptics);
     setSending(true);
+    setPicked(optionIndex);
     setErrorMsg(null);
-    setInput("");
+    if (optionIndex === null) setInput("");
+    // Put a rejected message back, unless the student already typed something new.
+    const restore = () => {
+      if (optionIndex === null) setInput((current) => current || text);
+    };
+    const roundId = round?.id || "";
 
     try {
       const res = await fetch("/api/arena/submit", {
@@ -273,28 +332,35 @@ export default function ArenaRoomPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify({
-          slug,
-          roundId: round?.id || "",
-          text: cleaned,
-        }),
+        body: JSON.stringify({ slug, roundId, text: cleaned }),
       });
       const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
         won?: boolean;
+        alreadyWon?: boolean;
+        expired?: boolean;
         error?: string;
         nextRound?: ArenaRound | null;
       };
       if (!res.ok) {
+        restore();
         setErrorMsg(data.error || "Could not send.");
       } else if (data.won) {
         triggerHaptic("correct", haptics);
+        setWinner({ handle: myHandle, mine: true });
         if (data.nextRound) setRound(data.nextRound);
+      } else if (optionIndex !== null && !data.alreadyWon && !data.expired) {
+        triggerHaptic("wrong", haptics);
+        setWrong((prev) => ({
+          roundId,
+          picks: prev.roundId === roundId ? [...prev.picks, optionIndex] : [optionIndex],
+        }));
       }
     } catch {
-      setErrorMsg("Network error.");
+      restore();
+      setErrorMsg("Network error. Your message did not send.");
     } finally {
       setSending(false);
+      setPicked(null);
     }
   };
 
@@ -310,265 +376,167 @@ export default function ArenaRoomPage() {
     );
   }
 
+  const myScore = scores.find((s) => s.user_id === user.id);
+  const myRank = myScore ? scores.indexOf(myScore) + 1 : me?.rank;
+  const keyboardOpen = Boolean(viewport && viewport.height < 560);
+  const needsHandle = !profile?.username;
+
   return (
-    <div className="flex h-[100dvh] flex-col bg-paper text-ink">
-      {/* Header */}
-      <header className="mx-auto flex w-full max-w-md shrink-0 items-center justify-between gap-2 border-b border-hairline bg-paper px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+    <div
+      style={viewport ? { top: viewport.offsetTop, height: viewport.height } : { top: 0, height: "100dvh" }}
+      className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
+    >
+      <header className="mx-auto w-full max-w-md shrink-0 px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => router.push("/arenas")}
+            onClick={() => router.replace("/arenas")}
             aria-label="Back to arenas"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink active:scale-95"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised active:scale-95"
           >
             <HugeiconsIcon icon={ArrowLeft01Icon} size={20} />
           </button>
-          <div className="min-w-0">
-            <h1 className="truncate font-display text-base font-extrabold text-ink">
-              {room?.name || "Quiz Arena"}
-            </h1>
-            <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-ink">
-              <HugeiconsIcon icon={UserGroupIcon} size={12} className="text-accent" />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-display text-lg leading-tight font-extrabold">{room?.name || "Quiz Arena"}</h1>
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-ink tabular-nums">
+              <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-accent" />
               {onlineCount} playing now
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowScores((s) => !s)}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-extrabold transition-colors ${
-            showScores
-              ? "border-ink bg-ink text-paper"
-              : "border-hairline bg-surface-raised text-ink"
-          }`}
-        >
-          <HugeiconsIcon icon={Award01Icon} size={14} />
-          <span>Board</span>
-        </button>
+        {/* Tabs step aside while typing with the keyboard up, to keep the feed visible. */}
+        <div role="group" aria-label="Room view" className={`mt-2 grid-cols-2 gap-1 rounded-full bg-chip p-1 ${keyboardOpen && view === "chat" ? "hidden" : "grid"}`}>
+          {(["chat", "board"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              aria-pressed={view === tab}
+              onClick={() => setView(tab)}
+              className={`flex min-h-11 items-center justify-center gap-2 rounded-full text-sm font-extrabold ${
+                view === tab ? "bg-surface-raised text-ink shadow-sm" : "text-muted-ink"
+              }`}
+            >
+              {tab === "chat" ? "Chat" : "Board"}
+              {tab === "board" && myRank ? (
+                <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] text-on-accent tabular-nums">
+                  #{myRank} · {myScore?.points ?? me?.points} pts
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
       </header>
 
-      {/* Pinned Live Bot Question Card */}
-      {round && (
-        <div className="mx-auto w-full max-w-md shrink-0 px-4 pt-3">
-          <div className="rounded-[18px] border border-accent/35 bg-surface-raised p-3.5 shadow-xs">
-            <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wider">
-              <span className="text-accent">
-                Sability Bot · {round.mode === "mcq" ? "Speed MCQ" : "Fast-Type"}
-              </span>
-              <span className="rounded-full bg-chip px-2 py-0.5 tabular-nums text-ink">
-                {secondsLeft}s left
-              </span>
-            </div>
-            <p className="mt-1.5 text-sm font-extrabold leading-snug text-ink">
-              {round.question_text}
-            </p>
-            {round.mode === "mcq" && Array.isArray(round.options) && (
-              <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-                {round.options.slice(0, 4).map((opt, idx) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={sending}
-                    onClick={() => void submitGuess(LETTERS[idx])}
-                    className="truncate rounded-[10px] border border-hairline bg-paper px-2.5 py-2 text-left text-xs font-bold text-ink transition-colors hover:border-accent hover:bg-accent-tint/50 active:scale-[0.98]"
-                  >
-                    <span className="mr-1.5 text-accent">{LETTERS[idx]}.</span>
-                    {opt}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+      {round && msLeft?.roundId === round.id && (
+        <div className={`mx-auto w-full max-w-md shrink-0 overflow-y-auto px-3 pt-2 ${keyboardOpen ? "max-h-[48%]" : "max-h-[58%]"}`}>
+          <QuestionCard
+            round={round}
+            roundNumber={roundNumber}
+            msLeft={msLeft.ms}
+            sending={sending || needsHandle}
+            pickedIndex={picked}
+            wrongPicks={wrong.roundId === round.id ? wrong.picks : []}
+            winner={winner}
+            compact={view === "board" || keyboardOpen}
+            onExpand={view === "board" ? () => setView("chat") : undefined}
+            onPick={(index) => void submitGuess(LETTERS[index], index)}
+          />
         </div>
       )}
 
-      {/* Main Feed or Scoreboard */}
-      <div className="custom-scrollbar mx-auto min-h-0 w-full max-w-md flex-1 overflow-y-auto px-4 py-3">
-        {showScores ? (
-          <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-ink">
-              Room leaders
-            </p>
-            {scores.length === 0 ? (
-              <p className="py-8 text-center text-xs text-muted-ink">
-                No wins yet. Answer the question above to take #1!
-              </p>
-            ) : (
-              scores.map((s, idx) => (
-                <div
-                  key={s.user_id}
-                  className={`flex items-center justify-between rounded-[14px] px-3.5 py-2.5 ${
-                    s.user_id === user.id
-                      ? "border border-accent/40 bg-accent-tint/55"
-                      : "border border-hairline bg-surface-raised"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-5 text-center text-xs font-extrabold tabular-nums text-muted-ink">
-                      {idx + 1}
-                    </span>
-                    <span className="text-xs font-extrabold text-ink">
-                      {s.handle}
-                    </span>
-                  </div>
-                  <span className="text-xs font-extrabold tabular-nums text-ink">
-                    {s.points} pts · {s.wins} {s.wins === 1 ? "win" : "wins"}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {messages.map((msg) => {
-              const isMine = msg.user_id === user.id;
-              const isWinner = msg.kind === "bot_winner";
-              const isTimeout = msg.kind === "bot_timeout";
-              const isQuestion = msg.kind === "bot_question";
-
-              if (isWinner) {
-                return (
-                  <div
-                    key={msg.id}
-                    className="rounded-[14px] border border-accent/35 bg-accent-tint/55 px-3.5 py-2.5 text-xs font-bold leading-relaxed text-ink"
-                  >
-                    {msg.body}
-                  </div>
-                );
-              }
-              if (isTimeout || isQuestion) {
-                return (
-                  <div
-                    key={msg.id}
-                    className="rounded-[14px] bg-chip/70 px-3.5 py-2 text-[11px] font-semibold leading-relaxed text-muted-ink"
-                  >
-                    <span className="font-extrabold text-ink">Bot: </span>
-                    {msg.body}
-                  </div>
-                );
-              }
-
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex ${isMine ? "justify-end" : "justify-start"}`}
-                >
-                  <div
-                    className={`max-w-[82%] rounded-[16px] px-3.5 py-2 text-xs ${
-                      isMine
-                        ? "bg-ink text-paper"
-                        : "border border-hairline bg-surface-raised text-ink"
-                    }`}
-                  >
-                    <p
-                      className={`text-[10px] font-bold ${
-                        isMine ? "text-paper/65" : "text-accent"
-                      }`}
-                    >
-                      {isMine ? "You" : msg.handle}
-                    </p>
-                    <p className="mt-0.5 font-semibold break-words">
-                      {msg.body}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-            <div ref={endRef} />
-          </div>
+      <div className="relative mx-auto min-h-0 w-full max-w-md flex-1">
+        <div
+          ref={attachFeed}
+          data-view={view}
+          onScroll={(e) => {
+            if (view !== "chat") return;
+            const el = e.currentTarget;
+            // Only an upward scroll unpins, so our own smooth scroll never does.
+            const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            if (nearBottom) {
+              atBottomRef.current = true;
+              setHasUnread(false);
+            } else if (el.scrollTop < lastTopRef.current) {
+              atBottomRef.current = false;
+            }
+            lastTopRef.current = el.scrollTop;
+          }}
+          className="custom-scrollbar h-full overflow-y-auto overscroll-contain px-3 py-3"
+        >
+          {view === "board" ? (
+            <Leaderboard scores={scores} me={me} myId={user.id} myHandle={myHandle} onBack={() => setView("chat")} />
+          ) : (
+            <ChatFeed messages={messages} myId={user.id} myHandle={myHandle} />
+          )}
+        </div>
+        {view === "chat" && hasUnread && (
+          <button
+            type="button"
+            onClick={() => scrollToBottom()}
+            className="absolute bottom-2 left-1/2 min-h-11 -translate-x-1/2 rounded-full bg-ink px-4 text-xs font-extrabold text-paper"
+          >
+            New messages ↓
+          </button>
         )}
       </div>
 
-      {/* Input Bar */}
-      <footer className="mx-auto w-full max-w-md shrink-0 border-t border-hairline bg-paper px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {!showScores && typingHandles.length > 0 && (() => {
-          const isAggressive = typingHandles.length >= 3;
-          const label =
-            typingHandles.length === 1
-              ? `${typingHandles[0]} is typing`
-              : typingHandles.length === 2
-                ? `${typingHandles[0]} and ${typingHandles[1]} are typing`
-                : `${typingHandles.length} people are typing aggressively`;
-          const delays = isAggressive ? [0, 90, 180] : [0, 140, 280];
-
-          return (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mb-2 flex items-center gap-2 px-1"
-            >
-              <span
-                aria-hidden="true"
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 ${
-                  isAggressive
-                    ? "border-accent/40 bg-accent-tint/60"
-                    : "border-hairline bg-surface-raised"
-                }`}
-              >
-                {delays.map((delayMs) => (
-                  <span
-                    key={delayMs}
-                    style={{ animationDelay: `${delayMs}ms` }}
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isAggressive
-                        ? "sability-typing-dot-aggressive bg-accent"
-                        : "sability-typing-dot bg-muted-ink"
-                    }`}
-                  />
-                ))}
-              </span>
-              <span
-                className={`truncate text-[11px] ${
-                  isAggressive
-                    ? "font-extrabold text-accent"
-                    : "font-semibold text-muted-ink"
-                }`}
-              >
-                {label}
-              </span>
-            </div>
-          );
-        })()}
+      <footer className="mx-auto w-full max-w-md shrink-0 border-t border-hairline bg-paper px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {view === "chat" && <TypingBar handles={typingHandles} />}
         {errorMsg && (
-          <p className="mb-2 text-[11px] font-semibold text-danger">
+          <p role="alert" className="mb-2 rounded-2xl bg-danger-tint px-3 py-2 text-xs font-bold text-danger">
             {errorMsg}
           </p>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submitGuess(input);
-          }}
-          className="flex items-center gap-2"
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => handleInputChange(e.target.value)}
-            onBlur={clearTyping}
-            placeholder={
-              round?.mode === "mcq"
-                ? "Tap A/B/C/D above or type a message..."
-                : "Type your fast answer..."
-            }
-            maxLength={140}
-            className="min-w-0 flex-1 rounded-full border border-hairline bg-surface-raised px-4 py-3 text-base font-medium text-ink placeholder:text-muted-ink focus:border-ink focus:outline-none sm:text-sm"
-          />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            aria-label="Send answer"
-            className="accent-transition flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-45"
-          >
-            <HugeiconsIcon
-              icon={sending ? Loading03Icon : SentIcon}
-              size={18}
-              className={sending ? "animate-spin" : undefined}
-            />
+        {needsHandle ? (
+          <button type="button" onClick={() => setSheetOpen(true)} className="min-h-12 w-full rounded-full bg-accent text-sm font-extrabold text-on-accent">
+            Claim your @handle to play
           </button>
-        </form>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitGuess(input);
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => handleInputChange(e.target.value)}
+              onBlur={clearTyping}
+              aria-label="Your answer or message"
+              placeholder={round?.mode === "mcq" ? "Tap A/B/C/D above or type a message..." : "Type your fast answer..."}
+              maxLength={140}
+              autoComplete="off"
+              enterKeyHint="send"
+              className="min-h-12 min-w-0 flex-1 rounded-full border-2 border-hairline bg-surface-raised px-4 text-base font-semibold text-ink placeholder:text-[13px] placeholder:text-muted-ink focus:border-accent focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              // Sending must not close the keyboard between guesses.
+              onMouseDown={(e) => e.preventDefault()}
+              aria-label="Send answer"
+              className="accent-transition flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent active:scale-90 disabled:opacity-45"
+            >
+              <HugeiconsIcon icon={sending ? Loading03Icon : SentIcon} size={20} className={sending ? "animate-spin" : undefined} />
+            </button>
+          </form>
+        )}
       </footer>
+
+      <HandleSheet
+        open={sheetOpen}
+        initial={(profile?.preferred_name ?? "").slice(0, 14)}
+        token={session?.access_token}
+        submitLabel="Save and play"
+        onClose={() => setSheetOpen(false)}
+        onSaved={async () => {
+          await refreshProfile();
+          setSheetOpen(false);
+        }}
+      />
     </div>
   );
 }

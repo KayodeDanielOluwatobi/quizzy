@@ -64,13 +64,13 @@ export function FeedbackSheet({
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
       className="fixed bottom-3 left-1/2 z-30 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2"
     >
-      {/* Warm ambient glow behind glass sheet */}
+      {/* Subtle ambient glow behind glass sheet */}
       <div
-        className="pointer-events-none absolute -inset-4 -z-10 rounded-[36px] blur-2xl opacity-70"
+        className="feedback-sheet-glow pointer-events-none absolute -inset-2 -z-10 rounded-[32px] blur-xl"
         style={{
           background: isCorrect
             ? "var(--accent-glow)"
-            : "rgba(255, 106, 43, 0.34)",
+            : "rgba(255, 106, 43, 0.22)",
         }}
         aria-hidden="true"
       />

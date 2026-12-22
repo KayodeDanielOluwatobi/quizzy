@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
+  formatArenaAnswer,
   isArenaGuessCorrect,
   pickRandomArenaQuestion,
 } from "@/lib/arenaQuestions";
@@ -114,7 +115,7 @@ export async function POST(req: Request) {
     const { data: round } = await adminClient
       .from("arena_rounds")
       .select(
-        "id, room_id, question_text, mode, accepted_answers, explanation, starts_at, ends_at, status, winner_user_id"
+        "id, room_id, question_text, mode, options, accepted_answers, explanation, starts_at, ends_at, status, winner_user_id"
       )
       .eq("id", roundId)
       .eq("room_id", room.id)
@@ -196,7 +197,14 @@ export async function POST(req: Request) {
       handle: "Sability Bot",
       kind: "bot_winner",
       body: `${handle} got it first in ${timeSec}s! (+10 pts) ${round.explanation || ""}`.trim(),
-      meta: { winner_handle: handle, winner_ms: winnerMs },
+      meta: {
+        winner_handle: handle,
+        winner_ms: winnerMs,
+        answer: formatArenaAnswer(round.accepted_answers, round.options, round.mode),
+        explanation: round.explanation || "",
+        points: 10,
+        xp: 10,
+      },
     });
 
     // Spawn the next round right away

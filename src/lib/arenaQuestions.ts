@@ -425,6 +425,23 @@ export function pickRandomArenaQuestion(
   return finalPool[Math.floor(Math.random() * finalPool.length)];
 }
 
+/** "B. Mars" for MCQ rounds, "Abuja" for fast-type rounds. */
+export function formatArenaAnswer(
+  accepted: unknown,
+  options: unknown,
+  mode: string
+): string {
+  const first = Array.isArray(accepted) ? String(accepted[0] ?? "") : "";
+  if (!first) return "see explanation";
+  if (mode === "mcq" && Array.isArray(options)) {
+    const index = ["A", "B", "C", "D"].indexOf(first.toUpperCase());
+    if (index >= 0 && options[index] != null) {
+      return `${first.toUpperCase()}. ${String(options[index])}`;
+    }
+  }
+  return first.charAt(0).toUpperCase() + first.slice(1);
+}
+
 export function normalizeGuess(input: string): string {
   return input
     .toLowerCase()

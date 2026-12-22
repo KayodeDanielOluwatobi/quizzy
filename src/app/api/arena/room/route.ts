@@ -1,18 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { pickRandomArenaQuestion } from "@/lib/arenaQuestions";
-
-const RESERVED_HANDLES = new Set([
-  "admin",
-  "sability",
-  "bot",
-  "sabilitybot",
-  "moderator",
-  "mod",
-  "support",
-  "system",
-  "quizzy",
-]);
+import { formatArenaAnswer, pickRandomArenaQuestion } from "@/lib/arenaQuestions";
+import { normalizeHandle, validateHandle } from "@/lib/arenaHandle";
 
 function getClients() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -97,16 +86,18 @@ export async function GET(req: Request) {
         .maybeSingle();
 
       if (expired) {
-        const answers = Array.isArray(liveRound.accepted_answers)
-          ? (liveRound.accepted_answers as string[])
-          : [];
-        const answerLabel = answers[0] ? String(answers[0]).toUpperCase() : "see explanation";
+        const answer = formatArenaAnswer(
+          liveRound.accepted_answers,
+          liveRound.options,
+          liveRound.mode
+        );
         await adminClient.from("arena_messages").insert({
           room_id: room.id,
           user_id: null,
           handle: "Sability Bot",
           kind: "bot_timeout",
-          body: `Time's up! Answer: ${answerLabel}. ${liveRound.explanation || ""}`.trim(),
+          body: `Time's up! Answer: ${answer}. ${liveRound.explanation || ""}`.trim(),
+          meta: { answer, explanation: liveRound.explanation || "" },
         });
       }
       liveRound = null;
@@ -148,10 +139,22 @@ export async function GET(req: Request) {
             options: seed.options ?? null,
           },
         });
+      } else {
+        // Another player's request created the round first. Use theirs.
+        const { data: winnerRound } = await adminClient
+          .from("arena_rounds")
+          .select(
+            "id, room_id, question_text, mode, options, accepted_answers, explanation, starts_at, ends_at, status"
+          )
+          .eq("room_id", room.id)
+          .eq("status", "live")
+          .limit(1)
+          .maybeSingle();
+        liveRound = winnerRound;
       }
     }
 
-    const [{ data: messages }, { data: scores }] = await Promise.all([
+    const [{ data: messages }, { data: scores }, { data: mine }, { count: roundNumber }] = await Promise.all([
       adminClient
         .from("arena_messages")
         .select("id, room_id, user_id, handle, body, kind, meta, created_at")
@@ -163,8 +166,29 @@ export async function GET(req: Request) {
         .select("user_id, handle, points, wins")
         .eq("room_id", room.id)
         .order("points", { ascending: false })
+        .order("wins", { ascending: false })
         .limit(10),
+      adminClient
+        .from("arena_scores")
+        .select("points, wins")
+        .eq("room_id", room.id)
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      adminClient
+        .from("arena_rounds")
+        .select("id", { count: "exact", head: true })
+        .eq("room_id", room.id),
     ]);
+
+    let me = null;
+    if (mine) {
+      const { count: ahead } = await adminClient
+        .from("arena_scores")
+        .select("user_id", { count: "exact", head: true })
+        .eq("room_id", room.id)
+        .gt("points", mine.points);
+      me = { ...mine, rank: (ahead ?? 0) + 1 };
+    }
 
     // NEVER send accepted_answers to the client while a round is live
     const safeRound = liveRound
@@ -184,6 +208,8 @@ export async function GET(req: Request) {
       round: safeRound,
       messages: (messages || []).reverse(),
       scores: scores || [],
+      me,
+      roundNumber: roundNumber ?? null,
       serverTime: new Date().toISOString(),
     });
   } catch (err) {
@@ -212,25 +238,11 @@ export async function POST(req: Request) {
 
     const body = (await req.json().catch(() => ({}))) as { username?: unknown };
     const raw =
-      typeof body.username === "string"
-        ? body.username.trim().replace(/^@+/, "").toLowerCase()
-        : "";
+      typeof body.username === "string" ? normalizeHandle(body.username) : "";
 
-    if (!/^[a-z0-9_]{3,18}$/.test(raw)) {
-      return NextResponse.json(
-        {
-          error:
-            "Handle must be 3 to 18 characters using letters, numbers, or underscores.",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (RESERVED_HANDLES.has(raw)) {
-      return NextResponse.json(
-        { error: "That handle is reserved. Pick another one." },
-        { status: 409 }
-      );
+    const problem = validateHandle(raw);
+    if (problem) {
+      return NextResponse.json({ error: problem }, { status: 400 });
     }
 
     const { error } = await clients.adminClient

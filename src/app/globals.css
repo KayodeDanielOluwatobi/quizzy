@@ -86,7 +86,7 @@ html[data-theme="dark"] {
   --glass-sheet-bg: rgba(40, 37, 31, 0.87);
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-shadow-light: none;
-  --glass-shadow-sheet: none;
+  --glass-shadow-sheet: 0 18px 40px rgba(0, 0, 0, 0.48);
 
   --accent-tint: color-mix(in srgb, var(--accent) 20%, #1E1C18);
   --streak-flame: var(--accent);
@@ -152,6 +152,14 @@ select option {
   -webkit-backdrop-filter: blur(26px) saturate(165%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow-sheet);
+}
+
+.feedback-sheet-glow {
+  opacity: 0.38;
+}
+
+html[data-theme="dark"] .feedback-sheet-glow {
+  opacity: 0.2;
 }
 
 html[data-theme="dark"] .shadow-sm,
@@ -365,7 +373,7 @@ html[data-theme="dark"][data-accent="tangerine"] {
   --accent: #FF6A2B;
   --accent-tint: color-mix(in srgb, #FF6A2B 20%, #1F1A16);
   --on-accent: #14110E;
-  --accent-glow: rgba(255, 106, 43, 0.42);
+  --accent-glow: rgba(255, 106, 43, 0.22);
 }
 
 html[data-theme="dark"][data-accent="cobalt"] {
@@ -383,7 +391,7 @@ html[data-theme="dark"][data-accent="cobalt"] {
   --accent: #4F8CFF;
   --accent-tint: color-mix(in srgb, #4F8CFF 20%, #121A2B);
   --on-accent: #0B101B;
-  --accent-glow: rgba(79, 140, 255, 0.38);
+  --accent-glow: rgba(79, 140, 255, 0.20);
 }
 
 html[data-theme="dark"][data-accent="berry"] {
@@ -401,7 +409,7 @@ html[data-theme="dark"][data-accent="berry"] {
   --accent: #F43F8E;
   --accent-tint: color-mix(in srgb, #F43F8E 20%, #22131D);
   --on-accent: #160C13;
-  --accent-glow: rgba(244, 63, 142, 0.38);
+  --accent-glow: rgba(244, 63, 142, 0.20);
 }
 
 html[data-theme="dark"][data-accent="violet"] {
@@ -419,7 +427,7 @@ html[data-theme="dark"][data-accent="violet"] {
   --accent: #A78BFA;
   --accent-tint: color-mix(in srgb, #A78BFA 20%, #171229);
   --on-accent: #0E0B1A;
-  --accent-glow: rgba(167, 139, 250, 0.38);
+  --accent-glow: rgba(167, 139, 250, 0.20);
 }
 
 html[data-theme="dark"][data-accent="sunflower"] {
@@ -437,7 +445,7 @@ html[data-theme="dark"][data-accent="sunflower"] {
   --accent: #FBBF24;
   --accent-tint: color-mix(in srgb, #FBBF24 20%, #211B10);
   --on-accent: #15110A;
-  --accent-glow: rgba(251, 191, 36, 0.4);
+  --accent-glow: rgba(251, 191, 36, 0.20);
 }
 
 html[data-theme="dark"][data-accent="teal"] {
@@ -455,7 +463,7 @@ html[data-theme="dark"][data-accent="teal"] {
   --accent: #2DD4BF;
   --accent-tint: color-mix(in srgb, #2DD4BF 20%, #0F2121);
   --on-accent: #081414;
-  --accent-glow: rgba(45, 212, 191, 0.36);
+  --accent-glow: rgba(45, 212, 191, 0.20);
 }
 
 html[data-theme="dark"][data-accent="lime"] {
@@ -473,7 +481,7 @@ html[data-theme="dark"][data-accent="lime"] {
   --accent: #B8FF2C;
   --accent-tint: color-mix(in srgb, #B8FF2C 18%, #111C14);
   --on-accent: #0A110C;
-  --accent-glow: rgba(184, 255, 44, 0.42);
+  --accent-glow: rgba(184, 255, 44, 0.20);
 }
 
 html[data-theme="dark"][data-accent="black"] {
@@ -491,7 +499,7 @@ html[data-theme="dark"][data-accent="black"] {
   --accent: #F5F5F7;
   --accent-tint: rgba(245, 245, 247, 0.14);
   --on-accent: #0A0A0B;
-  --accent-glow: rgba(245, 245, 247, 0.16);
+  --accent-glow: rgba(245, 245, 247, 0.12);
 }
 
 /* View Transitions API smooth crossfade */
@@ -675,6 +683,29 @@ html.theme-animating *::after {
 .sability-typing-dot-aggressive {
   animation: sability-typing-wave-fast 0.58s ease-in-out infinite;
   will-change: transform, opacity;
+}
+
+/* Quiz Arenas. Accent mixed with ink stays readable on lime and sunflower. */
+.arena-accent-ink {
+  color: color-mix(in srgb, var(--accent) 45%, var(--ink));
+}
+
+/* Long formulas wrap or scroll inside their box instead of clipping. */
+.arena-chem {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.arena-chem .katex {
+  overflow-wrap: normal;
+}
+
+.arena-chem > span > span.inline-block,
+.arena-chem span.inline-block:has(> .katex) {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: bottom;
 }
 
 @media (display-mode: standalone),
