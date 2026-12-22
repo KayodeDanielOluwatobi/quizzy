@@ -28,6 +28,7 @@ import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { UserAvatar } from "@/components/UserAvatar";
 import { CourseIcon } from "@/components/CourseIcon";
 import { StreakFlameIcon } from "@/components/StreakFlameIcon";
+import { ArenaHomeCard } from "@/components/arenas/ArenaHomeCard";
 import { CampusStreakHub } from "@/components/CampusStreakHub";
 import { StudyHeatmapCard } from "@/components/StudyHeatmapCard";
 import { getStreakTier } from "@/lib/streaks";
@@ -1089,32 +1090,14 @@ export default function HomePage() {
             )}
 
             {/* Quick Launch: Live Quiz Arenas & JAMB /400 Mock */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
+            <div className="grid grid-cols-1 gap-2.5">
+              <ArenaHomeCard
+                username={profile.username}
+                onPlay={() => {
                   triggerHaptic("tap", profile.haptics_enabled);
                   router.push("/arenas");
                 }}
-                className={`flex items-center justify-between gap-3 rounded-[18px] border border-hairline bg-surface-raised p-4 text-left transition-colors hover:border-ink/30 active:scale-[0.98] ${
-                  profile.study_track === "secondary" ? "" : "sm:col-span-2"
-                }`}
-              >
-                <div className="min-w-0">
-                  <span className="inline-block rounded-full bg-accent-tint px-2 py-0.5 text-[10px] font-extrabold text-ink">
-                    Live game
-                  </span>
-                  <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
-                    Quiz Arenas
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-muted-ink">
-                    Fast-type &amp; MCQ races with Sability Bot
-                  </p>
-                </div>
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-chip text-ink">
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
-                </span>
-              </button>
+              />
 
               {profile.study_track === "secondary" && (
                 <button
