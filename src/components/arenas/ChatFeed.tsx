@@ -78,6 +78,13 @@ export function ChatFeed({
   myHandle: string;
 }) {
   const reduceMotion = useReducedMotion();
+  const bubbleAnim = reduceMotion
+    ? {}
+    : {
+        initial: { opacity: 0, y: 8, scale: 0.97 },
+        animate: { opacity: 1, y: 0, scale: 1 },
+        transition: { type: "spring" as const, stiffness: 420, damping: 28 },
+      };
 
   if (messages.length === 0) {
     return (
@@ -110,7 +117,11 @@ export function ChatFeed({
             ? msg.meta.options.slice(0, 4)
             : [];
           return (
-            <li key={msg.id} className={`${spacingClass} flex justify-start`}>
+            <motion.li
+              key={msg.id}
+              {...bubbleAnim}
+              className={`${spacingClass} flex justify-start`}
+            >
               <div
                 className={`arena-chem max-w-[88%] sm:max-w-[70%] rounded-[12px] ${
                   sameSender ? "" : "rounded-tl-[2px]"
@@ -139,7 +150,7 @@ export function ChatFeed({
                   <span className="shrink-0 tabular-nums">{time}</span>
                 </div>
               </div>
-            </li>
+            </motion.li>
           );
         }
 
@@ -185,7 +196,11 @@ export function ChatFeed({
         if (msg.kind === "bot_timeout") {
           const t = parseTimeout(msg);
           return (
-            <li key={msg.id} className={`${spacingClass} flex justify-start`}>
+            <motion.li
+              key={msg.id}
+              {...bubbleAnim}
+              className={`${spacingClass} flex justify-start`}
+            >
               <div
                 className={`arena-chem max-w-[88%] sm:max-w-[70%] rounded-[12px] ${
                   sameSender ? "" : "rounded-tl-[2px]"
@@ -209,14 +224,18 @@ export function ChatFeed({
                   {time}
                 </div>
               </div>
-            </li>
+            </motion.li>
           );
         }
 
         // 4. Current user's message (ONLY bubble on the right side)
         if (msg.user_id === myId) {
           return (
-            <li key={msg.id} className={`${spacingClass} flex justify-end`}>
+            <motion.li
+              key={msg.id}
+              {...bubbleAnim}
+              className={`${spacingClass} flex justify-end`}
+            >
               <div
                 className={`max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
                   sameSender ? "" : "rounded-tr-[2px]"
@@ -235,13 +254,17 @@ export function ChatFeed({
                   </span>
                 </p>
               </div>
-            </li>
+            </motion.li>
           );
         }
 
         // 5. Other students' messages (flush left)
         return (
-          <li key={msg.id} className={`${spacingClass} flex justify-start`}>
+          <motion.li
+            key={msg.id}
+            {...bubbleAnim}
+            className={`${spacingClass} flex justify-start`}
+          >
             <div
               className={`max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
                 sameSender ? "" : "rounded-tl-[2px]"
@@ -259,7 +282,7 @@ export function ChatFeed({
                 </span>
               </p>
             </div>
-          </li>
+          </motion.li>
         );
       })}
     </ol>

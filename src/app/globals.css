@@ -725,12 +725,29 @@ sup {
 }
 
 .arena-whatsapp-bg {
-  background-color: color-mix(in srgb, var(--surface) 60%, var(--paper));
-  background-image: radial-gradient(
-    color-mix(in srgb, var(--ink) 6%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 18px 18px;
+  position: relative;
+  background-color: color-mix(in srgb, var(--surface) 58%, var(--paper));
+}
+
+.arena-whatsapp-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-color: var(--ink);
+  opacity: 0.055;
+  -webkit-mask-image: url("/arena-doodle.svg");
+  mask-image: url("/arena-doodle.svg");
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-size: 320px 320px;
+  mask-size: 320px 320px;
+}
+
+.arena-whatsapp-bg > * {
+  position: relative;
+  z-index: 1;
 }
 
 @keyframes sability-tab-fade {

@@ -21,7 +21,7 @@ export function CourseIcon({
   if (icon) {
     return (
       <div
-        className={`flex shrink-0 items-center justify-center overflow-hidden border border-hairline/70 bg-chip/55 p-1 ${frameClass}`}
+        className={`flex shrink-0 items-center justify-center overflow-hidden border border-black/10 bg-white p-1.5 shadow-xs ${frameClass}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -29,7 +29,7 @@ export function CourseIcon({
           alt={alt}
           loading="lazy"
           decoding="async"
-          className="h-full w-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.12)]"
+          className="h-full w-full object-contain"
         />
       </div>
     );
