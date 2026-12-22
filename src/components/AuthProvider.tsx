@@ -146,12 +146,14 @@ function applyThemeToDom(
     pref === "dark" || pref === "auto" ? pref : "light";
   const resolved = resolveEffectiveTheme(safePref);
 
+  applyCssAccent(accentHex);
   if (typeof document !== "undefined") {
     const root = document.documentElement;
     if (root.dataset.theme !== resolved) {
       root.dataset.theme = resolved;
     }
-    syncNativeThemeShell(resolved);
+    const swatch = getAccentSwatch(accentHex);
+    syncNativeThemeShell(resolved, swatch.id);
   }
   if (typeof window !== "undefined") {
     try {
@@ -160,7 +162,6 @@ function applyThemeToDom(
       // Ignore storage errors
     }
   }
-  applyCssAccent(accentHex);
   return resolved;
 }
 

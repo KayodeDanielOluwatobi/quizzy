@@ -69,13 +69,15 @@ function ToggleRow({
         aria-label={label}
         disabled={disabled}
         onClick={onToggle}
-        className={`accent-transition relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-45 ${
-          checked ? "bg-accent" : "border border-hairline bg-chip"
+        className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-45 ${
+          checked
+            ? "border-transparent bg-accent"
+            : "border-hairline bg-chip"
         }`}
       >
         <span
-          className={`absolute top-1 h-5 w-5 rounded-full shadow-xs transition-all ${
-            checked ? "left-6 bg-on-accent" : "left-1 bg-white"
+          className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full shadow-xs transition-all ${
+            checked ? "left-[23px] bg-on-accent" : "left-[3px] bg-white"
           }`}
         />
       </button>

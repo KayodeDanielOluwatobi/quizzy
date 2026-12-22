@@ -63,14 +63,55 @@ function ensureStreakFonts(): Promise<{
   return streakFontsPromise;
 }
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
+function drawVectorFlame(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  accentHex: string
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  // Outer flame
+  const outerGrad = ctx.createLinearGradient(0, -110, 0, 100);
+  outerGrad.addColorStop(0, "#FFFFFF");
+  outerGrad.addColorStop(0.28, accentHex);
+  outerGrad.addColorStop(1, accentHex);
+
+  ctx.beginPath();
+  ctx.moveTo(0, -112);
+  ctx.bezierCurveTo(18, -62, 78, -42, 78, 22);
+  ctx.bezierCurveTo(78, 74, 42, 104, 0, 104);
+  ctx.bezierCurveTo(-42, 104, -78, 74, -78, 22);
+  ctx.bezierCurveTo(-78, -28, -46, -54, -28, -76);
+  ctx.bezierCurveTo(-24, -52, -16, -42, -8, -40);
+  ctx.bezierCurveTo(-20, -68, -14, -92, 0, -112);
+  ctx.closePath();
+
+  ctx.shadowColor = accentHex;
+  ctx.shadowBlur = 42;
+  ctx.fillStyle = outerGrad;
+  ctx.fill();
+
+  // Inner bright core
+  ctx.shadowBlur = 0;
+  const innerGrad = ctx.createLinearGradient(0, -20, 0, 88);
+  innerGrad.addColorStop(0, "rgba(255,255,255,0.95)");
+  innerGrad.addColorStop(1, "rgba(255,255,255,0.35)");
+
+  ctx.beginPath();
+  ctx.moveTo(0, -24);
+  ctx.bezierCurveTo(18, 8, 38, 22, 38, 52);
+  ctx.bezierCurveTo(38, 78, 21, 92, 0, 92);
+  ctx.bezierCurveTo(-21, 92, -38, 78, -38, 52);
+  ctx.bezierCurveTo(-38, 26, -18, 8, 0, -24);
+  ctx.closePath();
+  ctx.fillStyle = innerGrad;
+  ctx.fill();
+
+  ctx.restore();
 }
 
 function roundRect(
@@ -136,11 +177,8 @@ export async function generateStreakCardBlob(
   ctx.font = `600 24px ${bodyFont}`;
   ctx.fillText("STUDY STREAK MILESTONE", 540, 234);
 
-  // Flame icon
-  const flameImg = await loadImage(tier.iconSrc);
-  if (flameImg) {
-    ctx.drawImage(flameImg, 400, 290, 280, 280);
-  }
+  // Layered vector flame emblem
+  drawVectorFlame(ctx, 540, 430, 1.25, tier.accentHex);
 
   // Huge streak number
   ctx.fillStyle = "#FFFFFF";

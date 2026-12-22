@@ -295,10 +295,10 @@ function QuizWorkspace() {
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip px-3 py-2 text-xs sm:text-sm font-extrabold text-ink"
             >
               <StreakFlameIcon
-                size={23}
+                size={17}
                 streakCount={streakCount}
                 lit={isStreakLitToday}
-                className="-my-0.5"
+                animated={false}
               />
               <span className="tabular-nums">{streakCount}</span>
             </div>

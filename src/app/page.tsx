@@ -931,10 +931,10 @@ export default function HomePage() {
                     }`}
                   >
                     <StreakFlameIcon
-                      size={25}
+                      size={19}
                       streakCount={profile.streak_count}
                       lit={isLitToday}
-                      className="-my-0.5"
+                      animated={false}
                     />
                     <span className="tabular-nums">{profile.streak_count}</span>
                   </button>
@@ -1330,7 +1330,7 @@ export default function HomePage() {
                 <div className="flex items-center justify-between gap-3 rounded-[16px] border border-hairline bg-surface px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <StreakFlameIcon
-                      size={36}
+                      size={26}
                       streakCount={profile.streak_count}
                       lit={isLitToday}
                     />

@@ -108,7 +108,7 @@ export function StreakCelebrationModal({
               transition={{ type: "spring", stiffness: 400, damping: 18, delay: 0.05 }}
               className="flex h-20 w-20 items-center justify-center"
             >
-              <StreakFlameIcon size={72} streakCount={streakCount} lit />
+              <StreakFlameIcon size={58} streakCount={streakCount} lit />
             </motion.div>
 
             <span

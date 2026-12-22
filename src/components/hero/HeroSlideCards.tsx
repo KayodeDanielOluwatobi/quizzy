@@ -400,12 +400,13 @@ export function StreakHeroCard({
       <div className="flex items-center justify-between gap-3">
         <span className="inline-flex items-center gap-2.5 text-[15px] font-bold text-white">
           <StreakFlameIcon
-            size={32}
+            size={22}
             streakCount={streakCount}
             lit={dailyDone > 0}
-            className="-my-1 drop-shadow-[0_0_8px_rgba(255,106,43,0.45)]"
           />
-          <span>{priorityBadge || "Study streak"}</span>
+          <span className="leading-none">
+            {priorityBadge || "Study streak"}
+          </span>
         </span>
         <span
           className="rounded-full border-[1.5px] px-3.5 py-0.5 text-[12px] font-bold"

@@ -255,13 +255,15 @@ export function CampusStreakHub({
               aria-checked={optedIn}
               aria-label="Opt in to campus streak leaderboard"
               onClick={handleToggleOptIn}
-              className={`accent-transition relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                optedIn ? "bg-accent" : "border border-hairline bg-chip"
+              className={`accent-transition relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+                optedIn
+                  ? "border-transparent bg-accent"
+                  : "border-hairline bg-chip"
               }`}
             >
               <span
-                className={`absolute top-0.5 h-5 w-5 rounded-full shadow-xs transition-all ${
-                  optedIn ? "left-5.5 bg-on-accent" : "left-0.5 bg-white"
+                className={`absolute top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full shadow-xs transition-all ${
+                  optedIn ? "left-[21px] bg-on-accent" : "left-[3px] bg-white"
                 }`}
               />
             </button>

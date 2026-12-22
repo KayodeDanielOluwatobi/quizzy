@@ -269,17 +269,17 @@ export default function SettingsPage() {
                   triggerHaptic("tap", profile.haptics_enabled);
                   updateProfile({ pidgin_mode: !profile.pidgin_mode });
                 }}
-                className={`accent-transition relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors ${
                   profile.pidgin_mode
-                    ? "bg-accent"
-                    : "border border-hairline bg-chip"
+                    ? "border-transparent bg-accent"
+                    : "border-hairline bg-chip"
                 }`}
               >
                 <span
-                  className={`absolute top-1 h-5 w-5 rounded-full shadow-xs transition-all ${
+                  className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full shadow-xs transition-all ${
                     profile.pidgin_mode
-                      ? "left-6 bg-on-accent"
-                      : "left-1 bg-white"
+                      ? "left-[23px] bg-on-accent"
+                      : "left-[3px] bg-white"
                   }`}
                 />
               </button>
@@ -305,17 +305,17 @@ export default function SettingsPage() {
                     }
                     updateProfile({ haptics_enabled: nextVal });
                   }}
-                  className={`accent-transition relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                  className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors ${
                     profile.haptics_enabled
-                      ? "bg-accent"
-                      : "border border-hairline bg-chip"
+                      ? "border-transparent bg-accent"
+                      : "border-hairline bg-chip"
                   }`}
                 >
                   <span
-                    className={`absolute top-1 h-5 w-5 rounded-full shadow-xs transition-all ${
+                    className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full shadow-xs transition-all ${
                       profile.haptics_enabled
-                        ? "left-6 bg-on-accent"
-                        : "left-1 bg-white"
+                        ? "left-[23px] bg-on-accent"
+                        : "left-[3px] bg-white"
                     }`}
                   />
                 </button>
@@ -366,17 +366,17 @@ export default function SettingsPage() {
                 aria-checked={analyticsEnabled}
                 aria-label="Toggle anonymous usage analytics"
                 onClick={handleToggleAnalytics}
-                className={`accent-transition relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors ${
                   analyticsEnabled
-                    ? "bg-accent"
-                    : "border border-hairline bg-chip"
+                    ? "border-transparent bg-accent"
+                    : "border-hairline bg-chip"
                 }`}
               >
                 <span
-                  className={`absolute top-1 h-5 w-5 rounded-full shadow-xs transition-all ${
+                  className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full shadow-xs transition-all ${
                     analyticsEnabled
-                      ? "left-6 bg-on-accent"
-                      : "left-1 bg-white"
+                      ? "left-[23px] bg-on-accent"
+                      : "left-[3px] bg-white"
                   }`}
                 />
               </button>

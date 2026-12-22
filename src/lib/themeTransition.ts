@@ -2,8 +2,19 @@ import { flushSync } from "react-dom";
 
 export const THEME_HEX = {
   light: "#F4F1EC",
-  dark: "#14130F",
+  dark: "#14110E",
 } as const;
+
+export const DARK_ACCENT_PAPER_HEX: Record<string, string> = {
+  tangerine: "#14110E",
+  cobalt: "#0B101B",
+  berry: "#160C13",
+  violet: "#0E0B1A",
+  sunflower: "#15110A",
+  teal: "#081414",
+  lime: "#0A110C",
+  black: "#0A0A0B",
+};
 
 export type ThemeTransitionOrigin =
   | { x: number; y: number }
@@ -30,13 +41,20 @@ interface CapacitorWindow {
 
 let fallbackTimer: number | null = null;
 
-export function syncNativeThemeShell(resolved: "light" | "dark"): void {
+export function syncNativeThemeShell(
+  resolved: "light" | "dark",
+  accentId?: string | null
+): void {
   if (typeof document === "undefined") return;
 
   const root = document.documentElement;
   root.style.colorScheme = resolved;
 
-  const themeColor = THEME_HEX[resolved];
+  const activeAccent = accentId || root.dataset.accent || "tangerine";
+  const themeColor =
+    resolved === "dark"
+      ? DARK_ACCENT_PAPER_HEX[activeAccent] || THEME_HEX.dark
+      : THEME_HEX.light;
   let metaTheme = document.querySelector<HTMLMetaElement>(
     'meta[name="theme-color"]'
   );

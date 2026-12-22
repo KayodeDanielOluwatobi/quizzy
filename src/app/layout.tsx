@@ -46,7 +46,18 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var root=document.documentElement;var t=localStorage.getItem("quizzy_theme")||"light";var d=t==="dark"||(t==="auto"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=d?"dark":"light";root.dataset.theme=r;root.style.colorScheme=r;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"#14130F":"#F4F1EC");var sb=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(sb)sb.setAttribute("content",d?"black-translucent":"default");var swatches=${JSON.stringify(ACCENT_SWATCHES.map((s) => ({ id: s.id, hex: s.hex })))};var savedAccent=localStorage.getItem("quizzy_accent");var swatch=swatches[0];if(savedAccent){var low=savedAccent.toLowerCase();for(var i=0;i<swatches.length;i++){if(swatches[i].hex.toLowerCase()===low){swatch=swatches[i];break;}}}root.dataset.accent=swatch.id;var pwa=window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: fullscreen)").matches||window.navigator.standalone===true;if(pwa){root.dataset.pwa="true";var vp=document.querySelector('meta[name="viewport"]');if(vp)vp.setAttribute("content","width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no");}}catch(e){}})();`;
+const DARK_PAPER_MAP = {
+  tangerine: "#14110E",
+  cobalt: "#0B101B",
+  berry: "#160C13",
+  violet: "#0E0B1A",
+  sunflower: "#15110A",
+  teal: "#081414",
+  lime: "#0A110C",
+  black: "#0A0A0B",
+};
+
+const THEME_INIT_SCRIPT = `(function(){try{var root=document.documentElement;var t=localStorage.getItem("quizzy_theme")||"light";var d=t==="dark"||(t==="auto"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=d?"dark":"light";root.dataset.theme=r;root.style.colorScheme=r;var swatches=${JSON.stringify(ACCENT_SWATCHES.map((s) => ({ id: s.id, hex: s.hex })))};var savedAccent=localStorage.getItem("quizzy_accent");var swatch=swatches[0];if(savedAccent){var low=savedAccent.toLowerCase();for(var i=0;i<swatches.length;i++){if(swatches[i].hex.toLowerCase()===low){swatch=swatches[i];break;}}}root.dataset.accent=swatch.id;var darkMap=${JSON.stringify(DARK_PAPER_MAP)};var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?(darkMap[swatch.id]||"#14110E"):"#F4F1EC");var sb=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(sb)sb.setAttribute("content",d?"black-translucent":"default");var pwa=window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: fullscreen)").matches||window.navigator.standalone===true;if(pwa){root.dataset.pwa="true";var vp=document.querySelector('meta[name="viewport"]');if(vp)vp.setAttribute("content","width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no");}}catch(e){}})();`;
 
 export default function RootLayout({
   children,

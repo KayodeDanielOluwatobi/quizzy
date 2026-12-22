@@ -1,4 +1,5 @@
 export type StreakTierId = "unlit" | "spark" | "blaze" | "plasma" | "legend";
+export type FireIconVariant = "fire1" | "fire2" | "fire3";
 
 export const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100] as const;
 
@@ -6,10 +7,10 @@ export interface StreakTierMeta {
   id: StreakTierId;
   label: string;
   rangeLabel: string;
-  iconSrc: string;
-  animIconSrc?: string;
-  animRotateClass?: string;
-  filterClass: string;
+  iconVariant: FireIconVariant;
+  strokeColor: string;
+  strokeWidth: number;
+  glowColor?: string;
   pillGlowClass: string;
   badgeBgClass: string;
   accentHex: string;
@@ -25,8 +26,9 @@ export function getStreakTier(
       id: "unlit",
       label: streakCount > 0 ? "At risk" : "Unlit",
       rangeLabel: "Study 1 question today",
-      iconSrc: "/icons/flames/unlit.webp",
-      filterClass: "",
+      iconVariant: "fire1",
+      strokeColor: "var(--muted-ink)",
+      strokeWidth: 1.7,
       pillGlowClass: "",
       badgeBgClass: "bg-chip text-muted-ink",
       accentHex: "#8B857B",
@@ -39,9 +41,10 @@ export function getStreakTier(
       id: "spark",
       label: "Spark",
       rangeLabel: "Days 1 to 6",
-      iconSrc: "/icons/flames/spark.webp",
-      animIconSrc: "/icons/flames/spark-anim.webp",
-      filterClass: "",
+      iconVariant: "fire1",
+      strokeColor: "var(--streak-flame)",
+      strokeWidth: 2.1,
+      glowColor: "color-mix(in srgb, var(--streak-flame) 45%, transparent)",
       pillGlowClass: "",
       badgeBgClass: "bg-[#FFF3E0] text-[#C2410C]",
       accentHex: "#FF8A00",
@@ -54,10 +57,10 @@ export function getStreakTier(
       id: "blaze",
       label: "Blaze",
       rangeLabel: "Days 7 to 13",
-      iconSrc: "/icons/flames/blaze.webp",
-      animIconSrc: "/icons/streak-flame-anim.webp",
-      animRotateClass: "-rotate-[12deg]",
-      filterClass: "",
+      iconVariant: "fire2",
+      strokeColor: "#FF3D8A",
+      strokeWidth: 2.1,
+      glowColor: "rgba(255, 61, 138, 0.48)",
       pillGlowClass: "ring-1 ring-[#FF3D8A]/25",
       badgeBgClass: "bg-[#FFE4F0] text-[#BE185D]",
       accentHex: "#FF3D8A",
@@ -70,8 +73,10 @@ export function getStreakTier(
       id: "plasma",
       label: "Plasma",
       rangeLabel: "Days 14 to 29",
-      iconSrc: "/icons/flames/plasma.webp",
-      filterClass: "",
+      iconVariant: "fire2",
+      strokeColor: "#0EA5E9",
+      strokeWidth: 2.2,
+      glowColor: "rgba(14, 165, 233, 0.5)",
       pillGlowClass: "ring-1 ring-[#0EA5E9]/30",
       badgeBgClass: "bg-[#E0F2FE] text-[#0369A1]",
       accentHex: "#0EA5E9",
@@ -83,8 +88,10 @@ export function getStreakTier(
     id: "legend",
     label: "Legend",
     rangeLabel: "30+ days",
-    iconSrc: "/icons/flames/legend.webp",
-    filterClass: "",
+    iconVariant: "fire3",
+    strokeColor: "#A78BFA",
+    strokeWidth: 2.2,
+    glowColor: "rgba(167, 139, 250, 0.55)",
     pillGlowClass: "ring-1 ring-[#8B5CF6]/40 shadow-[0_0_12px_rgba(139,92,246,0.28)]",
     badgeBgClass: "bg-[#EDE9FE] text-[#6D28D9]",
     accentHex: "#7C3AED",
