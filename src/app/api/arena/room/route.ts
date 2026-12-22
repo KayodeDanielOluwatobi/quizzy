@@ -53,14 +53,35 @@ export async function GET(req: Request) {
 
     const { adminClient } = clients;
 
-    const { data: room } = await adminClient
-      .from("arena_rooms")
-      .select("id, slug, name, description, category, mode, track_scope, is_pro_only")
-      .eq("slug", slug)
-      .maybeSingle();
+    const [{ data: room }, { data: profileRow }] = await Promise.all([
+      adminClient
+        .from("arena_rooms")
+        .select("id, slug, name, description, category, mode, track_scope, is_pro_only")
+        .eq("slug", slug)
+        .maybeSingle(),
+      adminClient
+        .from("profiles")
+        .select("study_track")
+        .eq("id", user.id)
+        .maybeSingle(),
+    ]);
 
     if (!room) {
       return NextResponse.json({ error: "Arena room not found." }, { status: 404 });
+    }
+
+    const userTrack = profileRow?.study_track || "university";
+    if (room.track_scope === "secondary" && userTrack !== "secondary") {
+      return NextResponse.json(
+        { error: "This arena room is only available to secondary school students." },
+        { status: 403 }
+      );
+    }
+    if (room.track_scope === "university" && userTrack === "secondary") {
+      return NextResponse.json(
+        { error: "This arena room is only available to university students." },
+        { status: 403 }
+      );
     }
 
     // Check current live round

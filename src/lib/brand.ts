@@ -438,6 +438,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Use of English (UTME)",
     format: "cbt",
     deptBadge: "ENG",
+    icon: "/icons/courses/jamb-eng.webp",
     eligibility: {
       studyTracks: ["secondary"],
     },
@@ -446,6 +447,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Mathematics (UTME)",
     format: "cbt",
     deptBadge: "MTH",
+    icon: "/icons/courses/jamb-mth.webp",
     eligibility: {
       studyTracks: ["secondary"],
     },
@@ -454,6 +456,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Physics (UTME)",
     format: "cbt",
     deptBadge: "PHY",
+    icon: "/icons/courses/jamb-phy.webp",
     eligibility: {
       studyTracks: ["secondary"],
     },
@@ -462,7 +465,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Chemistry (UTME)",
     format: "cbt",
     deptBadge: "CHM",
-    icon: "/icons/courses/bch-201.webp",
+    icon: "/icons/courses/jamb-chm.webp",
     eligibility: {
       studyTracks: ["secondary"],
     },
@@ -471,7 +474,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Biology (UTME)",
     format: "cbt",
     deptBadge: "BIO",
-    icon: "/icons/courses/anatomy.webp",
+    icon: "/icons/courses/jamb-bio.webp",
     eligibility: {
       studyTracks: ["secondary"],
     },
@@ -480,7 +483,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Economics (UTME)",
     format: "cbt",
     deptBadge: "ECO",
-    icon: "/icons/courses/phs-315.webp",
+    icon: "/icons/courses/jamb-eco.webp",
     eligibility: {
       studyTracks: ["secondary"],
     },

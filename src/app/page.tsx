@@ -106,21 +106,6 @@ const TAB_ORDER: Record<TabId, number> = {
   profile: 3,
 };
 
-const TAB_VARIANTS = {
-  enter: (dir: number) => ({
-    opacity: 0,
-    x: dir >= 0 ? 18 : -18,
-  }),
-  center: {
-    opacity: 1,
-    x: 0,
-  },
-  exit: (dir: number) => ({
-    opacity: 0,
-    x: dir >= 0 ? -14 : 14,
-  }),
-};
-
 interface TopicProgress {
   courseCode: string;
   sectionTitle: string;
@@ -221,7 +206,9 @@ export default function HomePage() {
     dir: returningFromSubpage ? -1 : 1,
   }));
   const tab = navState.tab;
-  const navDir = navState.dir;
+  const [visitedTabs, setVisitedTabs] = useState<Partial<Record<TabId, boolean>>>(
+    () => ({ home: true, [readInitialTab()]: true })
+  );
 
   const switchTab = (next: TabId) => {
     if (typeof window !== "undefined") {
@@ -233,6 +220,7 @@ export default function HomePage() {
         // Ignore history/storage errors
       }
     }
+    setVisitedTabs((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
     setNavState((prev) => {
       if (prev.tab === next) return prev;
       return {
@@ -945,26 +933,9 @@ export default function HomePage() {
           </header>
         )}
 
-        <AnimatePresence
-          mode="wait"
-          initial={returningFromSubpage}
-          custom={navDir}
-        >
-          <motion.div
-            key={tab}
-            custom={navDir}
-            variants={TAB_VARIANTS}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            transition={{
-              duration: returningFromSubpage ? 0.24 : 0.19,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-          >
         {/* TAB 1: HOME */}
-        {tab === "home" && (
-          <div className="space-y-5">
+        {visitedTabs.home && (
+          <div className={tab === "home" ? "animate-tab-fade space-y-5" : "hidden"}>
             {/* Chowdeck-style rotating warm line */}
             <div className="h-7 overflow-hidden">
               <AnimatePresence mode="wait">
@@ -1093,6 +1064,8 @@ export default function HomePage() {
             <div className="grid grid-cols-1 gap-2.5">
               <ArenaHomeCard
                 username={profile.username}
+                studyTrack={profile.study_track}
+                department={profile.department}
                 onPlay={() => {
                   triggerHaptic("tap", profile.haptics_enabled);
                   router.push("/arenas");
@@ -1170,8 +1143,8 @@ export default function HomePage() {
         )}
 
         {/* TAB 2: COURSES */}
-        {tab === "courses" && (
-          <div className="space-y-4">
+        {visitedTabs.courses && (
+          <div className={tab === "courses" ? "animate-tab-fade space-y-4" : "hidden"}>
             <div>
               <h2 className="font-display text-2xl font-extrabold text-ink">
                 All courses
@@ -1197,8 +1170,8 @@ export default function HomePage() {
         )}
 
         {/* TAB 3: PROGRESS */}
-        {tab === "progress" && (
-          <div className="space-y-5">
+        {visitedTabs.progress && (
+          <div className={tab === "progress" ? "animate-tab-fade space-y-5" : "hidden"}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-2xl font-extrabold text-ink">
@@ -1550,8 +1523,8 @@ export default function HomePage() {
         )}
 
         {/* TAB 4: PROFILE */}
-        {tab === "profile" && (
-          <div className="space-y-5">
+        {visitedTabs.profile && (
+          <div className={tab === "profile" ? "animate-tab-fade space-y-5" : "hidden"}>
             {/* Header with labeled Settings button */}
             <header className="flex items-center justify-between gap-3">
               <h1 className="font-display text-[28px] font-extrabold tracking-tight text-ink">
@@ -1752,8 +1725,6 @@ export default function HomePage() {
             </button>
           </div>
         )}
-          </motion.div>
-        </AnimatePresence>
       </main>
 
       {/* Floating WhatsApp Quick-Request Bubble (Home & Courses only) */}

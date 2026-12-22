@@ -8,14 +8,11 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
-  BookOpen01Icon,
-  Globe02Icon,
-  Idea01Icon,
-  Layers01Icon,
   Loading03Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
+import { CourseIcon } from "@/components/CourseIcon";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
 import { MODE_LABELS, type ArenaRoom } from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
@@ -23,17 +20,13 @@ import { triggerHaptic } from "@/lib/haptics";
 
 const CATEGORIES = ["All", "General", "Science", "English", "University"];
 
-const CATEGORY_ICONS: Record<string, typeof Globe02Icon> = {
-  general: Globe02Icon,
-  science: Idea01Icon,
-  english: BookOpen01Icon,
-  university: Layers01Icon,
-};
-
-const MODE_STYLES: Record<ArenaRoom["mode"], { glyph: string; tile: string }> = {
-  type: { glyph: "Aa|", tile: "bg-accent text-on-accent" },
-  mcq: { glyph: "ABCD", tile: "bg-ink text-paper" },
-  mixed: { glyph: "Aa+AB", tile: "bg-accent-tint text-ink" },
+const ROOM_ICONS: Record<string, { icon: string; badge: string }> = {
+  "general-knowledge": { icon: "/icons/courses/arena-gk.webp", badge: "GK" },
+  "physics-lab": { icon: "/icons/courses/jamb-phy.webp", badge: "PHY" },
+  "chemistry-clash": { icon: "/icons/courses/jamb-chm.webp", badge: "CHM" },
+  "english-lexis": { icon: "/icons/courses/jamb-eng.webp", badge: "ENG" },
+  "biology-sprint": { icon: "/icons/courses/jamb-bio.webp", badge: "BIO" },
+  "futa-biochem": { icon: "/icons/courses/bch-301.webp", badge: "BCH" },
 };
 
 export default function ArenasLobbyPage() {
@@ -89,7 +82,27 @@ export default function ArenasLobbyPage() {
     );
   }
 
-  const visible = category === "All" ? rooms : rooms.filter((r) => r.category.toLowerCase() === category.toLowerCase());
+  const userTrack = profile?.study_track || "university";
+  const trackRooms = rooms.filter(
+    (r) =>
+      r.track_scope === "all" ||
+      (userTrack === "secondary"
+        ? r.track_scope === "secondary"
+        : r.track_scope === "university")
+  );
+  const availableCategories = [
+    "All",
+    ...CATEGORIES.slice(1).filter((cat) =>
+      trackRooms.some((r) => r.category.toLowerCase() === cat.toLowerCase())
+    ),
+  ];
+  const activeCategory = availableCategories.includes(category) ? category : "All";
+  const visible =
+    activeCategory === "All"
+      ? trackRooms
+      : trackRooms.filter(
+          (r) => r.category.toLowerCase() === activeCategory.toLowerCase()
+        );
 
   return (
     <main className="min-h-[100dvh] bg-paper px-4 pt-4 pb-[max(4rem,env(safe-area-inset-bottom))] text-ink">
@@ -136,15 +149,14 @@ export default function ArenasLobbyPage() {
             initial={reduceMotion ? false : { y: 12, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ type: "spring", stiffness: 320, damping: 24 }}
-            className="relative overflow-hidden rounded-[26px] bg-accent p-5 text-on-accent"
+            className="rounded-[20px] bg-accent p-4 text-on-accent"
           >
-            <span aria-hidden="true" className="pointer-events-none absolute -top-8 -right-3 font-display text-[140px] leading-none font-extrabold opacity-20">@</span>
-            <h2 className="relative font-display text-2xl leading-tight font-extrabold">Claim your @handle before someone else does</h2>
-            <p className="relative mt-1.5 text-sm font-semibold">Your name on the chat and the leaderboard, like @tobi_phy🔥</p>
+            <h2 className="font-display text-xl leading-tight font-extrabold">Claim your @handle before someone else does</h2>
+            <p className="mt-1 text-xs font-semibold">Your name on the chat and the leaderboard, like @tobi_phy🔥</p>
             <button
               type="button"
               onClick={() => openSheet(null)}
-              className="relative mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-paper text-sm font-extrabold text-ink active:scale-[0.98]"
+              className="mt-3.5 flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-paper text-sm font-extrabold text-ink active:scale-[0.98]"
             >
               Claim my @handle
               <HugeiconsIcon icon={ArrowRight01Icon} size={18} />
@@ -152,21 +164,23 @@ export default function ArenasLobbyPage() {
           </motion.section>
         )}
 
-        <div role="group" aria-label="Room categories" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              aria-pressed={category === cat}
-              onClick={() => setCategory(cat)}
-              className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-bold transition-colors ${
-                category === cat ? "border-ink bg-ink text-paper" : "border-hairline bg-surface-raised"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        {availableCategories.length > 2 && (
+          <div role="group" aria-label="Room categories" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+            {availableCategories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={activeCategory === cat}
+                onClick={() => setCategory(cat)}
+                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-bold transition-colors ${
+                  activeCategory === cat ? "border-ink bg-ink text-paper" : "border-hairline bg-surface-raised"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
 
         {status === "loading" && (
           <div aria-label="Loading rooms" className="space-y-3">
@@ -189,7 +203,8 @@ export default function ArenasLobbyPage() {
 
         <ul className="space-y-3">
           {visible.map((room, index) => {
-            const mode = MODE_STYLES[room.mode] ?? MODE_STYLES.mixed;
+            const visual = ROOM_ICONS[room.slug];
+            const fallbackBadge = room.category.slice(0, 3).toUpperCase();
             return (
               <motion.li
                 key={room.id}
@@ -200,31 +215,33 @@ export default function ArenasLobbyPage() {
                 <button
                   type="button"
                   onClick={() => openRoom(room)}
-                  className="flex w-full items-stretch gap-3 rounded-[22px] border border-b-4 border-hairline bg-surface-raised p-3 text-left transition-[transform,border-color] hover:border-accent active:translate-y-0.5"
+                  className="flex w-full items-center gap-3.5 rounded-[18px] border border-hairline bg-surface-raised p-4 text-left shadow-xs transition-colors hover:border-ink/25 active:scale-[0.98]"
                 >
-                  <span className={`flex w-16 shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl ${mode.tile}`}>
-                    <HugeiconsIcon icon={CATEGORY_ICONS[room.category.toLowerCase()] ?? Globe02Icon} size={24} strokeWidth={2} />
-                    <span aria-hidden="true" className="font-display text-[11px] font-extrabold">{mode.glyph}</span>
-                  </span>
-                  <span className="min-w-0 flex-1 py-0.5">
+                  <CourseIcon
+                    icon={visual?.icon}
+                    deptBadge={visual?.badge ?? fallbackBadge}
+                    alt={room.name}
+                    size="md"
+                  />
+                  <span className="min-w-0 flex-1">
                     <span className="flex items-start justify-between gap-2">
-                      <span className="font-display text-base leading-tight font-extrabold">{room.name}</span>
+                      <span className="font-display text-[15px] leading-tight font-extrabold text-ink">{room.name}</span>
                       {room.is_pro_only && <span className="shrink-0 rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-extrabold text-paper">PRO</span>}
                     </span>
                     <span className="mt-1 block text-xs leading-snug text-muted-ink">{room.description}</span>
                     <span className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
-                      <span className="rounded-full bg-accent-tint px-2 py-0.5">{MODE_LABELS[room.mode]}</span>
+                      <span className="rounded-full bg-accent-tint px-2 py-0.5 text-ink">{MODE_LABELS[room.mode]}</span>
                       <span className="rounded-full bg-chip px-2 py-0.5 text-muted-ink">{room.category}</span>
                     </span>
                   </span>
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={18} className="self-center text-muted-ink" />
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={18} className="shrink-0 text-muted-ink" />
                 </button>
               </motion.li>
             );
           })}
         </ul>
 
-        <div className="flex items-center justify-between gap-3 rounded-[20px] border border-dashed border-hairline bg-surface px-4 py-2 text-xs">
+        <div className="flex items-center justify-between gap-3 rounded-[18px] border border-hairline bg-surface px-4 py-3 text-xs">
           <span className="flex items-center gap-2 font-semibold text-muted-ink">
             <HugeiconsIcon icon={UserGroupIcon} size={18} />
             Want a room for your course?
