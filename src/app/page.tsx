@@ -1060,6 +1060,92 @@ export default function HomePage() {
               </motion.div>
             )}
 
+            {/* Your Courses (horizontal card strip above Live Quiz Race) */}
+            <section className="space-y-3 pt-1">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-lg font-extrabold text-ink">
+                  Your courses
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => switchTab("courses")}
+                  className="text-xs font-semibold text-muted-ink hover:text-ink"
+                >
+                  See all
+                </button>
+              </div>
+
+              {loadingCourses ? (
+                <div className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
+                  {[1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="h-[138px] w-[196px] shrink-0 rounded-[18px] skeleton-shimmer"
+                    />
+                  ))}
+                </div>
+              ) : courses.length === 0 ? (
+                <div className="rounded-[18px] border border-hairline bg-surface p-5 text-center">
+                  <p className="font-display text-sm font-extrabold text-ink">
+                    No courses yet for {profile.department}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-ink">
+                    We are curating department-specific packs. Switch department
+                    in Profile if you want to preview other courses.
+                  </p>
+                </div>
+              ) : (
+                <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1">
+                  {courses.map((course) => {
+                    const pct = courseAccuracy[course.code] || 0;
+                    const badgeLabel =
+                      pct > 0
+                        ? `${pct}%`
+                        : course.format === "cbt"
+                          ? "CBT"
+                          : "Theory";
+                    return (
+                      <button
+                        key={course.code}
+                        type="button"
+                        onClick={() => openCourseLauncher(course)}
+                        className="flex w-[196px] shrink-0 snap-start flex-col justify-between gap-3 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left shadow-xs transition-colors hover:border-ink/25 active:scale-[0.98]"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <CourseIcon
+                            icon={course.icon}
+                            deptBadge={course.deptBadge}
+                            alt={course.title}
+                            size="md"
+                          />
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                              pct > 0
+                                ? "bg-accent-tint text-ink"
+                                : "bg-chip text-muted-ink"
+                            }`}
+                          >
+                            {badgeLabel}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-sm font-extrabold text-ink">
+                            {course.code}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-muted-ink">
+                            {course.title}
+                          </p>
+                          <p className="mt-1 text-[11px] font-semibold text-muted-ink tabular-nums">
+                            {course.questionCount} questions
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
             {/* Quick Launch: Live Quiz Arenas & JAMB /400 Mock */}
             <div className="grid grid-cols-1 gap-2.5">
               <ArenaHomeCard
@@ -1098,47 +1184,6 @@ export default function HomePage() {
                 </button>
               )}
             </div>
-
-            {/* Your Courses */}
-            <section className="space-y-3 pt-1">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-extrabold text-ink">
-                  Your courses
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => switchTab("courses")}
-                  className="text-xs font-semibold text-muted-ink hover:text-ink"
-                >
-                  See all
-                </button>
-              </div>
-
-              {loadingCourses ? (
-                <div className="space-y-3">
-                  {[1, 2, 3].map((i) => (
-                    <div
-                      key={i}
-                      className="h-[62px] w-full rounded-[18px] skeleton-shimmer"
-                    />
-                  ))}
-                </div>
-              ) : courses.length === 0 ? (
-                <div className="rounded-[18px] border border-hairline bg-surface p-5 text-center">
-                  <p className="font-display text-sm font-extrabold text-ink">
-                    No courses yet for {profile.department}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-ink">
-                    We are curating department-specific packs. Switch department
-                    in Profile if you want to preview other courses.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {courses.slice(0, 4).map(renderCourseRow)}
-                </div>
-              )}
-            </section>
           </div>
         )}
 

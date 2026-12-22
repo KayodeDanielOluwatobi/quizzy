@@ -118,23 +118,23 @@ export function ArenaHomeCard({
       whileTap={reduceMotion ? undefined : { scale: 0.975 }}
       transition={{ type: "spring", stiffness: 320, damping: 24 }}
       aria-label="Play Quiz Arenas. Race other students to answer first and win 10 points and XP."
-      className="accent-transition relative block w-full overflow-hidden rounded-[22px] bg-accent p-3.5 text-left text-on-accent"
+      className="accent-transition relative block w-full overflow-hidden rounded-[26px] bg-accent p-4 text-left text-on-accent"
     >
       <span className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 rounded-full bg-paper px-2.5 py-0.5 text-[10px] font-extrabold text-ink">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent motion-safe:animate-pulse" />
+        <span className="flex items-center gap-2 rounded-full bg-paper px-3 py-1 text-[11px] font-extrabold text-ink">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent motion-safe:animate-pulse" />
           {preset.badge}
         </span>
-        <span className="font-display text-[11px] font-extrabold tabular-nums">+10 XP a win</span>
+        <span className="font-display text-xs font-extrabold tabular-nums">+10 XP a win</span>
       </span>
 
-      <span className="mt-2 block text-balance font-display text-[20px] leading-tight font-extrabold tracking-tight">
+      <span className="mt-3 block text-balance font-display text-[26px] leading-[1.1] font-extrabold tracking-tight">
         {preset.headline}
       </span>
-      <span className="mt-0.5 block text-[11px] font-semibold">{preset.subline}</span>
+      <span className="mt-1 block text-xs font-semibold">{preset.subline}</span>
 
-      <span aria-hidden="true" className="mt-2 block rounded-[14px] bg-paper p-2.5 text-ink">
-        <span className="block h-1 overflow-hidden rounded-full bg-chip">
+      <span aria-hidden="true" className="mt-3 block rounded-2xl bg-paper p-3 text-ink">
+        <span className="block h-1.5 overflow-hidden rounded-full bg-chip">
           <motion.span
             key={`${preset.badge}-${safeIndex}`}
             initial={{ scaleX: 1 }}
@@ -143,14 +143,14 @@ export function ArenaHomeCard({
             className="block h-full origin-left rounded-full bg-accent"
           />
         </span>
-        <span className="mt-1.5 block font-display text-[13px] leading-snug font-bold">{teaser.question}</span>
-        <span className="mt-1.5 grid grid-cols-2 gap-1">
+        <span className="mt-2 block font-display text-[15px] font-bold">{teaser.question}</span>
+        <span className="mt-2 grid grid-cols-2 gap-1.5">
           {teaser.options.map((option, i) => {
             const right = revealed && i === teaser.answer;
             return (
               <span
                 key={option}
-                className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors ${
+                className={`flex min-w-0 items-center gap-1.5 rounded-xl border border-b-[3px] px-2 py-1.5 text-xs font-bold transition-colors ${
                   right ? "border-accent bg-accent text-on-accent" : "border-hairline bg-surface-raised"
                 }`}
               >
@@ -162,12 +162,12 @@ export function ArenaHomeCard({
         </span>
       </span>
 
-      <span className="mt-2.5 flex min-h-10 items-center justify-between gap-2.5 rounded-full bg-paper py-1 pr-1 pl-4 text-ink">
-        <span className="min-w-0 truncate text-xs font-extrabold">
+      <span className="mt-3 flex min-h-12 items-center justify-between gap-3 rounded-full bg-paper py-1.5 pr-1.5 pl-5 text-ink">
+        <span className="min-w-0 truncate text-sm font-extrabold">
           {username ? `Play as @${username}` : "Claim @handle and play"}
         </span>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent">
-          <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent">
+          <HugeiconsIcon icon={ArrowRight01Icon} size={18} />
         </span>
       </span>
     </motion.button>
