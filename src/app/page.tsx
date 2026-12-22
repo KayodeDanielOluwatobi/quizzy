@@ -1095,7 +1095,7 @@ export default function HomePage() {
                   </p>
                 </div>
               ) : (
-                <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1">
+                <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 pb-1">
                   {courses.map((course) => {
                     const pct = courseAccuracy[course.code] || 0;
                     const badgeLabel =
