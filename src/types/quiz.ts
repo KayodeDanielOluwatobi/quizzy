@@ -184,6 +184,7 @@ export interface UserProfile {
   streak_count: number;
   longest_streak?: number;
   leaderboard_opt_in?: boolean;
+  username?: string | null;
   last_study_date: string | null;
   daily_questions_count: number;
   daily_goal: number;

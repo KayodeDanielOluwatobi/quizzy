@@ -1088,6 +1088,61 @@ export default function HomePage() {
               </motion.div>
             )}
 
+            {/* Quick Launch: Live Quiz Arenas & JAMB /400 Mock */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  router.push("/arenas");
+                }}
+                className={`flex items-center justify-between gap-3 rounded-[18px] border border-hairline bg-surface-raised p-4 text-left transition-colors hover:border-ink/30 active:scale-[0.98] ${
+                  profile.study_track === "secondary" ? "" : "sm:col-span-2"
+                }`}
+              >
+                <div className="min-w-0">
+                  <span className="inline-block rounded-full bg-accent-tint px-2 py-0.5 text-[10px] font-extrabold text-ink">
+                    Live game
+                  </span>
+                  <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
+                    Quiz Arenas
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-muted-ink">
+                    Fast-type &amp; MCQ races with Sability Bot
+                  </p>
+                </div>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-chip text-ink">
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+                </span>
+              </button>
+
+              {profile.study_track === "secondary" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("tap", profile.haptics_enabled);
+                    router.push("/jamb-mock");
+                  }}
+                  className="flex items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
+                >
+                  <div className="min-w-0">
+                    <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
+                      /400 Mock
+                    </span>
+                    <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
+                      JAMB Simulator
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-muted-ink">
+                      4 subjects &amp; predicted UTME score
+                    </p>
+                  </div>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">
+                    <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+                  </span>
+                </button>
+              )}
+            </div>
+
             {/* Your Courses */}
             <section className="space-y-3 pt-1">
               <div className="flex items-center justify-between">
@@ -1525,9 +1580,9 @@ export default function HomePage() {
                   triggerHaptic("tap", profile.haptics_enabled);
                   router.push("/settings");
                 }}
-                className="inline-flex items-center gap-2 rounded-full border border-ink/25 bg-surface-raised px-4 py-2 text-xs font-bold text-ink transition-transform active:scale-95"
+                className="inline-flex items-center gap-2.5 rounded-full border border-ink/25 bg-surface-raised px-5 py-2.5 text-sm font-bold text-ink transition-transform active:scale-95"
               >
-                <HugeiconsIcon icon={Settings02Icon} size={16} />
+                <HugeiconsIcon icon={Settings02Icon} size={18} />
                 <span>Settings</span>
               </button>
             </header>

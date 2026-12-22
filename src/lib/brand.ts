@@ -21,6 +21,20 @@ export function buildWhatsAppRequestUrl(params: {
   return `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
+export function buildWhatsAppParentPayUrl(params?: {
+  name?: string | null;
+  trackLabel?: string | null;
+  planLabel?: string | null;
+  priceText?: string | null;
+}): string {
+  const name = params?.name?.trim() || "me";
+  const track = params?.trackLabel?.trim() || "my exam prep";
+  const plan = params?.planLabel?.trim() || "the 3-month Sability Pro pass";
+  const price = params?.priceText?.trim() ? ` (${params.priceText.trim()})` : "";
+  const text = `Hi! I'm using ${APP_NAME} to prepare for ${track}. Could you help support ${name} with ${plan}${price}? It unlocks unlimited CBT mocks, full explanations, and ad-free studying.`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
 export function buildWhatsAppAdvertiseUrl(params?: {
   school?: string | null;
   studyTrack?: string | null;
@@ -418,6 +432,57 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     eligibility: {
       departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
       exclude: [FUTA_PHYSIO_300L],
+    },
+  },
+  "JAMB ENG": {
+    title: "Use of English (UTME)",
+    format: "cbt",
+    deptBadge: "ENG",
+    eligibility: {
+      studyTracks: ["secondary"],
+    },
+  },
+  "JAMB MTH": {
+    title: "Mathematics (UTME)",
+    format: "cbt",
+    deptBadge: "MTH",
+    eligibility: {
+      studyTracks: ["secondary"],
+    },
+  },
+  "JAMB PHY": {
+    title: "Physics (UTME)",
+    format: "cbt",
+    deptBadge: "PHY",
+    eligibility: {
+      studyTracks: ["secondary"],
+    },
+  },
+  "JAMB CHM": {
+    title: "Chemistry (UTME)",
+    format: "cbt",
+    deptBadge: "CHM",
+    icon: "/icons/courses/bch-201.webp",
+    eligibility: {
+      studyTracks: ["secondary"],
+    },
+  },
+  "JAMB BIO": {
+    title: "Biology (UTME)",
+    format: "cbt",
+    deptBadge: "BIO",
+    icon: "/icons/courses/anatomy.webp",
+    eligibility: {
+      studyTracks: ["secondary"],
+    },
+  },
+  "JAMB ECO": {
+    title: "Economics (UTME)",
+    format: "cbt",
+    deptBadge: "ECO",
+    icon: "/icons/courses/phs-315.webp",
+    eligibility: {
+      studyTracks: ["secondary"],
     },
   },
 };

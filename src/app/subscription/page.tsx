@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
+import { buildWhatsAppParentPayUrl } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
 
 const PREMIUM_FEATURES = [
@@ -99,9 +100,9 @@ export default function SubscriptionPage() {
             type="button"
             onClick={handleClose}
             aria-label="Close"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
+            className="flex h-12 w-12 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
           >
-            <HugeiconsIcon icon={Cancel01Icon} size={18} />
+            <HugeiconsIcon icon={Cancel01Icon} size={22} />
           </button>
 
           <button
@@ -234,6 +235,33 @@ export default function SubscriptionPage() {
         <p className="mt-4 text-center text-[11px] text-muted-ink">
           Cancel anytime. The free plan keeps core practice.
         </p>
+
+        <a
+          href={buildWhatsAppParentPayUrl({
+            name: profile?.preferred_name || null,
+            trackLabel:
+              profile?.study_track === "secondary"
+                ? "JAMB / WAEC prep"
+                : profile?.school || "my university exams",
+            planLabel:
+              selectedPlan === "quarterly"
+                ? "the 3-month Sability Pro pass"
+                : selectedPlan === "yearly"
+                  ? "the 1-year Sability Pro pass"
+                  : "a 1-month Sability Pro pass",
+            priceText:
+              selectedPlan === "quarterly"
+                ? `$2.50 / ~${formatRoughNaira(2.5, usdNgnRate).replace("Roughly ", "")}`
+                : selectedPlan === "yearly"
+                  ? `$8 / ~${formatRoughNaira(8, usdNgnRate).replace("Roughly ", "")}`
+                  : `$1 / ~${formatRoughNaira(1, usdNgnRate).replace("Roughly ", "")}`,
+          })}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 flex w-full items-center justify-center rounded-full border border-hairline bg-surface-raised py-3 text-xs font-extrabold text-ink transition-colors hover:bg-chip"
+        >
+          Ask a Parent or Sponsor on WhatsApp
+        </a>
 
         {statusMessage && (
           <div className="mt-4 rounded-[14px] border border-hairline bg-surface-raised px-4 py-3 text-center text-xs font-semibold text-ink">

@@ -645,6 +645,38 @@ html.theme-animating *::after {
   will-change: transform, filter;
 }
 
+@keyframes sability-typing-wave {
+  0%, 60%, 100% {
+    transform: translateY(0) scale(0.9);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-4px) scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes sability-typing-wave-fast {
+  0%, 55%, 100% {
+    transform: translateY(0) scale(0.9);
+    opacity: 0.45;
+  }
+  28% {
+    transform: translateY(-5.5px) scale(1.15);
+    opacity: 1;
+  }
+}
+
+.sability-typing-dot {
+  animation: sability-typing-wave 1.05s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.sability-typing-dot-aggressive {
+  animation: sability-typing-wave-fast 0.58s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (display-mode: standalone),
 (display-mode: fullscreen) {
 
@@ -665,7 +697,9 @@ html[data-pwa="true"] body {
   .hero-mesh-drift-b,
   .hero-mesh-drift-void,
   .animate-sability-marquee,
-  .animate-sability-flame {
+  .animate-sability-flame,
+  .sability-typing-dot,
+  .sability-typing-dot-aggressive {
     animation: none;
   }
 

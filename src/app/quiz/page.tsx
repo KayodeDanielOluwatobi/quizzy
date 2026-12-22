@@ -18,6 +18,7 @@ import {
   Loading03Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
+import { buildWhatsAppParentPayUrl } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
 import { ChemText } from "@/components/ChemText";
 import { StreakFlameIcon } from "@/components/StreakFlameIcon";
@@ -185,6 +186,10 @@ function QuizWorkspace() {
   const todayKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
   const isStreakLitToday = profile?.last_study_date === todayKey;
   const isCurrentFlagged = Boolean(flaggedMap[currentIdx]);
+  const hitFreeDailyLimit =
+    mode === "tutor" &&
+    profile?.plan !== "premium" &&
+    (profile?.daily_questions_count || 0) >= 15;
 
   const handleToggleFlag = () => {
     triggerHaptic("tap", profile?.haptics_enabled ?? true);
@@ -621,6 +626,67 @@ function QuizWorkspace() {
             }}
             onClose={() => setShowNavigatorSheet(false)}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Free daily 15-question gentle gate */}
+      <AnimatePresence>
+        {hitFreeDailyLimit && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-5 backdrop-blur-xs"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-sm space-y-3 rounded-[26px] border border-hairline bg-surface-raised p-6 text-center text-ink shadow-2xl"
+            >
+              <span className="inline-block rounded-full bg-accent-tint px-3 py-1 text-[11px] font-extrabold text-ink">
+                15 / 15 free questions done today
+              </span>
+              <h2 className="font-display text-2xl font-extrabold text-ink">
+                Strong session today!
+              </h2>
+              <p className="text-xs leading-relaxed text-muted-ink">
+                You hit today&apos;s free limit. Come back tomorrow for 15 more
+                free questions, or unlock Sability Pro for unlimited practice,
+                ad-free explanations, and full mock exams.
+              </p>
+              <button
+                type="button"
+                onClick={() => router.push("/subscription")}
+                className="accent-transition w-full rounded-full bg-accent py-3.5 text-sm font-extrabold text-on-accent"
+              >
+                Unlock Sability Pro
+              </button>
+              <a
+                href={buildWhatsAppParentPayUrl({
+                  name: profile?.preferred_name || null,
+                  trackLabel:
+                    profile?.study_track === "secondary"
+                      ? "JAMB / WAEC prep"
+                      : profile?.school || "my exams",
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full rounded-full border border-hairline bg-paper py-2.5 text-xs font-bold text-ink"
+              >
+                Ask Parent / Sponsor on WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={() => router.replace("/")}
+                className="w-full py-1.5 text-xs font-semibold text-muted-ink hover:text-ink"
+              >
+                Back to Home
+              </button>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

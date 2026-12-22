@@ -27,9 +27,9 @@ export function LegalBackButton({
     <button
       type="button"
       onClick={handleBack}
-      className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-raised px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-chip active:scale-95"
+      className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface-raised px-5 py-2.5 text-sm font-bold text-ink shadow-xs transition-colors hover:bg-chip active:scale-95"
     >
-      <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
+      <HugeiconsIcon icon={ArrowLeft01Icon} size={18} strokeWidth={2.1} />
       <span>{label}</span>
     </button>
   );

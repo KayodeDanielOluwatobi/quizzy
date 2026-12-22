@@ -153,9 +153,9 @@ export default function EditProfilePage() {
                 goBack();
               }}
               aria-label="Back"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
             >
-              <HugeiconsIcon icon={ArrowLeft01Icon} size={18} />
+              <HugeiconsIcon icon={ArrowLeft01Icon} size={22} />
             </button>
             <h1 className="font-display text-xl font-extrabold text-ink">
               Edit profile

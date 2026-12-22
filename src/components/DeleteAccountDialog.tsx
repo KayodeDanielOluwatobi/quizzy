@@ -222,9 +222,9 @@ export function DeleteAccountDialog({
                   type="button"
                   disabled={deleting}
                   onClick={() => setStep("reason")}
-                  className="inline-flex items-center gap-1 rounded-full bg-chip px-3 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-ink/10 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-chip px-4 py-2 text-sm font-bold text-ink transition-colors hover:bg-ink/10 disabled:opacity-50"
                 >
-                  <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
+                  <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
                   <span>Back</span>
                 </button>
               </div>

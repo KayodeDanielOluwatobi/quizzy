@@ -294,9 +294,9 @@ function StudyTopicContent() {
               type="button"
               onClick={handleBack}
               aria-label="Back to quiz"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
             >
-              <HugeiconsIcon icon={ArrowLeft01Icon} size={18} />
+              <HugeiconsIcon icon={ArrowLeft01Icon} size={22} />
             </button>
             <div className="min-w-0">
               <h1 className="truncate font-display text-lg font-extrabold text-ink">

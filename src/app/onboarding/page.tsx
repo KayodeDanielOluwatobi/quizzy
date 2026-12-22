@@ -22,6 +22,7 @@ import { supabase } from "@/lib/supabase";
 import { track as trackEvent } from "@/lib/telemetry";
 import {
   ACCENT_SWATCHES,
+  buildWhatsAppParentPayUrl,
   JAMB_SUBJECTS,
   LEVELS,
   SCHOLARSHIP_EXAMS,
@@ -51,11 +52,12 @@ export default function OnboardingPage() {
     loading,
     firstName,
     googleName,
+    usdNgnRate,
     updateProfile,
     applyAccentPreview,
   } = useAuth();
 
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [draftPreferredName, setPreferredName] = useState<string | null>(null);
   const [draftTrack, setDraftTrack] = useState<StudyTrack | null>(null);
 
@@ -311,18 +313,7 @@ export default function OnboardingPage() {
     applyAccentPreview(hex);
   };
 
-  const handleNext = async () => {
-    triggerHaptic("tap", true);
-    if (step === 1) {
-      if (!canContinueStep1) return;
-      setStep(2);
-      return;
-    }
-    if (step === 2) {
-      setStep(3);
-      return;
-    }
-
+  const saveOnboardingAndRedirect = async (targetPath: string) => {
     setSaving(true);
     const cleanedName =
       preferredName.trim().slice(0, 30) || firstName || "Scholar";
@@ -378,7 +369,25 @@ export default function OnboardingPage() {
       has_referral: Boolean(cleanedInvite),
     });
     setSaving(false);
-    router.replace("/");
+    router.replace(targetPath);
+  };
+
+  const handleNext = async () => {
+    triggerHaptic("tap", true);
+    if (step === 1) {
+      if (!canContinueStep1) return;
+      setStep(2);
+      return;
+    }
+    if (step === 2) {
+      setStep(3);
+      return;
+    }
+    if (step === 3) {
+      setStep(4);
+      return;
+    }
+    await saveOnboardingAndRedirect("/subscription");
   };
 
   const showSharedFinishFields =
@@ -420,8 +429,8 @@ export default function OnboardingPage() {
 
       {/* Header with Top Progress Bar + Pill Back & Step Count */}
       <header className="relative z-10 mx-auto w-full max-w-md px-5 pt-4 pb-2">
-        <div className="mb-3 grid grid-cols-3 gap-1.5">
-          {[1, 2, 3].map((idx) => (
+        <div className="mb-3 grid grid-cols-4 gap-1.5">
+          {[1, 2, 3, 4].map((idx) => (
             <div
               key={idx}
               className="h-1 overflow-hidden rounded-full bg-chip"
@@ -441,18 +450,18 @@ export default function OnboardingPage() {
           <button
             type="button"
             onClick={() => {
-              if (step > 1) setStep((s) => (s - 1) as 1 | 2 | 3);
+              if (step > 1) setStep((s) => (s - 1) as 1 | 2 | 3 | 4);
               else router.push("/");
             }}
             aria-label="Go back"
-            className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-raised px-4 py-1.5 text-xs font-bold text-ink shadow-xs transition-transform active:scale-[0.96]"
+            className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface-raised px-5 py-2.5 text-sm font-bold text-ink shadow-xs transition-transform active:scale-[0.96]"
           >
-            <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
+            <HugeiconsIcon icon={ArrowLeft01Icon} size={18} strokeWidth={2.1} />
             <span>Back</span>
           </button>
 
           <span className="text-xs font-semibold text-muted-ink">
-            Step {step} of 3
+            Step {step} of 4
           </span>
         </div>
       </header>
@@ -1218,6 +1227,94 @@ export default function OnboardingPage() {
               </div>
             </motion.div>
           )}
+
+          {step === 4 && (
+            <motion.div
+              key="step4"
+              initial={{ opacity: 0, x: 18 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -18 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-4 pt-2"
+            >
+              <span className="inline-block rounded-full bg-accent-tint px-3 py-1 text-[11px] font-extrabold text-ink">
+                Recommended for {studyTrack === "secondary" ? "JAMB season" : "your semester"}
+              </span>
+              <h1 className="font-display text-[28px] font-extrabold leading-tight tracking-tight text-ink">
+                {studyTrack === "secondary"
+                  ? "Unlock your full JAMB 300+ prep pass"
+                  : `Unlock all ${school.split(",")[0]} packs`}
+              </h1>
+              <p className="text-xs leading-relaxed text-muted-ink">
+                Free gives you 15 practice questions a day and 1 baseline mock.
+                Go Pro whenever you want unlimited drilling and ad-free focus.
+              </p>
+
+              <div className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+                {[
+                  studyTrack === "secondary"
+                    ? "Unlimited 4-subject JAMB /400 CBT mocks"
+                    : "Unlimited department past-question archives",
+                  "Full AI step-by-step explanations, ad-free",
+                  "Live Quiz Arena rooms with leaderboard XP",
+                  "Offline packs & smart weak-topic drills",
+                ].map((benefit) => (
+                  <div key={benefit} className="flex items-center gap-3 px-4 py-3.5">
+                    <span className="accent-transition flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent">
+                      <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2.5} />
+                    </span>
+                    <span className="text-xs font-bold text-ink">{benefit}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-[20px] border border-ink bg-accent-tint/70 p-4">
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <span className="inline-block rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold text-on-accent">
+                      3-Month Pass · Best Value
+                    </span>
+                    <p className="mt-1.5 font-display text-3xl font-extrabold leading-none text-ink">
+                      $2.50
+                    </p>
+                  </div>
+                  <p className="text-right text-xs font-bold text-ink/80 tabular-nums">
+                    ~₦{(Math.round((2.5 * usdNgnRate) / 50) * 50).toLocaleString("en-NG")}
+                    <br />
+                    <span className="text-[10px] font-semibold text-muted-ink">
+                      Save 17%
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <a
+                href={buildWhatsAppParentPayUrl({
+                  name: displayFirstName,
+                  trackLabel:
+                    studyTrack === "secondary"
+                      ? "JAMB / WAEC prep"
+                      : `${school} exams`,
+                  planLabel: "the 3-month Sability Pro pass",
+                  priceText: `$2.50 / ~₦${(Math.round((2.5 * usdNgnRate) / 50) * 50).toLocaleString("en-NG")}`,
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center rounded-full border border-hairline bg-surface-raised py-3 text-xs font-extrabold text-ink transition-colors hover:bg-chip"
+              >
+                Ask a Parent or Sponsor on WhatsApp
+              </a>
+
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void saveOnboardingAndRedirect("/")}
+                className="w-full rounded-full py-2.5 text-xs font-bold text-muted-ink transition-colors hover:text-ink"
+              >
+                Continue free for now
+              </button>
+            </motion.div>
+          )}
         </AnimatePresence>
       </main>
 
@@ -1240,11 +1337,11 @@ export default function OnboardingPage() {
               />
             )}
             <span>
-              {step === 3
-                ? eligibleCourses.length === 0 && !wishlistSubmitted
-                  ? "Skip & enter Sability"
-                  : "Enter Sability"
-                : "Continue"}
+              {step === 4
+                ? "Unlock Sability Pro"
+                : step === 3 && eligibleCourses.length === 0 && !wishlistSubmitted
+                  ? "Skip & continue"
+                  : "Continue"}
             </span>
           </motion.button>
         </div>
