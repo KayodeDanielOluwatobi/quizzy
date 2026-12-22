@@ -505,6 +505,31 @@ html.theme-animating *::after {
   animation-play-state: paused;
 }
 
+@keyframes sability-flame-flicker {
+  0%, 100% {
+    transform: rotate(-1.5deg) scale(1, 1);
+    filter: brightness(1);
+  }
+  25% {
+    transform: rotate(1.4deg) scale(0.985, 1.035);
+    filter: brightness(1.06);
+  }
+  50% {
+    transform: rotate(-0.8deg) scale(1.02, 0.985);
+    filter: brightness(0.98);
+  }
+  75% {
+    transform: rotate(1.6deg) scale(0.99, 1.045);
+    filter: brightness(1.08);
+  }
+}
+
+.animate-sability-flame {
+  transform-origin: 50% 82%;
+  animation: sability-flame-flicker 2.2s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
 @media (display-mode: standalone),
 (display-mode: fullscreen) {
 
@@ -524,7 +549,8 @@ html[data-pwa="true"] body {
   .hero-mesh-drift-a,
   .hero-mesh-drift-b,
   .hero-mesh-drift-void,
-  .animate-sability-marquee {
+  .animate-sability-marquee,
+  .animate-sability-flame {
     animation: none;
   }
 

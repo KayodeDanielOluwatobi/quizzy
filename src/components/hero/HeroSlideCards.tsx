@@ -17,10 +17,10 @@ import {
   BookOpen01Icon,
   Calendar03Icon,
   Cancel01Icon,
-  FireIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { ChemText } from "@/components/ChemText";
+import { StreakFlameIcon } from "@/components/StreakFlameIcon";
 import {
   InteractiveDotGrid,
   type InteractiveDotGridHandle,
@@ -399,14 +399,11 @@ export function StreakHeroCard({
       {/* Header row */}
       <div className="flex items-center justify-between gap-3">
         <span className="inline-flex items-center gap-2.5 text-[15px] font-bold text-white">
-          <HugeiconsIcon
-            icon={FireIcon}
-            size={21}
-            style={{
-              color: "var(--accent-on-dark)",
-              filter:
-                "drop-shadow(0 0 8px color-mix(in srgb, var(--accent-on-dark) 55%, transparent))",
-            }}
+          <StreakFlameIcon
+            size={32}
+            streakCount={streakCount}
+            lit={dailyDone > 0}
+            className="-my-1 drop-shadow-[0_0_8px_rgba(255,106,43,0.45)]"
           />
           <span>{priorityBadge || "Study streak"}</span>
         </span>

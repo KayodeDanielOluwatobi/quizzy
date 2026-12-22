@@ -13,6 +13,9 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { getAccentSwatch } from "@/lib/brand";
 import { enqueueOfflineWrite, flushOfflineSyncQueue } from "@/lib/offlineCache";
+import { identifyTelemetryUser, track } from "@/lib/telemetry";
+import { isStreakMilestone } from "@/lib/streaks";
+import { StreakCelebrationModal } from "@/components/StreakCelebrationModal";
 import {
   runThemeTransition,
   syncNativeThemeShell,
@@ -168,6 +171,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [usdNgnRate, setUsdNgnRate] = useState<number>(1400);
+  const [streakCelebration, setStreakCelebration] = useState<{
+    streakCount: number;
+    longestStreak: number;
+    isMilestone: boolean;
+  } | null>(null);
   const loadedProfileUserRef = useRef<string | null>(null);
 
   // Prefetch live USD-to-NGN rate on startup and cache for 6 hours
@@ -271,6 +279,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           preferred_name: p.preferred_name ?? (defaultFirst || null),
           google_name: p.google_name ?? (defaultFull || null),
           streak_count: nextStreak,
+          longest_streak: Math.max(p.longest_streak || 0, nextStreak),
+          leaderboard_opt_in: Boolean(p.leaderboard_opt_in),
           daily_questions_count:
             p.last_study_date === today ? p.daily_questions_count : 0,
         };
@@ -304,6 +314,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         haptics_enabled: true,
         xp: 0,
         streak_count: 0,
+        longest_streak: 0,
+        leaderboard_opt_in: false,
         last_study_date: null,
         daily_questions_count: 0,
         daily_goal: 10,
@@ -338,6 +350,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error) setAuthError(error.message);
         const currentSession = data.session ?? null;
         setSession(currentSession);
+        identifyTelemetryUser(
+          currentSession?.user?.id ?? null,
+          currentSession?.access_token ?? null
+        );
         if (currentSession?.user?.id) {
           await loadOrCreateProfile(currentSession.user.id, currentSession.user);
         } else {
@@ -364,6 +380,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(nextSession);
 
       const nextUserId = nextSession?.user?.id ?? null;
+      identifyTelemetryUser(nextUserId, nextSession?.access_token ?? null);
       if (!nextUserId) {
         loadedProfileUserRef.current = null;
         setProfile(null);
@@ -574,8 +591,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           : wasYesterday
             ? prev.streak_count + 1
             : 1;
+        const nextLongest = Math.max(prev.longest_streak || 0, nextStreak);
         const xpGain = input.isCorrect ? 10 : 3;
         const nextXp = prev.xp + xpGain;
+
+        if (!isSameDay) {
+          const milestone = isStreakMilestone(nextStreak);
+          track("streak_continued", {
+            streak_count: nextStreak,
+            is_milestone: milestone,
+          });
+          setStreakCelebration({
+            streakCount: nextStreak,
+            longestStreak: nextLongest,
+            isMilestone: milestone,
+          });
+        }
 
         // Persist asynchronously
         supabase
@@ -584,6 +615,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             xp: nextXp,
             daily_questions_count: nextDaily,
             streak_count: nextStreak,
+            longest_streak: nextLongest,
             last_study_date: today,
             updated_at: new Date().toISOString(),
           })
@@ -595,6 +627,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           xp: nextXp,
           daily_questions_count: nextDaily,
           streak_count: nextStreak,
+          longest_streak: nextLongest,
           last_study_date: today,
         };
       });
@@ -862,7 +895,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {streakCelebration && profile && (
+        <StreakCelebrationModal
+          streakCount={streakCelebration.streakCount}
+          longestStreak={streakCelebration.longestStreak}
+          isMilestone={streakCelebration.isMilestone}
+          studentName={firstName}
+          school={profile.school}
+          pidginMode={Boolean(profile.pidgin_mode)}
+          hapticsEnabled={Boolean(profile.haptics_enabled)}
+          onClose={() => setStreakCelebration(null)}
+        />
+      )}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

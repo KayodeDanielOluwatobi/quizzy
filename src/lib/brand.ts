@@ -326,6 +326,7 @@ export interface CourseMeta {
   title: string;
   format: "cbt" | "theory" | "practical";
   deptBadge: string;
+  icon?: string;
   eligibility?: CourseEligibility;
 }
 
@@ -340,6 +341,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Health System Management & Health Economics",
     format: "cbt",
     deptBadge: "PHS",
+    icon: "/icons/courses/phs-315.webp",
     eligibility: {
       studyTracks: ["university"],
       schoolContains: "FUTA",
@@ -351,6 +353,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Carbohydrate Metabolism",
     format: "theory",
     deptBadge: "BCH",
+    icon: "/icons/courses/bch-301.webp",
     eligibility: {
       schoolContains: "FUTA",
       departments: ["Physiology"],
@@ -361,6 +364,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Metabolism of Amino Acids",
     format: "theory",
     deptBadge: "BCH",
+    icon: "/icons/courses/bch-303.webp",
     eligibility: {
       studyTracks: ["university"],
       schoolContains: "FUTA",
@@ -372,6 +376,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Metabolism of Lipids",
     format: "theory",
     deptBadge: "BCH",
+    icon: "/icons/courses/bch-307.webp",
     eligibility: {
       studyTracks: ["university"],
       schoolContains: "FUTA",
@@ -383,6 +388,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Biochemistry",
     format: "cbt",
     deptBadge: "BCH",
+    icon: "/icons/courses/bch-201.webp",
     eligibility: {
       departments: [
         "Biochemistry",
@@ -398,6 +404,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Anatomy MCQ & MTF 01",
     format: "cbt",
     deptBadge: "ANA",
+    icon: "/icons/courses/anatomy.webp",
     eligibility: {
       departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
       exclude: [FUTA_PHYSIO_300L],
@@ -407,6 +414,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Anatomy MCQ & MTF 02",
     format: "cbt",
     deptBadge: "ANA",
+    icon: "/icons/courses/anatomy.webp",
     eligibility: {
       departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
       exclude: [FUTA_PHYSIO_300L],

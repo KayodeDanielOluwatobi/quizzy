@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
+import { logAiHealth } from "@/lib/aiHealth";
 import type {
   StudyMaterial,
   StudyOverviewContent,
@@ -948,6 +949,7 @@ function buildLocalFallbackOverview(
 }
 
 export async function POST(req: Request) {
+  const reqStartedAt = Date.now();
   try {
     const authHeader = req.headers.get("authorization") || "";
     const token = authHeader.startsWith("Bearer ")
@@ -1148,6 +1150,13 @@ Return ONLY valid JSON:
     ]);
 
     if (!overview) {
+      logAiHealth({
+        endpoint: "/api/study/overview",
+        provider: "fallback",
+        status: "fallback",
+        latencyMs: Date.now() - reqStartedAt,
+        fallbackUsed: true,
+      });
       const fallbackOverview = buildLocalFallbackOverview(body);
       fallbackOverview.wikimediaImages = wmImages;
       fallbackOverview.wikimediaImage = wmImages[0] ?? null;
@@ -1189,6 +1198,18 @@ Return ONLY valid JSON:
       { onConflict: "cache_key", ignoreDuplicates: true }
     );
 
+    logAiHealth({
+      endpoint: "/api/study/overview",
+      provider: modelUsed.startsWith("groq")
+        ? "groq"
+        : modelUsed.startsWith("gemini")
+          ? "gemini"
+          : "fallback",
+      status: "ok",
+      latencyMs: Date.now() - reqStartedAt,
+      fallbackUsed: false,
+    });
+
     return NextResponse.json({
       cached: false,
       materials,
@@ -1198,6 +1219,14 @@ Return ONLY valid JSON:
     });
   } catch (err) {
     console.error("Sability /api/study/overview error:", err);
+    logAiHealth({
+      endpoint: "/api/study/overview",
+      provider: "none",
+      status: "error",
+      latencyMs: Date.now() - reqStartedAt,
+      fallbackUsed: false,
+      errorCode: err instanceof Error ? err.name : "overview_error",
+    });
     return NextResponse.json(
       { error: "Unable to load topic study overview." },
       { status: 500 }

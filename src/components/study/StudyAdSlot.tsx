@@ -11,6 +11,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { APP_NAME, buildWhatsAppAdvertiseUrl } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
+import { track } from "@/lib/telemetry";
 import { abbreviateSchoolName } from "@/lib/universities";
 import type { UserProfile } from "@/types/quiz";
 
@@ -410,6 +411,10 @@ export function StudyAdSlot({
                 }
                 onClick={() => {
                   triggerHaptic("tap", hapticsEnabled);
+                  track("ad_clicked", {
+                    sponsor_type: activeSponsor ? "direct" : "house",
+                    sponsor_id: activeSponsor?.id ?? null,
+                  });
                   if (activeSponsor) {
                     void supabase.rpc("increment_sponsor_click", {
                       p_sponsor_id: activeSponsor.id,

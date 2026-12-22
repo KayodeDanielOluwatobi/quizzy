@@ -9,7 +9,6 @@ import {
   BookOpen01Icon,
   Award01Icon,
   UserIcon,
-  FireIcon,
   PlayIcon,
   Clock01Icon,
   SparklesIcon,
@@ -19,12 +18,22 @@ import {
   Download04Icon,
   Loading03Icon,
   Moon02Icon,
+  BellIcon,
+  Share01Icon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { UserAvatar } from "@/components/UserAvatar";
+import { CourseIcon } from "@/components/CourseIcon";
+import { StreakFlameIcon } from "@/components/StreakFlameIcon";
+import { CampusStreakHub } from "@/components/CampusStreakHub";
+import { StudyHeatmapCard } from "@/components/StudyHeatmapCard";
+import { getStreakTier } from "@/lib/streaks";
+import { shareStreakCard } from "@/lib/shareStreakImage";
+import { track } from "@/lib/telemetry";
+import { NotificationCenterSheet } from "@/components/NotificationCenterSheet";
 import { PwaInstallToast } from "@/components/PwaInstallToast";
 import { ReportIssueSheet } from "@/components/ReportIssueSheet";
 import { WhatsAppBubble } from "@/components/WhatsAppBubble";
@@ -171,6 +180,7 @@ function groupCourseSections(rows: CourseSection[]): CourseSummary[] {
         code: sec.course_code,
         title: meta.title,
         deptBadge: meta.deptBadge,
+        icon: meta.icon,
         format: meta.format,
         sectionCount: 1,
         questionCount: qs.length,
@@ -238,12 +248,36 @@ export default function HomePage() {
     void updateProfile({ theme: nextTheme });
   };
   const [allCourses, setAllCourses] = useState<CourseSummary[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [sharingStreak, setSharingStreak] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    supabase
+      .from("notification_log")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .is("opened_at", null)
+      .then(({ count }) => {
+        if (active && typeof count === "number") {
+          setUnreadNotifications(count);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
   const [allSections, setAllSections] = useState<CourseSection[]>([]);
   const [todayKey] = useState(() => toLocalDateKey(new Date()));
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [courseAccuracy, setCourseAccuracy] = useState<Record<string, number>>({});
   const [topicStats, setTopicStats] = useState<TopicProgress[]>([]);
   const [studiedDates, setStudiedDates] = useState<string[]>([]);
+  const [dailyAttemptCounts, setDailyAttemptCounts] = useState<
+    Record<string, number>
+  >({});
   const [quizHistory, setQuizHistory] = useState<QuizHistoryItem[]>([]);
   const [lastCourseCode, setLastCourseCode] = useState<string>("BCH 301");
   const [lastSectionTitle, setLastSectionTitle] = useState<string>(
@@ -387,7 +421,7 @@ export default function HomePage() {
         .select("course_code, section_title, question_index, is_correct, created_at")
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
-        .limit(400);
+        .limit(1200);
 
       if (!active) return;
 
@@ -398,10 +432,13 @@ export default function HomePage() {
         const seenPerCourse = new Map<string, Set<string>>();
         const secMap = new Map<string, { courseCode: string; title: string; total: number; right: number }>();
         const dateKeys = new Set<string>();
+        const dailyCountsMap: Record<string, number> = {};
 
         attempts.forEach((row) => {
           if (row.created_at) {
-            dateKeys.add(toLocalDateKey(new Date(row.created_at)));
+            const dk = toLocalDateKey(new Date(row.created_at));
+            dateKeys.add(dk);
+            dailyCountsMap[dk] = (dailyCountsMap[dk] || 0) + 1;
           }
           if (!seenPerCourse.has(row.course_code)) {
             seenPerCourse.set(row.course_code, new Set());
@@ -441,6 +478,7 @@ export default function HomePage() {
         }));
         setTopicStats(topics);
         setStudiedDates(Array.from(dateKeys));
+        setDailyAttemptCounts(dailyCountsMap);
       }
 
       // Load finished quiz session history
@@ -750,9 +788,12 @@ export default function HomePage() {
           onClick={() => openCourseLauncher(course)}
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-chip text-xs font-extrabold tracking-wide text-ink">
-            {course.deptBadge}
-          </div>
+          <CourseIcon
+            icon={course.icon}
+            deptBadge={course.deptBadge}
+            alt={course.title}
+            size="md"
+          />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-bold text-ink">
               {course.code} · {course.title}
@@ -843,6 +884,24 @@ export default function HomePage() {
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  setShowNotifications(true);
+                }}
+                aria-label="Open notifications"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
+              >
+                <HugeiconsIcon icon={BellIcon} size={18} />
+                {unreadNotifications > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 right-2 h-2 w-2 rounded-full bg-accent ring-2 ring-surface-raised"
+                  />
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={handleQuickThemeToggle}
                 aria-label={
                   resolvedTheme === "dark"
@@ -857,19 +916,30 @@ export default function HomePage() {
                 />
               </button>
 
-              <button
-                type="button"
-                onClick={() => switchTab("progress")}
-                aria-label={`${profile.streak_count} day streak`}
-                className="accent-transition inline-flex shrink-0 items-center gap-2 rounded-full bg-accent-tint px-4 py-2.5 text-sm font-extrabold text-ink"
-              >
-                <HugeiconsIcon
-                  icon={FireIcon}
-                  size={18}
-                  style={{ color: "var(--streak-flame)" }}
-                />
-                <span className="tabular-nums">{profile.streak_count}</span>
-              </button>
+              {(() => {
+                const isLitToday = profile.last_study_date === todayKey;
+                const tier = getStreakTier(profile.streak_count, isLitToday);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => switchTab("progress")}
+                    aria-label={`${profile.streak_count} day streak (${tier.label})`}
+                    className={`accent-transition inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-sm font-extrabold text-ink ${
+                      isLitToday && profile.streak_count > 0
+                        ? `bg-accent-tint ${tier.pillGlowClass}`
+                        : "bg-chip text-muted-ink"
+                    }`}
+                  >
+                    <StreakFlameIcon
+                      size={25}
+                      streakCount={profile.streak_count}
+                      lit={isLitToday}
+                      className="-my-0.5"
+                    />
+                    <span className="tabular-nums">{profile.streak_count}</span>
+                  </button>
+                );
+              })()}
             </div>
           </header>
         )}
@@ -936,6 +1006,10 @@ export default function HomePage() {
                 setStudiedDates((prev) =>
                   prev.includes(todayKey) ? prev : [...prev, todayKey]
                 );
+                setDailyAttemptCounts((prev) => ({
+                  ...prev,
+                  [todayKey]: (prev[todayKey] || 0) + 1,
+                }));
               }}
               onStudyTopic={(code, section, warmupCtx) => {
                 triggerHaptic("tap", profile.haptics_enabled);
@@ -1128,6 +1202,9 @@ export default function HomePage() {
                 <p className="mt-0.5 text-[11px] font-medium text-muted-ink">
                   Day streak
                 </p>
+                <p className="mt-0.5 text-[10px] font-bold text-muted-ink/80">
+                  Best: {Math.max(profile.longest_streak || 0, profile.streak_count)}d
+                </p>
               </div>
               <div className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
                 <p className="font-display text-2xl font-extrabold tabular-nums text-ink">
@@ -1240,6 +1317,98 @@ export default function HomePage() {
                 </div>
               )}
             </div>
+
+            {/* Streak Tier & Share Row */}
+            {(() => {
+              const isLitToday = profile.last_study_date === todayKey;
+              const bestStreak = Math.max(
+                profile.longest_streak || 0,
+                profile.streak_count
+              );
+              const tier = getStreakTier(profile.streak_count, isLitToday);
+              return (
+                <div className="flex items-center justify-between gap-3 rounded-[16px] border border-hairline bg-surface px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <StreakFlameIcon
+                      size={36}
+                      streakCount={profile.streak_count}
+                      lit={isLitToday}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${tier.badgeBgClass}`}
+                        >
+                          {tier.label}
+                        </span>
+                        <span className="text-[11px] font-semibold text-muted-ink">
+                          {tier.rangeLabel}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-muted-ink">
+                        {isLitToday && profile.streak_count > 0
+                          ? tier.nextTierDays
+                            ? `${tier.nextTierDays - profile.streak_count} more ${tier.nextTierDays - profile.streak_count === 1 ? "day" : "days"} to next flame tier.`
+                            : "Highest flame tier unlocked!"
+                          : profile.streak_count > 0
+                            ? "Answer 1 question today to keep your flame lit."
+                            : "Answer 1 question today to light your first flame."}
+                      </p>
+                    </div>
+                  </div>
+                  {bestStreak > 0 && (
+                    <button
+                      type="button"
+                      disabled={sharingStreak}
+                      onClick={async () => {
+                        triggerHaptic("tap", profile.haptics_enabled);
+                        setSharingStreak(true);
+                        const res = await shareStreakCard({
+                          studentName: firstName,
+                          streakCount: Math.max(profile.streak_count, bestStreak),
+                          longestStreak: bestStreak,
+                          school: profile.school,
+                        });
+                        setSharingStreak(false);
+                        if (res === "shared" || res === "downloaded") {
+                          track("streak_shared", {
+                            streak_count: Math.max(
+                              profile.streak_count,
+                              bestStreak
+                            ),
+                            tier: tier.id,
+                            method: res,
+                          });
+                        }
+                      }}
+                      aria-label="Share streak card"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-chip text-ink transition-transform active:scale-95 disabled:opacity-50"
+                    >
+                      <HugeiconsIcon
+                        icon={sharingStreak ? Loading03Icon : Share01Icon}
+                        size={15}
+                        className={sharingStreak ? "animate-spin" : undefined}
+                      />
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* GitHub-style Study Activity Heatmap */}
+            <StudyHeatmapCard
+              dailyCounts={dailyAttemptCounts}
+              todayKey={todayKey}
+              hapticsEnabled={profile.haptics_enabled}
+            />
+
+            {/* Campus Leaderboard & Streak Squads */}
+            <CampusStreakHub
+              userId={user.id}
+              profile={profile}
+              todayKey={todayKey}
+              onUpdateProfile={updateProfile}
+            />
 
             {/* Finished Quizzes History */}
             <div className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
@@ -1634,22 +1803,30 @@ export default function HomePage() {
             >
               <div className="mx-auto mb-4 h-1.5 w-11 rounded-full bg-ink/15" />
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="inline-block rounded-full bg-accent-tint px-2.5 py-0.5 text-[11px] font-bold text-ink">
-                    {selectedCourseSheet.format !== "cbt"
-                      ? "Study practice"
-                      : "CBT course"}
-                  </span>
-                  <h2 className="mt-2 font-display text-2xl font-extrabold text-ink">
-                    {selectedCourseSheet.code} · {selectedCourseSheet.title}
-                  </h2>
-                  <p className="mt-1 text-xs text-muted-ink">
-                    {selectedCourseSheet.questionCount} questions across{" "}
-                    {selectedCourseSheet.sectionCount}{" "}
-                    {selectedCourseSheet.sectionCount === 1
-                      ? "module"
-                      : "stacked modules"}
-                  </p>
+                <div className="flex min-w-0 items-start gap-3.5">
+                  <CourseIcon
+                    icon={selectedCourseSheet.icon}
+                    deptBadge={selectedCourseSheet.deptBadge}
+                    alt={selectedCourseSheet.title}
+                    size="lg"
+                  />
+                  <div className="min-w-0">
+                    <span className="inline-block rounded-full bg-accent-tint px-2.5 py-0.5 text-[11px] font-bold text-ink">
+                      {selectedCourseSheet.format !== "cbt"
+                        ? "Study practice"
+                        : "CBT course"}
+                    </span>
+                    <h2 className="mt-1.5 font-display text-xl font-extrabold leading-snug text-ink">
+                      {selectedCourseSheet.code} · {selectedCourseSheet.title}
+                    </h2>
+                    <p className="mt-1 text-xs text-muted-ink">
+                      {selectedCourseSheet.questionCount} questions across{" "}
+                      {selectedCourseSheet.sectionCount}{" "}
+                      {selectedCourseSheet.sectionCount === 1
+                        ? "module"
+                        : "stacked modules"}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -1868,6 +2045,16 @@ export default function HomePage() {
           />
         )}
       </AnimatePresence>
+
+      {/* In-app Notification Center */}
+      <NotificationCenterSheet
+        open={showNotifications}
+        userId={user.id}
+        pidginMode={Boolean(profile.pidgin_mode)}
+        hapticsEnabled={profile.haptics_enabled}
+        onUnreadChange={setUnreadNotifications}
+        onClose={() => setShowNotifications(false)}
+      />
 
       {/* Subtle Install PWA Toast (only when not yet installed) */}
       <PwaInstallToast hapticsEnabled={profile.haptics_enabled} />

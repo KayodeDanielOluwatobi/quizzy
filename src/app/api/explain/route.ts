@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
+import { logAiHealth } from "@/lib/aiHealth";
 
 interface ExplainRequestBody {
   studentName?: string;
@@ -475,6 +476,14 @@ Respond ONLY as valid JSON:
           finalFeedback.charAt(0).toLowerCase() + finalFeedback.slice(1);
         finalFeedback = `${customLead}${lowerStart}`;
       }
+      const latencyMs = Date.now() - reqStartedAt;
+      logAiHealth({
+        endpoint: "/api/explain",
+        provider,
+        status: "ok",
+        latencyMs,
+        fallbackUsed: false,
+      });
       return NextResponse.json({
         opener: chosenOpener.text,
         openerId: chosenOpener.id,
@@ -482,16 +491,33 @@ Respond ONLY as valid JSON:
         keyTakeaway: stripEmDashes(aiResult.keyTakeaway),
         source: "ai" as const,
         provider,
-        latencyMs: Date.now() - reqStartedAt,
+        latencyMs,
       });
     }
 
+    const fallbackLatencyMs = Date.now() - reqStartedAt;
+    logAiHealth({
+      endpoint: "/api/explain",
+      provider: "fallback",
+      status: "fallback",
+      latencyMs: fallbackLatencyMs,
+      fallbackUsed: true,
+    });
     return NextResponse.json({
       ...buildFallbackResponse(body, chosenOpener, name),
-      latencyMs: Date.now() - reqStartedAt,
+      latencyMs: fallbackLatencyMs,
     });
   } catch (err) {
     console.error("Sability /api/explain error:", err);
+    const errLatencyMs = Date.now() - reqStartedAt;
+    logAiHealth({
+      endpoint: "/api/explain",
+      provider: "fallback",
+      status: "error",
+      latencyMs: errLatencyMs,
+      fallbackUsed: true,
+      errorCode: err instanceof Error ? err.name : "explain_error",
+    });
     return NextResponse.json(
       {
         opener: "Let's check this together.",
@@ -501,7 +527,7 @@ Respond ONLY as valid JSON:
         keyTakeaway: "Write down the distinguishing rule behind the correct option.",
         source: "companion-fallback" as const,
         provider: "fallback" as const,
-        latencyMs: Date.now() - reqStartedAt,
+        latencyMs: errLatencyMs,
       },
       { status: 200 }
     );

@@ -536,7 +536,11 @@ export function WelcomeScreen() {
   );
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-paper text-ink">
+    <div
+      className={`relative flex flex-col justify-between overflow-hidden bg-paper text-ink ${
+        stage === "hero" ? "h-[100dvh]" : "min-h-[100dvh]"
+      }`}
+    >
       {googleClientId && (
         <Script
           src="https://accounts.google.com/gsi/client"
@@ -559,12 +563,12 @@ export function WelcomeScreen() {
 
       {/* Header */}
       <header
-        className={`relative z-10 mx-auto flex w-full max-w-md items-center px-5 sm:px-6 pt-6 ${
+        className={`relative z-10 mx-auto flex w-full max-w-md items-center px-5 sm:px-6 pt-[clamp(0.85rem,2.6dvh,1.75rem)] ${
           stage === "hero" ? "justify-center" : "justify-between"
         }`}
       >
         {stage === "hero" ? (
-          <span className="font-display text-[28px] sm:text-[30px] font-extrabold tracking-tight text-ink">
+          <span className="font-display text-[clamp(22px,3.3dvh,30px)] font-extrabold tracking-tight text-ink">
             {APP_NAME}
           </span>
         ) : (
@@ -594,9 +598,12 @@ export function WelcomeScreen() {
             className="relative z-10 mx-auto flex w-full max-w-md flex-1 min-h-0 flex-col justify-between overflow-hidden"
           >
             {/* Centered straight rotating text + flexible illustration stage */}
-            <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center px-6 pt-20 sm:pt-24 text-center">
+            <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center px-6 pt-[clamp(0.75rem,4.8dvh,4.5rem)] text-center">
               <div className="shrink-0">
-                <div className="space-y-1.5" aria-live="polite">
+                <div
+                  className="space-y-[clamp(0.2rem,0.8dvh,0.5rem)]"
+                  aria-live="polite"
+                >
                   {slots.map(({ offset, line }) => {
                     const isCenter = offset === 0;
 
@@ -621,15 +628,15 @@ export function WelcomeScreen() {
                       >
                         {isCenter ? (
                           <div className="py-1">
-                            <h1 className="font-display text-[42px] sm:text-[48px] font-extrabold leading-[1.03] tracking-tight text-ink">
+                            <h1 className="font-display text-[clamp(28px,5.2dvh,46px)] font-extrabold leading-[1.03] tracking-tight text-ink">
                               {line.lead}
                             </h1>
-                            <span className="mt-1.5 inline-flex items-center rounded-[16px] bg-[var(--brand)] px-4.5 pb-2 pt-1 font-display text-[38px] sm:text-[44px] font-extrabold leading-none tracking-tight text-white shadow-xs">
+                            <span className="mt-[clamp(0.25rem,0.9dvh,0.5rem)] inline-flex items-center rounded-[16px] bg-[var(--brand)] px-[clamp(0.85rem,2.2vw,1.15rem)] pb-[clamp(0.3rem,0.9dvh,0.5rem)] pt-[clamp(0.18rem,0.5dvh,0.28rem)] font-display text-[clamp(26px,4.6dvh,42px)] font-extrabold leading-none tracking-tight text-white shadow-xs">
                               {line.highlight}
                             </span>
                           </div>
                         ) : (
-                          <p className="font-display text-[22px] sm:text-[24px] font-bold leading-snug tracking-tight text-muted-ink">
+                          <p className="font-display text-[clamp(16px,2.5dvh,23px)] font-bold leading-snug tracking-tight text-muted-ink">
                             {line.lead} {line.highlight}
                           </p>
                         )}
@@ -638,7 +645,7 @@ export function WelcomeScreen() {
                   })}
                 </div>
 
-                <p className="mx-auto mt-3.5 max-w-[255px] text-center text-[12px] sm:text-[12.5px] leading-relaxed text-muted-ink/90">
+                <p className="mx-auto mt-[clamp(0.45rem,1.5dvh,0.9rem)] max-w-[255px] text-center text-[clamp(11px,1.5dvh,12.5px)] leading-relaxed text-muted-ink/90">
                   Learn smarter, remember deeper, and walk into every exam ready.
                 </p>
               </div>
@@ -653,7 +660,7 @@ export function WelcomeScreen() {
                   damping: 26,
                   delay: 0.08,
                 }}
-                className="relative mt-3 flex min-h-[100px] w-full flex-1 items-end justify-center overflow-visible"
+                className="relative mt-[clamp(0.35rem,1.4dvh,0.85rem)] flex min-h-0 w-full flex-1 items-end justify-center overflow-visible"
               >
                 <Image
                   src="/illustrations/welcome-student.webp"
@@ -662,13 +669,13 @@ export function WelcomeScreen() {
                   height={501}
                   priority
                   draggable={false}
-                  className="h-full max-h-[340px] w-auto max-w-[92%] translate-y-12 select-none object-contain object-bottom"
+                  className="h-full max-h-[clamp(130px,35dvh,340px)] w-auto max-w-[90%] translate-y-[clamp(1rem,4dvh,3rem)] select-none object-contain object-bottom"
                 />
               </motion.div>
             </main>
 
             {/* Solid opaque footer with smooth top feather so zero artwork peeks behind buttons */}
-            <footer className="relative z-20 w-full shrink-0 space-y-2.5 bg-paper px-6 pb-6 pt-3">
+            <footer className="relative z-20 w-full shrink-0 space-y-[clamp(0.45rem,1.2dvh,0.65rem)] bg-paper px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2.5">
               <div
                 className="pointer-events-none absolute inset-x-0 -top-16 h-16"
                 style={{

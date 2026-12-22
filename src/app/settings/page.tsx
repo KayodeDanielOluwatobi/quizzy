@@ -17,6 +17,10 @@ import { useAuth } from "@/components/AuthProvider";
 import { DeleteAccountDialog } from "@/components/DeleteAccountDialog";
 import { ACCENT_SWATCHES } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
+import {
+  isTelemetryOptedOut,
+  setTelemetryOptOut,
+} from "@/lib/telemetry";
 import type { ThemePreference } from "@/types/quiz";
 
 const subscribeNoop = () => () => {};
@@ -42,7 +46,9 @@ export default function SettingsPage() {
   const [signingOut, setSigningOut] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [accountDeleted, setAccountDeleted] = useState(false);
-  const [notifHint, setNotifHint] = useState<string | null>(null);
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(() =>
+    typeof window !== "undefined" ? !isTelemetryOptedOut() : true
+  );
   const [leaving, setLeaving] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -107,31 +113,11 @@ export default function SettingsPage() {
 
   const activeTheme: ThemePreference = profile.theme || "light";
 
-  const handleToggleNotifications = async () => {
+  const handleToggleAnalytics = () => {
     triggerHaptic("tap", profile.haptics_enabled);
-    const nextVal = !profile.notifications_enabled;
-
-    if (
-      nextVal &&
-      typeof window !== "undefined" &&
-      "Notification" in window &&
-      Notification.permission === "default"
-    ) {
-      try {
-        const permission = await Notification.requestPermission();
-        if (permission !== "granted") {
-          setNotifHint("Browser notifications are blocked on this device.");
-        } else {
-          setNotifHint(null);
-        }
-      } catch {
-        // Ignore on unsupported browsers
-      }
-    } else {
-      setNotifHint(null);
-    }
-
-    await updateProfile({ notifications_enabled: nextVal });
+    const nextEnabled = !analyticsEnabled;
+    setAnalyticsEnabled(nextEnabled);
+    setTelemetryOptOut(!nextEnabled);
   };
 
   const goBack = () => {
@@ -336,32 +322,65 @@ export default function SettingsPage() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleToggleNotifications}
+            <Link
+              href="/settings/notifications"
+              onClick={() => triggerHaptic("tap", profile.haptics_enabled)}
               className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-chip/40"
             >
               <div>
                 <p className="text-sm font-bold text-ink">Notifications</p>
                 <p className="text-xs text-muted-ink">
-                  Lectures, assignments, streak reminders
+                  Streaks, exams, classes, quiet hours
                 </p>
-                {notifHint && (
-                  <p className="mt-1 text-[11px] font-semibold text-danger">
-                    {notifHint}
-                  </p>
-                )}
               </div>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                  profile.notifications_enabled
-                    ? "bg-accent-tint text-ink"
-                    : "bg-chip text-muted-ink"
+              <div className="flex shrink-0 items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                    profile.notifications_enabled
+                      ? "bg-accent-tint text-ink"
+                      : "bg-chip text-muted-ink"
+                  }`}
+                >
+                  {profile.notifications_enabled ? "On" : "Off"}
+                </span>
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={16}
+                  className="text-muted-ink"
+                />
+              </div>
+            </Link>
+
+            <div className="flex items-center justify-between gap-3 p-4">
+              <div>
+                <p className="text-sm font-bold text-ink">
+                  Help improve Sability
+                </p>
+                <p className="text-xs text-muted-ink">
+                  Anonymous usage stats (never names, emails, or answers)
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={analyticsEnabled}
+                aria-label="Toggle anonymous usage analytics"
+                onClick={handleToggleAnalytics}
+                className={`accent-transition relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                  analyticsEnabled
+                    ? "bg-accent"
+                    : "border border-hairline bg-chip"
                 }`}
               >
-                {profile.notifications_enabled ? "On" : "Off"}
-              </span>
-            </button>
+                <span
+                  className={`absolute top-1 h-5 w-5 rounded-full shadow-xs transition-all ${
+                    analyticsEnabled
+                      ? "left-6 bg-on-accent"
+                      : "left-1 bg-white"
+                  }`}
+                />
+              </button>
+            </div>
           </section>
 
           {/* Card 3: Legal & Support */}

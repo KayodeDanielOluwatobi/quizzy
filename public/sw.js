@@ -58,3 +58,51 @@ self.addEventListener("fetch", (event) => {
     )
   );
 });
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : "" };
+  }
+
+  const title = payload.title || "Sability";
+  const body = payload.body || "Time for a quick study check-in.";
+  const deepLink =
+    typeof payload.deep_link === "string" && payload.deep_link.startsWith("/")
+      ? payload.deep_link
+      : "/";
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { deep_link: deepLink, type: payload.type || "general" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const deepLink =
+    (event.notification.data && event.notification.data.deep_link) || "/";
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clients) => {
+        for (const client of clients) {
+          if ("focus" in client) {
+            client.navigate(deepLink).catch(() => undefined);
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(deepLink);
+        }
+        return undefined;
+      })
+  );
+});

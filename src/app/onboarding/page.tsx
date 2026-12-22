@@ -19,6 +19,7 @@ import { FluidTypewriter } from "@/components/FluidTypewriter";
 import { FutaIllustration } from "@/components/FutaIllustration";
 import { SearchableSelectSheet } from "@/components/SearchableSelectSheet";
 import { supabase } from "@/lib/supabase";
+import { track as trackEvent } from "@/lib/telemetry";
 import {
   ACCENT_SWATCHES,
   JAMB_SUBJECTS,
@@ -157,6 +158,12 @@ export default function OnboardingPage() {
       router.replace("/");
     }
   }, [loading, user, router]);
+
+  useEffect(() => {
+    if (!loading && user) {
+      trackEvent("onboarding_step_viewed", { step });
+    }
+  }, [loading, user, step]);
 
   useEffect(() => {
     if (step !== 3) return;
@@ -364,6 +371,11 @@ export default function OnboardingPage() {
       accent_color: accentColor,
       referred_by_code: cleanedInvite,
       onboarded: true,
+    });
+    trackEvent("onboarding_completed", {
+      study_track: track,
+      has_school: track === "university" && Boolean(finalSchool),
+      has_referral: Boolean(cleanedInvite),
     });
     setSaving(false);
     router.replace("/");

@@ -7,7 +7,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   BookOpen01Icon,
   Cancel01Icon,
-  FireIcon,
   Moon02Icon,
   Sun03Icon,
   Timer01Icon,
@@ -21,6 +20,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { triggerHaptic } from "@/lib/haptics";
 import { ChemText } from "@/components/ChemText";
+import { StreakFlameIcon } from "@/components/StreakFlameIcon";
 import { OptionCard } from "@/components/quiz/OptionCard";
 import { MtfQuestionCard } from "@/components/quiz/MtfQuestionCard";
 import { FeedbackSheet } from "@/components/quiz/FeedbackSheet";
@@ -181,6 +181,9 @@ function QuizWorkspace() {
   const isVeryLongPassage = question.question.length > 380;
   const questionSizeClass = getQuestionSizeClass(question.question.length);
   const streakCount = profile?.streak_count || 0;
+  const nowDate = new Date();
+  const todayKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
+  const isStreakLitToday = profile?.last_study_date === todayKey;
   const isCurrentFlagged = Boolean(flaggedMap[currentIdx]);
 
   const handleToggleFlag = () => {
@@ -291,10 +294,11 @@ function QuizWorkspace() {
               aria-label={`${streakCount} day streak`}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip px-3 py-2 text-xs sm:text-sm font-extrabold text-ink"
             >
-              <HugeiconsIcon
-                icon={FireIcon}
-                size={16}
-                style={{ color: "var(--streak-flame)" }}
+              <StreakFlameIcon
+                size={23}
+                streakCount={streakCount}
+                lit={isStreakLitToday}
+                className="-my-0.5"
               />
               <span className="tabular-nums">{streakCount}</span>
             </div>

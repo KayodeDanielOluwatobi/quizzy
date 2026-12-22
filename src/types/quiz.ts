@@ -46,6 +46,7 @@ export interface CourseSummary {
   code: string;
   title: string;
   deptBadge: string;
+  icon?: string;
   format: CourseFormat;
   sectionCount: number;
   questionCount: number;
@@ -181,6 +182,8 @@ export interface UserProfile {
   haptics_enabled: boolean;
   xp: number;
   streak_count: number;
+  longest_streak?: number;
+  leaderboard_opt_in?: boolean;
   last_study_date: string | null;
   daily_questions_count: number;
   daily_goal: number;
