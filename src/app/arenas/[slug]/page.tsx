@@ -526,7 +526,7 @@ export default function ArenaRoomPage() {
             <span className="text-muted-ink">
               {roundNumber ? `Round #${roundNumber}` : "Live round"}
               <span className="ml-1.5 opacity-75">
-                · {round.mode === "mcq" ? "Type A, B, C, or D" : "Fast-Type"}
+                · Fast-Type · Unlimited tries
               </span>
             </span>
             <span className={`tabular-nums font-extrabold ${isUrgent ? "text-danger" : "text-ink"}`}>

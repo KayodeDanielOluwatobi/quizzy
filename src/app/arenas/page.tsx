@@ -14,7 +14,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { CourseIcon } from "@/components/CourseIcon";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
-import { MODE_LABELS, type ArenaRoom } from "@/components/arenas/types";
+import { type ArenaRoom } from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
 
@@ -36,6 +36,7 @@ export default function ArenasLobbyPage() {
   const [rooms, setRooms] = useState<ArenaRoom[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [category, setCategory] = useState("All");
+  const [arenaMode, setArenaMode] = useState<"race" | "solo">("race");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [pendingSlug, setPendingSlug] = useState<string | null>(null);
 
@@ -69,8 +70,12 @@ export default function ArenasLobbyPage() {
   };
 
   const openRoom = (room: ArenaRoom) => {
-    if (!username) return openSheet(room.slug);
     triggerHaptic("tap", haptics);
+    if (arenaMode === "solo") {
+      router.push(`/arenas/solo/${room.slug}`);
+      return;
+    }
+    if (!username) return openSheet(room.slug);
     router.push(`/arenas/${room.slug}`);
   };
 
@@ -132,17 +137,53 @@ export default function ArenasLobbyPage() {
         <header>
           <p className="flex items-center gap-2 text-xs font-extrabold text-muted-ink">
             <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-accent" />
-            Live now with Sability Bot
+            Two WhatsApp-style bot modes
           </p>
           <h1 className="mt-1 font-display text-4xl font-extrabold tracking-tight">Quiz Arenas</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-ink">
-            Sability Bot asks. Everybody races. Only the first correct answer takes the points.
-          </p>
-          <p className="mt-2.5 flex flex-wrap gap-2 text-xs font-bold tabular-nums">
-            <span className="rounded-full bg-chip px-3 py-1">+10 pts and XP a win</span>
-            <span className="rounded-full bg-chip px-3 py-1">Rounds under 30s</span>
+            {arenaMode === "race"
+              ? "Group Fast-Type Race: everybody types together until the first right answer wins +10 pts."
+              : "Solo Checkpoints: 1-on-1 objective A/B/C/D ladder. One shot per question, checkpoints every 5."}
           </p>
         </header>
+
+        {/* Arena Mode Switcher */}
+        <div
+          role="group"
+          aria-label="Arena mode"
+          className="grid grid-cols-2 gap-1 rounded-full bg-chip p-1"
+        >
+          <button
+            type="button"
+            aria-pressed={arenaMode === "race"}
+            onClick={() => {
+              triggerHaptic("tap", haptics);
+              setArenaMode("race");
+            }}
+            className={`min-h-11 rounded-full px-3 text-xs font-extrabold transition-colors ${
+              arenaMode === "race"
+                ? "bg-surface-raised text-ink shadow-xs"
+                : "text-muted-ink"
+            }`}
+          >
+            Live Race (Type)
+          </button>
+          <button
+            type="button"
+            aria-pressed={arenaMode === "solo"}
+            onClick={() => {
+              triggerHaptic("tap", haptics);
+              setArenaMode("solo");
+            }}
+            className={`min-h-11 rounded-full px-3 text-xs font-extrabold transition-colors ${
+              arenaMode === "solo"
+                ? "bg-surface-raised text-ink shadow-xs"
+                : "text-muted-ink"
+            }`}
+          >
+            Solo Checkpoints
+          </button>
+        </div>
 
         {!username && (
           <motion.section
@@ -230,7 +271,11 @@ export default function ArenasLobbyPage() {
                     </span>
                     <span className="mt-1 block text-xs leading-snug text-muted-ink">{room.description}</span>
                     <span className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
-                      <span className="rounded-full bg-accent-tint px-2 py-0.5 text-ink">{MODE_LABELS[room.mode]}</span>
+                      <span className="rounded-full bg-accent-tint px-2 py-0.5 text-ink">
+                        {arenaMode === "race"
+                          ? "Fast-Type · Group Race"
+                          : "Objective · Checkpoints"}
+                      </span>
                       <span className="rounded-full bg-chip px-2 py-0.5 text-muted-ink">{room.category}</span>
                     </span>
                   </span>

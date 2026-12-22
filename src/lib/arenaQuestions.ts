@@ -404,6 +404,48 @@ const FUTA_BIOCHEM_BANK: ArenaSeedQuestion[] = [
     explanation: "Acetone is volatile and is largely exhaled through the lungs.",
     durationSec: 22,
   },
+  {
+    text: "What is the rate-limiting enzyme of glycolysis?",
+    mode: "type",
+    acceptedAnswers: ["pfk-1", "pfk1", "phosphofructokinase-1", "phosphofructokinase 1", "phosphofructokinase"],
+    explanation: "Phosphofructokinase-1 (PFK-1) converts fructose-6-phosphate to fructose-1,6-bisphosphate.",
+    durationSec: 22,
+  },
+  {
+    text: "What is the end product of aerobic glycolysis?",
+    mode: "type",
+    acceptedAnswers: ["pyruvate", "pyruvic acid"],
+    explanation: "Each glucose molecule yields two molecules of pyruvate at the end of glycolysis.",
+    durationSec: 20,
+  },
+  {
+    text: "In which organelle does the urea cycle begin?",
+    mode: "type",
+    acceptedAnswers: ["mitochondria", "mitochondrion", "mitochondrial matrix"],
+    explanation: "Carbamoyl phosphate synthetase I (CPS-I) operates inside the mitochondrial matrix.",
+    durationSec: 22,
+  },
+  {
+    text: "Which node is the primary pacemaker of the human heart?",
+    mode: "type",
+    acceptedAnswers: ["sa node", "sinoatrial node", "san"],
+    explanation: "The sinoatrial (SA) node in the right atrium initiates each cardiac impulse.",
+    durationSec: 20,
+  },
+  {
+    text: "Which enzyme is deficient in classical phenylketonuria (PKU)?",
+    mode: "type",
+    acceptedAnswers: ["phenylalanine hydroxylase", "pah"],
+    explanation: "Deficiency of phenylalanine hydroxylase blocks conversion of phenylalanine to tyrosine.",
+    durationSec: 24,
+  },
+  {
+    text: "What is the main nitrogen-transporting amino acid from muscle to liver in the glucose-alanine cycle?",
+    mode: "type",
+    acceptedAnswers: ["alanine"],
+    explanation: "Skeletal muscle transfers amino groups to pyruvate to form alanine, which travels to the liver.",
+    durationSec: 24,
+  },
 ];
 
 export const ARENA_BANKS: Record<string, ArenaSeedQuestion[]> = {
@@ -417,12 +459,28 @@ export const ARENA_BANKS: Record<string, ArenaSeedQuestion[]> = {
 
 export function pickRandomArenaQuestion(
   slug: string,
-  avoidText?: string | null
+  avoidText?: string | null,
+  forceMode?: "type" | "mcq"
 ): ArenaSeedQuestion {
   const bank = ARENA_BANKS[slug] || GENERAL_KNOWLEDGE_BANK;
-  const pool = avoidText ? bank.filter((q) => q.text !== avoidText) : bank;
-  const finalPool = pool.length > 0 ? pool : bank;
+  const modePool = forceMode ? bank.filter((q) => q.mode === forceMode) : bank;
+  const basePool = modePool.length > 0 ? modePool : bank;
+  const pool = avoidText ? basePool.filter((q) => q.text !== avoidText) : basePool;
+  const finalPool = pool.length > 0 ? pool : basePool;
   return finalPool[Math.floor(Math.random() * finalPool.length)];
+}
+
+export function getSoloMcqSeeds(slug: string): ArenaSeedQuestion[] {
+  const bank = ARENA_BANKS[slug] || GENERAL_KNOWLEDGE_BANK;
+  const mcqs = bank.filter(
+    (q) => q.mode === "mcq" && Array.isArray(q.options) && q.options.length >= 2
+  );
+  if (mcqs.length > 0) return mcqs;
+  return Object.values(ARENA_BANKS)
+    .flat()
+    .filter(
+      (q) => q.mode === "mcq" && Array.isArray(q.options) && q.options.length >= 2
+    );
 }
 
 /** "B. Mars" for MCQ rounds, "Abuja" for fast-type rounds. */

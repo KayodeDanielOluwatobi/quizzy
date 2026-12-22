@@ -221,7 +221,11 @@ export async function POST(req: Request) {
     }
 
     const timeSec = (winnerMs / 1000).toFixed(1);
-    const nextSeed = pickRandomArenaQuestion(room.slug, round.question_text);
+    const nextSeed = pickRandomArenaQuestion(
+      room.slug,
+      round.question_text,
+      "type"
+    );
     const nextDuration = nextSeed.durationSec ?? 22;
     const nextEndsAt = new Date(Date.now() + nextDuration * 1000).toISOString();
     const existingScore = scoreRes.data;

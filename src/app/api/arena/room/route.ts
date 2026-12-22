@@ -124,9 +124,9 @@ export async function GET(req: Request) {
       liveRound = null;
     }
 
-    // Spawn a fresh round if none is live
+    // Spawn a fresh round if none is live (Live Multiplayer rooms are pure Fast-Type)
     if (!liveRound) {
-      const seed = pickRandomArenaQuestion(room.slug);
+      const seed = pickRandomArenaQuestion(room.slug, null, "type");
       const durationSec = seed.durationSec ?? 22;
       const endsAt = new Date(Date.now() + durationSec * 1000).toISOString();
       const { data: created } = await adminClient
