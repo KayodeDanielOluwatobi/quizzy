@@ -110,8 +110,8 @@ export default function OnboardingPage() {
     draftDepartment ??
     profile?.department ??
     "Electrical and Electronics Engineering";
-  const level = draftLevel ?? profile?.level ?? "300L";
-  const gender = draftGender ?? profile?.gender ?? "prefer_not_to_say";
+  const level = draftLevel ?? profile?.level ?? "100L";
+  const gender = draftGender ?? profile?.gender ?? "guy";
   const accentColor =
     draftAccentColor ?? profile?.accent_color ?? ACCENT_SWATCHES[0].hex;
 

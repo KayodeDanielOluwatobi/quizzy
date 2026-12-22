@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -12,6 +12,7 @@ export interface SearchableOption {
   label: string;
   subtitle?: string;
   keywords?: string;
+  leading?: ReactNode;
 }
 
 interface SearchableSelectSheetProps {
@@ -40,6 +41,48 @@ export function SearchableSelectSheet({
   onClose,
 }: SearchableSelectSheetProps) {
   const [query, setQuery] = useState("");
+  const [viewportBox, setViewportBox] = useState<{
+    top: number;
+    height: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const vv = window.visualViewport;
+    let rafId = 0;
+
+    const syncViewport = () => {
+      if (!vv) return;
+      const top = Math.max(0, Math.round(vv.offsetTop));
+      const height = Math.round(vv.height);
+      setViewportBox((prev) =>
+        prev && prev.top === top && prev.height === height
+          ? prev
+          : { top, height }
+      );
+    };
+
+    if (vv) {
+      rafId = window.requestAnimationFrame(syncViewport);
+      vv.addEventListener("resize", syncViewport);
+      vv.addEventListener("scroll", syncViewport);
+      window.addEventListener("resize", syncViewport);
+    }
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (vv) {
+        vv.removeEventListener("resize", syncViewport);
+        vv.removeEventListener("scroll", syncViewport);
+        window.removeEventListener("resize", syncViewport);
+      }
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || typeof window === "undefined") return;
@@ -87,6 +130,8 @@ export function SearchableSelectSheet({
 
   if (typeof document === "undefined") return null;
 
+  const activeViewport = open ? viewportBox : null;
+
   return createPortal(
     <AnimatePresence>
       {open && (
@@ -95,7 +140,12 @@ export function SearchableSelectSheet({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={handleClose}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+          style={
+            activeViewport
+              ? { top: activeViewport.top, height: activeViewport.height }
+              : { top: 0, bottom: 0 }
+          }
+          className="fixed right-0 left-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
         >
           <motion.div
             initial={{ y: "100%", opacity: 0.6 }}
@@ -106,10 +156,14 @@ export function SearchableSelectSheet({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className="flex max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border border-hairline bg-paper text-ink shadow-2xl sm:rounded-[28px]"
+            className={`flex ${
+              showSearch
+                ? "h-[min(560px,92%)] sm:h-[min(560px,82%)]"
+                : "max-h-[85%]"
+            } max-h-[94%] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border border-hairline bg-paper text-ink shadow-2xl sm:rounded-[28px]`}
           >
             {/* Drag handle on mobile + Header */}
-            <div className="border-b border-hairline px-5 pt-3 pb-3.5">
+            <div className="shrink-0 border-b border-hairline px-5 pt-3 pb-3.5">
               <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-ink/15 sm:hidden" />
               <div className="flex items-center justify-between gap-3">
                 <h2 className="font-display text-lg font-extrabold text-ink">
@@ -155,7 +209,7 @@ export function SearchableSelectSheet({
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={searchPlaceholder}
                     aria-label={searchPlaceholder}
-                    className="w-full rounded-full border border-hairline bg-surface py-2.5 pr-9 pl-9.5 text-sm font-semibold text-ink placeholder:text-muted-ink focus:border-ink focus:outline-none"
+                    className="w-full rounded-full border border-hairline bg-surface py-2.5 pr-9 pl-9.5 text-base font-semibold text-ink placeholder:text-muted-ink focus:border-ink focus:outline-none sm:text-sm"
                   />
                   {query && (
                     <button
@@ -172,7 +226,7 @@ export function SearchableSelectSheet({
             </div>
 
             {/* Option List */}
-            <div className="custom-scrollbar max-h-[55dvh] space-y-1.5 overflow-y-auto px-4 py-3">
+            <div className="custom-scrollbar min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               {filtered.map((opt) => {
                 const active = opt.value === value;
                 return (
@@ -186,6 +240,11 @@ export function SearchableSelectSheet({
                         : "border-transparent bg-surface font-semibold text-ink hover:border-hairline hover:bg-chip/40"
                     }`}
                   >
+                    {opt.leading && (
+                      <span className="flex shrink-0 items-center">
+                        {opt.leading}
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm">{opt.label}</p>
                       {opt.subtitle && (

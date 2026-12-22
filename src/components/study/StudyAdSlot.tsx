@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -11,6 +11,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { APP_NAME, buildWhatsAppAdvertiseUrl } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
+import { abbreviateSchoolName } from "@/lib/universities";
 import type { UserProfile } from "@/types/quiz";
 
 interface StudySponsorRow {
@@ -99,6 +100,74 @@ function matchesSponsorTargeting(
   return true;
 }
 
+function MarqueeLine({
+  text,
+  className,
+}: {
+  text: string;
+  className: string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const measure = measureRef.current;
+    if (!container || !measure) return;
+
+    let rafId = 0;
+    const checkOverflow = () => {
+      const next = measure.scrollWidth > container.clientWidth + 2;
+      setOverflowing((prev) => (prev === next ? prev : next));
+    };
+
+    const scheduleCheck = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(checkOverflow);
+    };
+
+    scheduleCheck();
+    const ro = new ResizeObserver(scheduleCheck);
+    ro.observe(container);
+    ro.observe(measure);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [text]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`relative overflow-hidden ${
+        overflowing
+          ? "[mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]"
+          : ""
+      }`}
+    >
+      <span
+        ref={measureRef}
+        aria-hidden="true"
+        className={`pointer-events-none invisible absolute whitespace-nowrap ${className}`}
+      >
+        {text}
+      </span>
+      {overflowing ? (
+        <div className="animate-sability-marquee flex w-max items-center whitespace-nowrap">
+          <span className={`pr-8 ${className}`}>{text}</span>
+          <span aria-hidden="true" className={`pr-8 ${className}`}>
+            {text}
+          </span>
+        </div>
+      ) : (
+        <p className={`truncate ${className}`}>{text}</p>
+      )}
+    </div>
+  );
+}
+
 export function StudyAdSlot({
   plan,
   school,
@@ -185,10 +254,11 @@ export function StudyAdSlot({
   const headline = activeSponsor
     ? activeSponsor.title
     : `Advertise on ${APP_NAME}`;
+  const schoolLabel = abbreviateSchoolName(school);
   const subline = activeSponsor
     ? activeSponsor.subtitle
     : school
-      ? `Feature your brand to ${school} students`
+      ? `Feature your brand to ${schoolLabel} students`
       : "Reach Nigerian students where they study";
   const ctaText = activeSponsor
     ? activeSponsor.cta_label || "Open"
@@ -324,9 +394,10 @@ export function StudyAdSlot({
                 >
                   {headline}
                 </p>
-                <p className={`truncate text-[11px] leading-tight ${sublineClass}`}>
-                  {subline}
-                </p>
+                <MarqueeLine
+                  text={subline}
+                  className={`text-[11px] leading-tight ${sublineClass}`}
+                />
               </div>
 
               <a

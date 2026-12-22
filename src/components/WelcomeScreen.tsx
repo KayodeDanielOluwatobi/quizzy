@@ -7,17 +7,21 @@ import Script from "next/script";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowDown01Icon,
   ArrowLeft02Icon,
   CheckmarkCircle02Icon,
   Loading03Icon,
   Mail01Icon,
-  Moon02Icon,
-  Sun03Icon,
   ViewIcon,
   ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
-import { BrandMark } from "@/components/BrandMark";
+import { APP_NAME } from "@/lib/brand";
 import { useAuth } from "@/components/AuthProvider";
+import { CountryFlag } from "@/components/CountryFlag";
+import {
+  SearchableSelectSheet,
+  type SearchableOption,
+} from "@/components/SearchableSelectSheet";
 
 interface GreetingLine {
   id: string;
@@ -49,15 +53,64 @@ interface GoogleAccountsId {
   ) => void;
 }
 
+const AUTH_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const AUTH_TRANSITION = {
+  duration: 0.34,
+  ease: AUTH_EASE,
+};
+
 type AuthStage = "hero" | "auth";
 type AuthMode = "signin" | "signup" | "magic" | "inbox";
 
 const COUNTRY_CODES = [
-  { code: "+234", flag: "NG", label: "NG +234" },
-  { code: "+233", flag: "GH", label: "GH +233" },
-  { code: "+44", flag: "GB", label: "UK +44" },
-  { code: "+1", flag: "US", label: "US +1" },
+  { code: "+234", iso: "NG", name: "Nigeria" },
+  { code: "+233", iso: "GH", name: "Ghana" },
+  { code: "+254", iso: "KE", name: "Kenya" },
+  { code: "+27", iso: "ZA", name: "South Africa" },
+  { code: "+237", iso: "CM", name: "Cameroon" },
+  { code: "+229", iso: "BJ", name: "Benin" },
+  { code: "+228", iso: "TG", name: "Togo" },
+  { code: "+225", iso: "CI", name: "Cote d'Ivoire" },
+  { code: "+221", iso: "SN", name: "Senegal" },
+  { code: "+232", iso: "SL", name: "Sierra Leone" },
+  { code: "+231", iso: "LR", name: "Liberia" },
+  { code: "+220", iso: "GM", name: "Gambia" },
+  { code: "+227", iso: "NE", name: "Niger" },
+  { code: "+226", iso: "BF", name: "Burkina Faso" },
+  { code: "+223", iso: "ML", name: "Mali" },
+  { code: "+20", iso: "EG", name: "Egypt" },
+  { code: "+212", iso: "MA", name: "Morocco" },
+  { code: "+213", iso: "DZ", name: "Algeria" },
+  { code: "+216", iso: "TN", name: "Tunisia" },
+  { code: "+251", iso: "ET", name: "Ethiopia" },
+  { code: "+256", iso: "UG", name: "Uganda" },
+  { code: "+255", iso: "TZ", name: "Tanzania" },
+  { code: "+250", iso: "RW", name: "Rwanda" },
+  { code: "+263", iso: "ZW", name: "Zimbabwe" },
+  { code: "+260", iso: "ZM", name: "Zambia" },
+  { code: "+267", iso: "BW", name: "Botswana" },
+  { code: "+264", iso: "NA", name: "Namibia" },
+  { code: "+265", iso: "MW", name: "Malawi" },
+  { code: "+243", iso: "CD", name: "DR Congo" },
+  { code: "+244", iso: "AO", name: "Angola" },
+  { code: "+258", iso: "MZ", name: "Mozambique" },
+  { code: "+230", iso: "MU", name: "Mauritius" },
+  { code: "+249", iso: "SD", name: "Sudan" },
+  { code: "+44", iso: "GB", name: "United Kingdom" },
+  { code: "+1", iso: "US", name: "United States / Canada" },
+  { code: "+353", iso: "IE", name: "Ireland" },
+  { code: "+49", iso: "DE", name: "Germany" },
+  { code: "+61", iso: "AU", name: "Australia" },
+  { code: "+971", iso: "AE", name: "United Arab Emirates" },
 ] as const;
+
+const COUNTRY_OPTIONS: SearchableOption[] = COUNTRY_CODES.map((c) => ({
+  value: c.code,
+  label: `${c.name} (${c.code})`,
+  subtitle: c.iso,
+  keywords: `${c.name} ${c.iso} ${c.code}`,
+  leading: <CountryFlag iso={c.iso} className="h-[18px] w-[26px]" />,
+}));
 
 function getGoogleId(): GoogleAccountsId | undefined {
   if (typeof window === "undefined") return undefined;
@@ -93,32 +146,35 @@ const WHEEL_LINES: GreetingLine[] = [
   { id: "english", lead: "Have you read", highlight: "today?" },
   { id: "pidgin", lead: "You don read", highlight: "today?" },
   { id: "yoruba", lead: "Ṣé o ti kàwé", highlight: "lónìí?" },
-  { id: "chinese", lead: "你今天读书了", highlight: "吗？" },
   { id: "korean", lead: "오늘 공부", highlight: "했어요?" },
 ];
 
 function GoogleIcon() {
   return (
-    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_rgba(28,27,25,0.08)]">
-      <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          fill="#4285F4"
-          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-        />
-        <path
-          fill="#34A853"
-          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-        />
-        <path
-          fill="#FBBC05"
-          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-        />
-        <path
-          fill="#EA4335"
-          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-        />
-      </svg>
-    </span>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-[20px] w-[20px] shrink-0"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+        fill="#4285F4"
+      />
+      <path
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+        fill="#34A853"
+      />
+      <path
+        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+        fill="#FBBC05"
+      />
+      <path
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+        fill="#EA4335"
+      />
+      <path d="M1 1h22v22H1z" fill="none" />
+    </svg>
   );
 }
 
@@ -150,7 +206,6 @@ export function WelcomeScreen() {
     sendPasswordReset,
     authError,
     resolvedTheme,
-    applyThemePreview,
   } = useAuth();
 
   const [stage, setStage] = useState<AuthStage>("hero");
@@ -166,6 +221,7 @@ export function WelcomeScreen() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [countryCode, setCountryCode] = useState<string>("+234");
+  const [countrySheetOpen, setCountrySheetOpen] = useState(false);
   const [phoneLocal, setPhoneLocal] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -177,18 +233,39 @@ export function WelcomeScreen() {
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const btnWrapRef = useRef<HTMLDivElement | null>(null);
+  const authCardContentRef = useRef<HTMLDivElement | null>(null);
+  const [authCardHeight, setAuthCardHeight] = useState<number | "auto">("auto");
   const nonceRef = useRef<string | undefined>(undefined);
   const mountedRef = useRef(true);
 
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || "";
   const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
   const displayError = localError || authError;
+  const activeCountry =
+    COUNTRY_CODES.find((c) => c.code === countryCode) || COUNTRY_CODES[0];
+
+  useEffect(() => {
+    if (stage !== "auth") return;
+    const node = authCardContentRef.current;
+    if (!node) return;
+    const measure = () => {
+      const h = node.offsetHeight;
+      if (h > 0) setAuthCardHeight(h);
+    };
+    const rafId = requestAnimationFrame(measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(node);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [stage, mode, displayError, notice, password.length]);
 
   useEffect(() => {
     mountedRef.current = true;
     const id = setInterval(() => {
       setActiveIdx((prev) => (prev + 1) % WHEEL_LINES.length);
-    }, 2800);
+    }, 4200);
     return () => {
       mountedRef.current = false;
       clearInterval(id);
@@ -271,11 +348,6 @@ export function WelcomeScreen() {
     setLocalError(null);
     setNotice(null);
     setMode(targetMode);
-  };
-
-  const handleThemeToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
-    applyThemePreview(nextTheme, e.currentTarget);
   };
 
   const handleSignup = async (e: React.FormEvent) => {
@@ -414,16 +486,31 @@ export function WelcomeScreen() {
   });
 
   const renderGoogleButton = (compact = false) => (
-    <div ref={btnWrapRef} className="relative w-full overflow-hidden rounded-full">
+    <div
+      ref={btnWrapRef}
+      className={`relative w-full overflow-hidden rounded-full ${
+        compact
+          ? "shadow-[0_2px_12px_rgba(28,27,25,0.09)]"
+          : "shadow-[0_10px_24px_-4px_rgba(28,27,25,0.12)]"
+      }`}
+    >
       <motion.button
         type="button"
         whileTap={{ scale: 0.98 }}
         transition={{ type: "spring", stiffness: 320, damping: 25 }}
         onClick={handleFallbackSignIn}
         disabled={signingInGoogle || submitting}
-        className={`flex w-full items-center justify-center gap-2.5 rounded-full border border-hairline bg-surface-raised px-5 font-bold text-ink transition-colors hover:bg-chip disabled:opacity-60 ${
-          compact ? "py-3 text-[14px]" : "py-3.5 text-[15px]"
+        className={`flex w-full items-center justify-center gap-2.5 rounded-full border px-5 font-bold text-ink backdrop-blur-lg transition-opacity hover:opacity-95 disabled:opacity-60 ${
+          compact
+            ? "border-hairline py-3 text-[14px]"
+            : "border-[var(--glass-border)] py-3.5 text-[15px]"
         }`}
+        style={{
+          background: compact
+            ? "linear-gradient(180deg, var(--surface-raised) 0%, color-mix(in srgb, var(--paper) 82%, var(--surface-raised)) 100%)"
+            : "linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 94%, transparent) 0%, color-mix(in srgb, var(--paper) 74%, transparent) 100%)",
+          boxShadow: "inset 0 1.5px 0 rgba(255,255,255,0.85)",
+        }}
       >
         {signingInGoogle ? (
           <HugeiconsIcon
@@ -471,9 +558,15 @@ export function WelcomeScreen() {
       />
 
       {/* Header */}
-      <header className="relative z-10 mx-auto flex w-full max-w-md items-center justify-between px-5 sm:px-6 pt-6">
+      <header
+        className={`relative z-10 mx-auto flex w-full max-w-md items-center px-5 sm:px-6 pt-6 ${
+          stage === "hero" ? "justify-center" : "justify-between"
+        }`}
+      >
         {stage === "hero" ? (
-          <BrandMark tone="dark" />
+          <span className="font-display text-[28px] sm:text-[30px] font-extrabold tracking-tight text-ink">
+            {APP_NAME}
+          </span>
         ) : (
           <button
             type="button"
@@ -482,27 +575,12 @@ export function WelcomeScreen() {
               setNotice(null);
               setStage("hero");
             }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-raised px-4 py-2 text-xs font-bold text-ink shadow-xs transition-colors hover:bg-chip"
+            className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface-raised px-5 py-2.5 text-sm font-bold text-ink shadow-xs transition-colors hover:bg-chip"
           >
-            <HugeiconsIcon icon={ArrowLeft02Icon} size={15} />
+            <HugeiconsIcon icon={ArrowLeft02Icon} size={18} strokeWidth={2.2} />
             <span>Back</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={handleThemeToggle}
-          aria-label={
-            resolvedTheme === "dark"
-              ? "Switch to light theme"
-              : "Switch to dark theme"
-          }
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-transform active:scale-95"
-        >
-          <HugeiconsIcon
-            icon={resolvedTheme === "dark" ? Sun03Icon : Moon02Icon}
-            size={18}
-          />
-        </button>
       </header>
 
       <AnimatePresence mode="wait" initial={false}>
@@ -513,95 +591,92 @@ export function WelcomeScreen() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-between overflow-hidden"
+            className="relative z-10 mx-auto flex w-full max-w-md flex-1 min-h-0 flex-col justify-between overflow-hidden"
           >
-            {/* Large hero illustration anchored beneath the bottom buttons */}
-            <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{
-                type: "spring",
-                stiffness: 220,
-                damping: 26,
-                delay: 0.08,
-              }}
-              className="pointer-events-none absolute inset-x-0 bottom-[72px] z-0 flex justify-center"
-              aria-hidden="true"
-            >
-              <Image
-                src="/illustrations/welcome-student.webp"
-                alt="Student studying with books, lightbulb, graduation cap, and science icons"
-                width={480}
-                height={501}
-                priority
-                draggable={false}
-                className="h-auto w-[72%] max-w-[275px] select-none object-contain"
-              />
-            </motion.div>
+            {/* Centered straight rotating text + flexible illustration stage */}
+            <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center px-6 pt-20 sm:pt-24 text-center">
+              <div className="shrink-0">
+                <div className="space-y-1.5" aria-live="polite">
+                  {slots.map(({ offset, line }) => {
+                    const isCenter = offset === 0;
 
-            {/* Smooth theme-aware gradient fade mask so the buttons float cleanly */}
-            <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[235px]"
-              style={{
-                background:
-                  "linear-gradient(to top, var(--paper) 0%, var(--paper) 40%, color-mix(in srgb, var(--paper) 78%, transparent) 68%, transparent 100%)",
-              }}
-              aria-hidden="true"
-            />
+                    return (
+                      <motion.div
+                        key={line.id}
+                        layout
+                        initial={false}
+                        animate={{
+                          x: 0,
+                          rotate: 0,
+                          opacity: isCenter ? 1 : 0.42,
+                          scale: isCenter ? 1 : 0.94,
+                        }}
+                        transition={{
+                          duration: 0.52,
+                          ease: [0.22, 1, 0.36, 1],
+                          layout: { duration: 0.52, ease: [0.22, 1, 0.36, 1] },
+                        }}
+                        style={{ originX: 0.5 }}
+                        className="select-none"
+                      >
+                        {isCenter ? (
+                          <div className="py-1">
+                            <h1 className="font-display text-[42px] sm:text-[48px] font-extrabold leading-[1.03] tracking-tight text-ink">
+                              {line.lead}
+                            </h1>
+                            <span className="mt-1.5 inline-flex items-center rounded-[16px] bg-[var(--brand)] px-4.5 pb-2 pt-1 font-display text-[38px] sm:text-[44px] font-extrabold leading-none tracking-tight text-white shadow-xs">
+                              {line.highlight}
+                            </span>
+                          </div>
+                        ) : (
+                          <p className="font-display text-[22px] sm:text-[24px] font-bold leading-snug tracking-tight text-muted-ink">
+                            {line.lead} {line.highlight}
+                          </p>
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </div>
 
-            {/* Centered rotating text block */}
-            <main className="relative z-20 flex flex-col items-center px-6 pt-7 sm:pt-9 text-center">
-              <div className="space-y-1.5" aria-live="polite">
-                {slots.map(({ offset, line }) => {
-                  const isCenter = offset === 0;
-                  const arcRotate =
-                    offset === 0 ? 0 : offset === -1 ? -2.2 : 2.2;
-
-                  return (
-                    <motion.div
-                      key={line.id}
-                      layout
-                      initial={false}
-                      animate={{
-                        x: 0,
-                        rotate: arcRotate,
-                        opacity: isCenter ? 1 : 0.42,
-                        scale: isCenter ? 1 : 0.94,
-                      }}
-                      transition={{
-                        duration: 0.52,
-                        ease: [0.22, 1, 0.36, 1],
-                        layout: { duration: 0.52, ease: [0.22, 1, 0.36, 1] },
-                      }}
-                      style={{ originX: 0.5 }}
-                      className="select-none"
-                    >
-                      {isCenter ? (
-                        <div className="py-1">
-                          <h1 className="font-display text-[32px] sm:text-[36px] font-extrabold leading-[1.06] tracking-tight text-ink">
-                            {line.lead}
-                          </h1>
-                          <span className="mt-1 inline-flex items-center rounded-[13px] bg-[var(--brand)] px-3.5 pb-1.5 pt-1 font-display text-[30px] sm:text-[34px] font-extrabold leading-none tracking-tight text-white shadow-xs">
-                            {line.highlight}
-                          </span>
-                        </div>
-                      ) : (
-                        <p className="font-display text-[19px] sm:text-[21px] font-bold leading-snug tracking-tight text-muted-ink">
-                          {line.lead} {line.highlight}
-                        </p>
-                      )}
-                    </motion.div>
-                  );
-                })}
+                <p className="mx-auto mt-3.5 max-w-[255px] text-center text-[12px] sm:text-[12.5px] leading-relaxed text-muted-ink/90">
+                  Learn smarter, remember deeper, and walk into every exam ready.
+                </p>
               </div>
 
-              <p className="mx-auto mt-3.5 max-w-[290px] text-center text-[14px] leading-relaxed text-muted-ink">
-                Learn smarter, remember deeper, and walk into every exam ready.
-              </p>
+              {/* Flex stage guarantees zero overlap on short laptop screens & large hero sizing on phones */}
+              <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{
+                  type: "spring",
+                  stiffness: 220,
+                  damping: 26,
+                  delay: 0.08,
+                }}
+                className="relative mt-3 flex min-h-[100px] w-full flex-1 items-end justify-center overflow-visible"
+              >
+                <Image
+                  src="/illustrations/welcome-student.webp"
+                  alt="Student studying with books, lightbulb, graduation cap, and science icons"
+                  width={480}
+                  height={501}
+                  priority
+                  draggable={false}
+                  className="h-full max-h-[340px] w-auto max-w-[92%] translate-y-12 select-none object-contain object-bottom"
+                />
+              </motion.div>
             </main>
 
-            {/* Bottom Action Area floating above the gradient mask */}
-            <footer className="relative z-20 w-full space-y-2.5 px-6 pb-6 pt-4">
+            {/* Solid opaque footer with smooth top feather so zero artwork peeks behind buttons */}
+            <footer className="relative z-20 w-full shrink-0 space-y-2.5 bg-paper px-6 pb-6 pt-3">
+              <div
+                className="pointer-events-none absolute inset-x-0 -top-16 h-16"
+                style={{
+                  background:
+                    "linear-gradient(to top, var(--paper) 0%, color-mix(in srgb, var(--paper) 75%, transparent) 45%, transparent 100%)",
+                }}
+                aria-hidden="true"
+              />
               {displayError && (
                 <div className="rounded-2xl border border-danger/30 bg-danger-tint px-4 py-3 text-xs font-medium text-danger">
                   {displayError}
@@ -613,37 +688,32 @@ export function WelcomeScreen() {
                 whileTap={{ scale: 0.98 }}
                 transition={{ type: "spring", stiffness: 320, damping: 25 }}
                 onClick={() => openAuth("signup")}
-                className="flex w-full items-center justify-center gap-2.5 rounded-full bg-[var(--brand)] px-6 py-3.5 text-[15px] font-bold text-white shadow-sm transition-opacity hover:opacity-95"
+                className="flex w-full items-center justify-center gap-2.5 rounded-full border border-white/45 px-6 py-3.5 text-[15px] font-bold text-white backdrop-blur-md transition-opacity hover:opacity-95"
+                style={{
+                  background:
+                    "linear-gradient(180deg, color-mix(in srgb, var(--brand) 78%, #FFFFFF) 0%, var(--brand) 52%, color-mix(in srgb, var(--brand) 82%, #7A1F00) 100%)",
+                  boxShadow:
+                    "inset 0 1.5px 0 rgba(255,255,255,0.52), inset 0 -1px 0 rgba(122,31,0,0.22), 0 12px 26px -6px rgba(255,106,43,0.44)",
+                }}
               >
-                <HugeiconsIcon icon={Mail01Icon} size={18} />
-                <span>Get started with email</span>
+                <HugeiconsIcon icon={Mail01Icon} size={18} strokeWidth={2.1} />
+                <span>Continue with email</span>
               </motion.button>
 
               {renderGoogleButton(false)}
 
-              <p className="pt-0.5 text-center text-[13px] text-muted-ink">
-                Already have an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => openAuth("signin")}
-                  className="font-bold text-[var(--brand)] underline underline-offset-2"
-                >
-                  Sign in
-                </button>
-              </p>
-
-              <p className="text-center text-[11px] text-muted-ink">
+              <p className="pt-1 text-center text-[11px] text-muted-ink">
                 By continuing you agree to the{" "}
                 <Link
                   href="/terms"
-                  className="font-semibold text-ink underline underline-offset-2"
+                  className="font-medium text-muted-ink underline decoration-muted-ink/45 underline-offset-2 transition-colors hover:text-ink"
                 >
                   Terms
                 </Link>{" "}
                 and{" "}
                 <Link
                   href="/privacy"
-                  className="font-semibold text-ink underline underline-offset-2"
+                  className="font-medium text-muted-ink underline decoration-muted-ink/45 underline-offset-2 transition-colors hover:text-ink"
                 >
                   Privacy Policy
                 </Link>
@@ -656,23 +726,38 @@ export function WelcomeScreen() {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-5"
+            transition={AUTH_TRANSITION}
+            className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-start px-5 pt-5 pb-8 sm:pt-8"
           >
-            <div className="rounded-[28px] border border-hairline bg-surface-raised p-5 sm:p-6 shadow-xs">
+            <motion.div
+              animate={{ height: authCardHeight }}
+              transition={AUTH_TRANSITION}
+              className="overflow-hidden rounded-[28px] border border-hairline bg-surface-raised shadow-xs"
+            >
+              <div ref={authCardContentRef} className="p-5 sm:p-6">
               {(mode === "signup" || mode === "signin") && (
                 <>
-                  <div className="mb-5">
-                    <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-tight text-ink">
-                      {mode === "signup"
-                        ? "Create your study pass"
-                        : "Welcome back"}
-                    </h1>
-                    <p className="mt-1 text-[13px] text-muted-ink">
-                      {mode === "signup"
-                        ? "Start practicing courses, past questions, and streaks in under a minute."
-                        : "Pick up right where you left off."}
-                    </p>
+                  <div className="relative mb-5 min-h-[58px]">
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      <motion.div
+                        key={mode}
+                        initial={{ opacity: 0, y: 5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -5 }}
+                        transition={AUTH_TRANSITION}
+                      >
+                        <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-tight text-ink">
+                          {mode === "signup"
+                            ? "Create your study pass"
+                            : "Welcome back"}
+                        </h1>
+                        <p className="mt-1 text-[13px] text-muted-ink">
+                          {mode === "signup"
+                            ? "Start practicing courses, past questions, and streaks in under a minute."
+                            : "Pick up right where you left off."}
+                        </p>
+                      </motion.div>
+                    </AnimatePresence>
                   </div>
 
                   {/* Animated 2-tab pill switcher */}
@@ -689,18 +774,14 @@ export function WelcomeScreen() {
                           key={tab.id}
                           type="button"
                           onClick={() => switchMode(tab.id)}
-                          className={`relative z-10 rounded-full py-2 text-[13px] font-bold transition-colors ${
+                          className={`relative z-10 rounded-full py-2 text-[13px] font-bold transition-colors duration-300 ${
                             active ? "text-paper" : "text-muted-ink hover:text-ink"
                           }`}
                         >
                           {active && (
                             <motion.span
                               layoutId="quizzy-auth-tab"
-                              transition={{
-                                type: "spring",
-                                stiffness: 420,
-                                damping: 32,
-                              }}
+                              transition={AUTH_TRANSITION}
                               className="absolute inset-0 -z-10 rounded-full bg-ink shadow-xs"
                             />
                           )}
@@ -734,14 +815,15 @@ export function WelcomeScreen() {
                 </div>
               )}
 
-              <AnimatePresence mode="wait" initial={false}>
+              <div className="relative">
+              <AnimatePresence mode="popLayout" initial={false}>
                 {mode === "signup" && (
                   <motion.form
                     key="form-signup"
-                    initial={{ opacity: 0, x: 10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -10 }}
-                    transition={{ duration: 0.2 }}
+                    initial={{ opacity: 0, x: 14, filter: "blur(2px)" }}
+                    animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, x: -14, filter: "blur(2px)" }}
+                    transition={AUTH_TRANSITION}
                     onSubmit={handleSignup}
                     className="space-y-3.5"
                     noValidate
@@ -800,18 +882,26 @@ export function WelcomeScreen() {
                         </span>
                       </label>
                       <div className="flex gap-2">
-                        <select
-                          aria-label="Country code"
-                          value={countryCode}
-                          onChange={(e) => setCountryCode(e.target.value)}
-                          className="shrink-0 rounded-2xl border border-hairline bg-paper px-2.5 py-3 text-xs font-bold text-ink focus:border-ink focus:outline-none"
+                        <button
+                          type="button"
+                          aria-label="Select country code"
+                          onClick={() => setCountrySheetOpen(true)}
+                          className="inline-flex shrink-0 items-center gap-2 rounded-2xl border border-hairline bg-paper px-3.5 py-3 text-xs font-bold text-ink transition-colors hover:border-ink/40 focus:border-ink focus:outline-none"
                         >
-                          {COUNTRY_CODES.map((c) => (
-                            <option key={c.code} value={c.code}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </select>
+                          <CountryFlag
+                            iso={activeCountry.iso}
+                            className="h-[15px] w-[21px]"
+                          />
+                          <span className="whitespace-nowrap">
+                            {activeCountry.code}
+                          </span>
+                          <HugeiconsIcon
+                            icon={ArrowDown01Icon}
+                            size={15}
+                            strokeWidth={2}
+                            className="shrink-0 text-muted-ink"
+                          />
+                        </button>
                         <input
                           id="signup-phone"
                           type="tel"
@@ -913,10 +1003,10 @@ export function WelcomeScreen() {
                 {mode === "signin" && (
                   <motion.form
                     key="form-signin"
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 10 }}
-                    transition={{ duration: 0.2 }}
+                    initial={{ opacity: 0, x: -14, filter: "blur(2px)" }}
+                    animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, x: 14, filter: "blur(2px)" }}
+                    transition={AUTH_TRANSITION}
                     onSubmit={handleSignin}
                     className="space-y-3.5"
                     noValidate
@@ -1009,10 +1099,10 @@ export function WelcomeScreen() {
                 {mode === "magic" && (
                   <motion.form
                     key="form-magic"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.2 }}
+                    initial={{ opacity: 0, x: 14, filter: "blur(2px)" }}
+                    animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, x: -14, filter: "blur(2px)" }}
+                    transition={AUTH_TRANSITION}
                     onSubmit={handleMagicLink}
                     className="space-y-4"
                     noValidate
@@ -1072,10 +1162,10 @@ export function WelcomeScreen() {
                 {mode === "inbox" && (
                   <motion.div
                     key="view-inbox"
-                    initial={{ opacity: 0, scale: 0.97 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.97 }}
-                    transition={{ duration: 0.22 }}
+                    initial={{ opacity: 0, scale: 0.97, filter: "blur(2px)" }}
+                    animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, scale: 0.97, filter: "blur(2px)" }}
+                    transition={AUTH_TRANSITION}
                     className="py-2 text-center"
                   >
                     <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-accent-tint text-ink">
@@ -1129,20 +1219,22 @@ export function WelcomeScreen() {
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+              </div>
+              </div>
+            </motion.div>
 
             <p className="mt-5 text-center text-[11px] text-muted-ink">
               By continuing you agree to the{" "}
               <Link
                 href="/terms"
-                className="font-semibold text-ink underline underline-offset-2"
+                className="font-medium text-muted-ink underline decoration-muted-ink/45 underline-offset-2 transition-colors hover:text-ink"
               >
                 Terms
               </Link>{" "}
               and{" "}
               <Link
                 href="/privacy"
-                className="font-semibold text-ink underline underline-offset-2"
+                className="font-medium text-muted-ink underline decoration-muted-ink/45 underline-offset-2 transition-colors hover:text-ink"
               >
                 Privacy Policy
               </Link>
@@ -1150,6 +1242,18 @@ export function WelcomeScreen() {
           </motion.main>
         )}
       </AnimatePresence>
+      <SearchableSelectSheet
+        open={countrySheetOpen}
+        title="Select country code"
+        searchPlaceholder="Search country or dial code..."
+        options={COUNTRY_OPTIONS}
+        value={countryCode}
+        onSelect={(val) => {
+          setCountryCode(val);
+          setCountrySheetOpen(false);
+        }}
+        onClose={() => setCountrySheetOpen(false)}
+      />
     </div>
   );
 }

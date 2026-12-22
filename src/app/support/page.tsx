@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LegalBackButton } from "@/components/LegalBackButton";
 import {
   APP_NAME,
@@ -91,6 +92,14 @@ export default function SupportPage() {
             <strong>Profile &rarr; Edit profile</strong> anytime to update your
             details.
           </p>
+          <div className="pt-2">
+            <Link
+              href="/faq"
+              className="inline-flex items-center rounded-full border border-hairline bg-paper px-4 py-2 text-xs font-bold text-ink transition-colors hover:border-ink/30"
+            >
+              Browse full FAQ
+            </Link>
+          </div>
         </section>
       </div>
     </main>

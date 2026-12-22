@@ -39,11 +39,20 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error:
-            "Your session expired. Please sign in with Google again before deleting your account.",
+            "Your session expired. Please sign in again before deleting your account.",
         },
         { status: 401 }
       );
     }
+
+    const body = (await req.json().catch(() => ({}))) as {
+      reason?: unknown;
+      details?: unknown;
+    };
+    const reason =
+      typeof body.reason === "string" ? body.reason.trim().slice(0, 120) : "";
+    const details =
+      typeof body.details === "string" ? body.details.trim().slice(0, 600) : "";
 
     const userId = userData.user.id;
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -52,6 +61,31 @@ export async function POST(req: Request) {
         autoRefreshToken: false,
       },
     });
+
+    if (reason || details) {
+      try {
+        const { data: profileSnapshot } = await adminClient
+          .from("profiles")
+          .select("school, department, level, study_track, plan")
+          .eq("id", userId)
+          .maybeSingle();
+
+        await adminClient.from("account_deletion_feedback").insert({
+          reason: reason || "No reason provided",
+          details: details || null,
+          school: profileSnapshot?.school ?? null,
+          department: profileSnapshot?.department ?? null,
+          level: profileSnapshot?.level ?? null,
+          study_track: profileSnapshot?.study_track ?? null,
+          plan: profileSnapshot?.plan ?? null,
+        });
+      } catch (feedbackErr) {
+        console.error(
+          "Sability /api/account/delete feedback insert failed:",
+          feedbackErr
+        );
+      }
+    }
 
     await adminClient.from("quiz_sessions").delete().eq("user_id", userId);
     await adminClient.from("question_attempts").delete().eq("user_id", userId);

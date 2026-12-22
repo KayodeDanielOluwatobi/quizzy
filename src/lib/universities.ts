@@ -334,3 +334,51 @@ export function getDepartmentsForSchool(school: string): readonly string[] {
     UNIVERSITY_DEPARTMENTS[school] || CONVENTIONAL_UNIVERSITY_DEPARTMENTS
   );
 }
+
+const ACRONYM_STOP_WORDS = new Set([
+  "of",
+  "the",
+  "and",
+  "for",
+  "in",
+  "at",
+  "on",
+  "to",
+]);
+
+export function abbreviateSchoolName(school?: string | null): string {
+  const cleaned = (school || "").trim();
+  if (!cleaned || cleaned.toLowerCase() === "other university") {
+    return "campus";
+  }
+
+  const parenMatch = cleaned.match(/\(([A-Z0-9]{2,10})\)/);
+  if (parenMatch) {
+    return parenMatch[1];
+  }
+
+  const commaIndex = cleaned.indexOf(",");
+  if (commaIndex > 0) {
+    const beforeComma = cleaned.slice(0, commaIndex).trim();
+    if (
+      beforeComma.length > 0 &&
+      beforeComma.length <= 10 &&
+      beforeComma === beforeComma.toUpperCase()
+    ) {
+      return beforeComma;
+    }
+  }
+
+  if (cleaned.length <= 14) {
+    return cleaned;
+  }
+
+  const letters = cleaned
+    .split(/[\s,-]+/)
+    .map((word) => word.replace(/[^a-zA-Z0-9]/g, ""))
+    .filter((word) => word.length > 0 && !ACRONYM_STOP_WORDS.has(word.toLowerCase()))
+    .map((word) => word[0].toUpperCase())
+    .join("");
+
+  return letters.length >= 2 ? letters : cleaned.slice(0, 14);
+}

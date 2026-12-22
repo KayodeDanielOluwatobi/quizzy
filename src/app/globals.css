@@ -487,6 +487,24 @@ html.theme-animating *::after {
   will-change: transform;
 }
 
+@keyframes sability-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-sability-marquee {
+  animation: sability-marquee 14s linear infinite;
+  will-change: transform;
+}
+
+.animate-sability-marquee:hover {
+  animation-play-state: paused;
+}
+
 @media (display-mode: standalone),
 (display-mode: fullscreen) {
 
@@ -505,7 +523,8 @@ html[data-pwa="true"] body {
 
   .hero-mesh-drift-a,
   .hero-mesh-drift-b,
-  .hero-mesh-drift-void {
+  .hero-mesh-drift-void,
+  .animate-sability-marquee {
     animation: none;
   }
 

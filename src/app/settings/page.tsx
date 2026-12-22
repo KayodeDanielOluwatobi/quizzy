@@ -367,6 +367,21 @@ export default function SettingsPage() {
           {/* Card 3: Legal & Support */}
           <section className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
             <Link
+              href="/faq"
+              onClick={() => triggerHaptic("tap", profile.haptics_enabled)}
+              className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
+            >
+              <span className="text-sm font-bold text-ink">
+                Frequently asked questions
+              </span>
+              <HugeiconsIcon
+                icon={ArrowRight01Icon}
+                size={16}
+                className="text-muted-ink"
+              />
+            </Link>
+
+            <Link
               href="/support"
               onClick={() => triggerHaptic("tap", profile.haptics_enabled)}
               className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-chip/40"
