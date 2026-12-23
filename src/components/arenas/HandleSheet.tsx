@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Loading03Icon } from "@hugeicons/core-free-icons";
@@ -24,8 +25,12 @@ interface HandleSheetProps {
 }
 
 export function HandleSheet({ open, ...props }: HandleSheetProps) {
+  if (typeof document === "undefined") return null;
   // The form mounts on open, so every opening starts fresh.
-  return <AnimatePresence>{open && <SheetBody key="handle-sheet" {...props} />}</AnimatePresence>;
+  return createPortal(
+    <AnimatePresence>{open && <SheetBody key="handle-sheet" {...props} />}</AnimatePresence>,
+    document.body
+  );
 }
 
 function SheetBody({ initial, token, submitLabel, onClose, onSaved }: Omit<HandleSheetProps, "open">) {
@@ -106,7 +111,7 @@ function SheetBody({ initial, token, submitLabel, onClose, onSaved }: Omit<Handl
       onClick={() => !saving && onClose()}
       // Sized to the visible area so the keyboard never covers the sheet.
       style={viewport ? { top: viewport.offsetTop, height: viewport.height } : { top: 0, height: "100dvh" }}
-      className="fixed inset-x-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-xs sm:items-center"
+      className="fixed inset-x-0 z-[60] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
     >
       <motion.form
         ref={dialogRef}
@@ -120,7 +125,7 @@ function SheetBody({ initial, token, submitLabel, onClose, onSaved }: Omit<Handl
         role="dialog"
         aria-modal="true"
         aria-labelledby="handle-title"
-        className="max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] border border-hairline bg-surface-raised px-5 pt-5 text-ink sm:rounded-[28px]"
+        className="max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] border border-hairline bg-surface-raised px-5 pt-5 text-ink shadow-2xl sm:rounded-[28px]"
       >
         <h2 id="handle-title" className="font-display text-xl font-extrabold">
           Pick your arena name

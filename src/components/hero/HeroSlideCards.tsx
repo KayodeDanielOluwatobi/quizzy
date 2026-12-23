@@ -268,7 +268,7 @@ function GlassCardShell({
       }}
       onTouchEnd={() => dotGridRef.current?.leave()}
       onTouchCancel={() => dotGridRef.current?.leave()}
-      className="relative flex h-full min-h-[182px] w-full flex-col justify-between overflow-hidden rounded-[26px] px-4 py-3.5 text-white"
+      className="relative isolate flex h-full min-h-[192px] w-full flex-col justify-between overflow-hidden rounded-[26px] px-4 py-3.5 text-white [transform:translateZ(0)]"
       style={{
         background: "#000000",
         boxShadow: bottomRimColor
@@ -279,7 +279,7 @@ function GlassCardShell({
       {/* Slowly drifting pure-black (#000000) OLED mesh gradient + parallax */}
       <motion.div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 rounded-[26px]"
         style={ambientX ? { x: ambientX } : undefined}
       >
         <CardMeshBackdrop variant={meshVariant} meshColor={rimAccentColor} />
@@ -292,7 +292,7 @@ function GlassCardShell({
       {/* Physical 1px specular glass border (crisp silver top-left, neon bottom-right) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-20 rounded-[28px] p-[1.2px]"
+        className="pointer-events-none absolute inset-0 z-20 rounded-[26px] p-[1px]"
         style={{
           background: `linear-gradient(142deg, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.14) 32%, rgba(255,255,255,0.06) 68%, color-mix(in srgb, ${rimAccentColor} 65%, rgba(255,255,255,0.22)) 100%)`,
           WebkitMask:
@@ -426,14 +426,14 @@ export function StreakHeroCard({
       <div className="space-y-3">
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between gap-2">
-            <p className="flex items-baseline gap-1.5 font-display leading-none tracking-tight text-white">
-              <span className="text-[44px] font-extrabold">
+            <p className="flex items-baseline gap-2 font-display leading-none tracking-tight text-white">
+              <span className="text-[62px] leading-[0.88] font-extrabold">
                 <CrossfadeNumber
                   value={streakCount}
                   reducedMotion={prefersReducedMotion}
                 />
               </span>
-              <span className="text-[26px] font-medium text-white/90">
+              <span className="text-[34px] leading-none font-medium text-white/90">
                 {streakCount === 1 ? "day" : "days"}
               </span>
             </p>
@@ -525,7 +525,7 @@ export function StreakHeroCard({
         </div>
 
         {/* 7 rounded-square flat-accent weekday tiles */}
-        <div className="grid grid-cols-7 gap-2">
+        <div className="grid grid-cols-7 gap-3">
           {weekDays.map((day, idx) => {
             const litOrder = litOrderByIdx[idx] ?? -1;
             const isInspected = inspectedDay?.dateKey === day.dateKey;
@@ -548,7 +548,7 @@ export function StreakHeroCard({
                 }}
                 aria-label={`${day.shortName}: ${day.done ? "studied" : "no study recorded"}`}
                 aria-pressed={isInspected}
-                className={`flex h-8 items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${
+                className={`flex aspect-square w-full items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${
                   day.done
                     ? ""
                     : day.isToday

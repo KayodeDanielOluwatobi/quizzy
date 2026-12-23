@@ -11,10 +11,10 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { SearchableSelectSheet } from "@/components/SearchableSelectSheet";
-import { LEVELS, SCHOOLS } from "@/lib/brand";
+import { LEVELS, NIGERIAN_STATES, SCHOOLS } from "@/lib/brand";
 import { getDepartmentsForSchool } from "@/lib/universities";
 import { triggerHaptic } from "@/lib/haptics";
-import type { StudyTrack } from "@/types/quiz";
+import type { StudyTrack, TrackProfiles } from "@/types/quiz";
 
 const TRACK_OPTIONS: { id: StudyTrack; label: string; desc: string }[] = [
   {
@@ -44,6 +44,33 @@ const SCHOLARSHIPS = [
   "General Aptitude",
 ];
 
+function getTrackStorageKey(userId: string): string {
+  return `quizzy_track_profiles_${userId}`;
+}
+
+function readLocalTrackProfiles(userId: string): TrackProfiles {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(getTrackStorageKey(userId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as TrackProfiles)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalTrackProfiles(userId: string, data: TrackProfiles): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(getTrackStorageKey(userId), JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
   if (hour < 12) return "Good morning";
@@ -69,12 +96,13 @@ export default function EditProfilePage() {
   const [draftLevel, setDraftLevel] = useState<string | null>(null);
   const [draftExams, setDraftExams] = useState<string[] | null>(null);
   const [draftStream, setDraftStream] = useState<string | null>(null);
+  const [draftState, setDraftState] = useState<string | null>(null);
   const [draftScholarship, setDraftScholarship] = useState<string | null>(null);
   const [draftGender, setDraftGender] = useState<
     "guy" | "girl" | "prefer_not_to_say" | null
   >(null);
   const [pickerModal, setPickerModal] = useState<
-    "school" | "department" | "level" | null
+    "school" | "department" | "level" | "state" | null
   >(null);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -87,12 +115,31 @@ export default function EditProfilePage() {
 
   const profileTrack: StudyTrack = profile?.study_track ?? "university";
   const studyTrack: StudyTrack = draftTrack ?? profileTrack;
-  const isStoredUniSchool =
-    profile?.study_track === "university" &&
-    Boolean(profile?.school) &&
-    SCHOOLS.some((s) => s.id === profile.school);
-  const school =
-    draftSchool ?? (isStoredUniSchool ? profile!.school : "FUTA, Akure");
+  const userId = user?.id ?? null;
+
+  const localTrackProfiles = useMemo<TrackProfiles>(
+    () => (userId ? readLocalTrackProfiles(userId) : {}),
+    [userId]
+  );
+
+  const savedTrackProfiles = useMemo<TrackProfiles>(
+    () => ({
+      university:
+        profile?.track_profiles?.university ?? localTrackProfiles.university,
+      secondary:
+        profile?.track_profiles?.secondary ?? localTrackProfiles.secondary,
+      scholarship:
+        profile?.track_profiles?.scholarship ?? localTrackProfiles.scholarship,
+    }),
+    [profile?.track_profiles, localTrackProfiles]
+  );
+
+  const savedUni = savedTrackProfiles.university;
+  const baseSchool =
+    profile?.study_track === "university" && profile.school?.trim()
+      ? profile.school.trim()
+      : savedUni?.school?.trim() || "FUTA, Akure";
+  const school = draftSchool ?? baseSchool;
 
   const schoolOptions = useMemo(
     () => SCHOOLS.map((s) => ({ value: s.id, label: s.name })),
@@ -104,6 +151,10 @@ export default function EditProfilePage() {
   );
   const levelOptions = useMemo(
     () => LEVELS.map((lvl) => ({ value: lvl, label: lvl })),
+    []
+  );
+  const stateOptions = useMemo(
+    () => NIGERIAN_STATES.map((st) => ({ value: st, label: st })),
     []
   );
 
@@ -121,31 +172,42 @@ export default function EditProfilePage() {
 
   const baseName = (profile.preferred_name ?? firstName ?? "").trim();
   const preferredName = draftName ?? baseName;
-  const department =
-    draftDepartment ??
-    (profile.study_track === "university" && profile.department
-      ? profile.department
-      : "Biochemistry");
-  const level =
-    draftLevel ??
-    (profile.study_track === "university" &&
+  const baseDepartment =
+    profile.study_track === "university" && profile.department?.trim()
+      ? profile.department.trim()
+      : savedUni?.department?.trim() || "Biochemistry";
+  const department = draftDepartment ?? baseDepartment;
+  const baseLevel =
+    profile.study_track === "university" &&
     (LEVELS as readonly string[]).includes(profile.level)
       ? profile.level
-      : "100L");
+      : savedUni?.level && (LEVELS as readonly string[]).includes(savedUni.level)
+        ? savedUni.level
+        : "100L";
+  const level = draftLevel ?? baseLevel;
   const baseExams =
     profile.study_track === "secondary" && profile.exam_targets?.length
       ? profile.exam_targets
-      : ["JAMB UTME"];
+      : savedTrackProfiles.secondary?.exams?.length
+        ? savedTrackProfiles.secondary.exams
+        : ["JAMB UTME"];
   const selectedExams = draftExams ?? baseExams;
   const baseStream =
     profile.study_track === "secondary" && profile.academic_stream
       ? profile.academic_stream
-      : "Science";
+      : savedTrackProfiles.secondary?.stream || "Science";
   const selectedStream = draftStream ?? baseStream;
+  const baseState =
+    profile.study_track === "secondary" && profile.state?.trim()
+      ? profile.state.trim()
+      : savedTrackProfiles.secondary?.state?.trim() ||
+        profile.state?.trim() ||
+        "";
+  const selectedState = draftState ?? baseState;
   const baseScholarship =
     profile.study_track === "scholarship" && profile.exam_targets?.[0]
       ? profile.exam_targets[0]
-      : "MTN Foundation";
+      : savedTrackProfiles.scholarship?.target || "MTN Foundation";
   const selectedScholarship = draftScholarship ?? baseScholarship;
   const gender = draftGender ?? profile.gender;
 
@@ -154,12 +216,14 @@ export default function EditProfilePage() {
   const trackChanged = studyTrack !== profileTrack;
   const uniChanged =
     studyTrack === "university" &&
-    (school !== profile.school ||
-      department !== profile.department ||
-      level !== profile.level);
+    profileTrack === "university" &&
+    (school !== baseSchool ||
+      department !== baseDepartment ||
+      level !== baseLevel);
   const secondaryChanged =
     studyTrack === "secondary" &&
     (selectedStream !== baseStream ||
+      selectedState !== baseState ||
       selectedExams.slice().sort().join("|") !==
         baseExams.slice().sort().join("|"));
   const scholarshipChanged =
@@ -216,7 +280,7 @@ export default function EditProfilePage() {
         : studyTrack === "secondary"
           ? profile.study_track === "secondary" && profile.level
             ? profile.level
-            : "UTME / SSCE"
+            : savedTrackProfiles.secondary?.level || "UTME / SSCE"
           : "Scholarship";
 
     const finalExamTargets =
@@ -226,12 +290,70 @@ export default function EditProfilePage() {
           ? [selectedScholarship]
           : [];
 
+    const nextTrackProfiles: TrackProfiles = {
+      ...savedTrackProfiles,
+    };
+
+    // Preserve outgoing track details before writing the new active track
+    if (profileTrack === "university" && profile.school?.trim()) {
+      nextTrackProfiles.university = {
+        school: profile.school.trim(),
+        department: profile.department?.trim() || "Biochemistry",
+        level: (LEVELS as readonly string[]).includes(profile.level)
+          ? profile.level
+          : "100L",
+      };
+    } else if (profileTrack === "secondary") {
+      nextTrackProfiles.secondary = {
+        exams: profile.exam_targets?.length
+          ? profile.exam_targets
+          : ["JAMB UTME"],
+        stream: profile.academic_stream || "Science",
+        level: profile.level || "UTME / SSCE",
+        state:
+          profile.state?.trim() ||
+          savedTrackProfiles.secondary?.state?.trim() ||
+          undefined,
+      };
+    } else if (profileTrack === "scholarship") {
+      nextTrackProfiles.scholarship = {
+        target:
+          profile.exam_targets?.[0] || profile.school || "MTN Foundation",
+      };
+    }
+
+    if (studyTrack === "university") {
+      nextTrackProfiles.university = {
+        school: finalSchool,
+        department: finalDepartment,
+        level: finalLevel,
+      };
+    } else if (studyTrack === "secondary") {
+      nextTrackProfiles.secondary = {
+        exams: selectedExams,
+        stream: selectedStream,
+        level: finalLevel,
+        state: selectedState || undefined,
+      };
+    } else {
+      nextTrackProfiles.scholarship = {
+        target: selectedScholarship,
+      };
+    }
+
+    writeLocalTrackProfiles(user.id, nextTrackProfiles);
+
     await updateProfile({
       preferred_name: trimmedName.slice(0, 30),
       google_name: googleName || profile.google_name || null,
       study_track: studyTrack,
       exam_targets: finalExamTargets,
       academic_stream: studyTrack === "secondary" ? selectedStream : null,
+      track_profiles: nextTrackProfiles,
+      state:
+        studyTrack === "secondary"
+          ? selectedState || null
+          : (profile.state ?? null),
       school: finalSchool,
       department: finalDepartment,
       level: finalLevel,
@@ -521,6 +643,33 @@ export default function EditProfilePage() {
                     })}
                   </div>
                 </div>
+
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold text-muted-ink">
+                    State
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("tap", profile.haptics_enabled);
+                      setPickerModal("state");
+                    }}
+                    className="flex w-full items-center justify-between gap-3 rounded-[14px] border border-hairline bg-paper px-3.5 py-3 text-left transition-colors hover:border-ink/30"
+                  >
+                    <span
+                      className={`truncate text-xs font-bold ${
+                        selectedState ? "text-ink" : "text-muted-ink"
+                      }`}
+                    >
+                      {selectedState || "Select your state"}
+                    </span>
+                    <HugeiconsIcon
+                      icon={ArrowRight01Icon}
+                      size={14}
+                      className="shrink-0 text-muted-ink"
+                    />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -599,6 +748,17 @@ export default function EditProfilePage() {
           </section>
         </div>
       </div>
+
+      <SearchableSelectSheet
+        open={pickerModal === "state"}
+        title="Choose your state"
+        searchPlaceholder="Search state (e.g. Ondo, Lagos)..."
+        options={stateOptions}
+        value={selectedState}
+        hapticsEnabled={profile.haptics_enabled}
+        onSelect={(nextState) => setDraftState(nextState)}
+        onClose={() => setPickerModal(null)}
+      />
 
       <SearchableSelectSheet
         open={pickerModal === "school"}

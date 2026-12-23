@@ -172,16 +172,35 @@ export interface StudyOverviewResponse {
 
 export type StudyTrack = "university" | "secondary" | "scholarship";
 
+export interface TrackProfiles {
+  university?: {
+    school: string;
+    department: string;
+    level: string;
+  };
+  secondary?: {
+    exams: string[];
+    stream: string;
+    level?: string;
+    state?: string;
+  };
+  scholarship?: {
+    target: string;
+  };
+}
+
 export interface UserProfile {
   id: string;
   preferred_name: string | null;
   google_name: string | null;
   phone?: string | null;
+  state?: string | null;
   invite_code?: string | null;
   referred_by_code?: string | null;
   study_track?: StudyTrack;
   exam_targets?: string[];
   academic_stream?: string | null;
+  track_profiles?: TrackProfiles | null;
   school: string;
   department: string;
   level: string;

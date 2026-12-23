@@ -412,7 +412,7 @@ function QuizWorkspace() {
                 <HugeiconsIcon
                   icon={BookOpen01Icon}
                   size={13}
-                  className="text-accent"
+                  className="shrink-0 text-accent"
                 />
                 <span>Study this topic</span>
               </button>
@@ -428,7 +428,7 @@ function QuizWorkspace() {
                     : "border-hairline bg-chip text-ink"
                 }`}
               >
-                <HugeiconsIcon icon={Flag02Icon} size={13} />
+                <HugeiconsIcon icon={Flag02Icon} size={13} className="shrink-0" />
                 <span>{isCurrentFlagged ? "Flagged" : "Flag"}</span>
               </button>
             )}
@@ -437,10 +437,14 @@ function QuizWorkspace() {
               <button
                 type="button"
                 onClick={() => setShowSourceSheet(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-chip px-3 py-1.5 text-xs font-semibold text-ink transition-transform active:scale-95"
+                className="inline-flex max-w-full items-center gap-2 rounded-[16px] bg-chip px-3.5 py-2 text-left text-xs leading-snug font-semibold text-ink transition-transform active:scale-95"
               >
-                <HugeiconsIcon icon={Note01Icon} size={13} />
-                <span>{sourcePillLabel}</span>
+                <HugeiconsIcon
+                  icon={Note01Icon}
+                  size={16}
+                  className="shrink-0 text-ink/80"
+                />
+                <span className="min-w-0">{sourcePillLabel}</span>
               </button>
             )}
           </div>

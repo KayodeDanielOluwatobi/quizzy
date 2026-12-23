@@ -1124,7 +1124,7 @@ export default function HomePage() {
                             icon={course.icon}
                             deptBadge={course.deptBadge}
                             alt={course.title}
-                            size="md"
+                            size="card"
                           />
                           <span
                             className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${

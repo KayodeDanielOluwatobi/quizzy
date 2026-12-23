@@ -499,12 +499,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error &&
         ("study_track" in patch ||
           "exam_targets" in patch ||
-          "academic_stream" in patch)
+          "academic_stream" in patch ||
+          "track_profiles" in patch ||
+          "state" in patch)
       ) {
         const legacyPatch = { ...patch };
         delete legacyPatch.study_track;
         delete legacyPatch.exam_targets;
         delete legacyPatch.academic_stream;
+        delete legacyPatch.track_profiles;
+        delete legacyPatch.state;
 
         const { data: retryData, error: retryError } = await supabase
           .from("profiles")
@@ -522,6 +526,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             study_track: patch.study_track ?? profile?.study_track,
             exam_targets: patch.exam_targets ?? profile?.exam_targets,
             academic_stream: patch.academic_stream ?? profile?.academic_stream,
+            track_profiles: patch.track_profiles ?? profile?.track_profiles,
+            state: patch.state ?? profile?.state,
           };
           setProfile(updated);
           syncThemeIfNeeded(updated.theme, updated.accent_color);
@@ -537,6 +543,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile?.study_track,
       profile?.exam_targets,
       profile?.academic_stream,
+      profile?.track_profiles,
+      profile?.state,
     ]
   );
 

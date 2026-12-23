@@ -180,6 +180,46 @@ export const SECONDARY_EXAMS = [
 
 export const SECONDARY_STREAMS = ["Science", "Commercial", "Art"] as const;
 
+export const NIGERIAN_STATES = [
+  "Abia",
+  "Adamawa",
+  "Akwa Ibom",
+  "Anambra",
+  "Bauchi",
+  "Bayelsa",
+  "Benue",
+  "Borno",
+  "Cross River",
+  "Delta",
+  "Ebonyi",
+  "Edo",
+  "Ekiti",
+  "Enugu",
+  "FCT (Abuja)",
+  "Gombe",
+  "Imo",
+  "Jigawa",
+  "Kaduna",
+  "Kano",
+  "Katsina",
+  "Kebbi",
+  "Kogi",
+  "Kwara",
+  "Lagos",
+  "Nasarawa",
+  "Niger",
+  "Ogun",
+  "Ondo",
+  "Osun",
+  "Oyo",
+  "Plateau",
+  "Rivers",
+  "Sokoto",
+  "Taraba",
+  "Yobe",
+  "Zamfara",
+] as const;
+
 export const JAMB_SUBJECTS: Record<string, readonly string[]> = {
   Science: [
     "Use of English",
@@ -352,6 +392,30 @@ const FUTA_PHYSIO_300L: CourseEligibility = {
 };
 
 export const COURSE_METADATA: Record<string, CourseMeta> = {
+  "PHS 303": {
+    title: "Principles of Environmental Health",
+    format: "cbt",
+    deptBadge: "PHS",
+    icon: "/icons/courses/phs-303.webp",
+    eligibility: {
+      studyTracks: ["university"],
+      schoolContains: "FUTA",
+      departments: ["Public Health Science"],
+      levels: ["300L"],
+    },
+  },
+  "PHS 309": {
+    title: "Health Equity and Social Justice",
+    format: "cbt",
+    deptBadge: "PHS",
+    icon: "/icons/courses/phs-309.webp",
+    eligibility: {
+      studyTracks: ["university"],
+      schoolContains: "FUTA",
+      departments: ["Public Health Science"],
+      levels: ["300L"],
+    },
+  },
   "PHS 311": {
     title: "Health Problems of Special Groups",
     format: "cbt",

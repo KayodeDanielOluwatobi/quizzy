@@ -25,6 +25,7 @@ import {
   buildWhatsAppParentPayUrl,
   JAMB_SUBJECTS,
   LEVELS,
+  NIGERIAN_STATES,
   SCHOLARSHIP_EXAMS,
   SCHOLARSHIP_FOCUS_AREAS,
   SCHOOLS,
@@ -37,7 +38,7 @@ import {
 } from "@/lib/brand";
 import { getDepartmentsForSchool } from "@/lib/universities";
 import { triggerHaptic } from "@/lib/haptics";
-import type { StudyTrack } from "@/types/quiz";
+import type { StudyTrack, TrackProfiles } from "@/types/quiz";
 
 interface EligibleCourseChip {
   code: string;
@@ -65,11 +66,12 @@ export default function OnboardingPage() {
   const [draftSchool, setSchool] = useState<string | null>(null);
   const [draftDepartment, setDepartment] = useState<string | null>(null);
   const [draftLevel, setLevel] = useState<string | null>(null);
-  const [pickerModal, setPickerModal] = useState<"school" | "department" | null>(
-    null
-  );
+  const [pickerModal, setPickerModal] = useState<
+    "school" | "department" | "state" | null
+  >(null);
 
   // Secondary track fields
+  const [draftState, setDraftState] = useState<string | null>(null);
   const [selectedExams, setSelectedExams] = useState<string[]>([]);
   const [selectedStream, setSelectedStream] = useState<string | null>(null);
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
@@ -145,6 +147,21 @@ export default function OnboardingPage() {
         label: d,
       })),
     [departmentList]
+  );
+
+  const selectedState =
+    draftState ??
+    profile?.state ??
+    profile?.track_profiles?.secondary?.state ??
+    "";
+
+  const stateOptions = useMemo(
+    () =>
+      NIGERIAN_STATES.map((st) => ({
+        value: st,
+        label: st,
+      })),
+    []
   );
 
   const isJambOnly =
@@ -272,7 +289,7 @@ export default function OnboardingPage() {
   const canContinueStep1 = useMemo(() => {
     if (!studyTrack) return false;
     if (studyTrack === "secondary") {
-      return selectedExams.length > 0;
+      return selectedExams.length > 0 && Boolean(selectedState);
     }
     if (studyTrack === "scholarship") {
       return Boolean(selectedScholarship);
@@ -281,6 +298,7 @@ export default function OnboardingPage() {
   }, [
     studyTrack,
     selectedExams,
+    selectedState,
     selectedScholarship,
     school,
     department,
@@ -352,12 +370,39 @@ export default function OnboardingPage() {
 
     const cleanedInvite = inviteCodeInput.trim().toUpperCase() || null;
 
+    const initialTrackProfiles: TrackProfiles = {
+      ...(profile?.track_profiles ?? {}),
+    };
+    if (track === "university") {
+      initialTrackProfiles.university = {
+        school: finalSchool,
+        department: finalDepartment,
+        level: finalLevel,
+      };
+    } else if (track === "secondary") {
+      initialTrackProfiles.secondary = {
+        exams: finalExamTargets,
+        stream: selectedStream || "Science",
+        level: finalLevel,
+        state: selectedState || undefined,
+      };
+    } else {
+      initialTrackProfiles.scholarship = {
+        target: selectedScholarship || finalSchool,
+      };
+    }
+
     await updateProfile({
       preferred_name: cleanedName,
       google_name: googleName || null,
       study_track: track,
       exam_targets: finalExamTargets,
       academic_stream: track === "secondary" ? selectedStream : null,
+      track_profiles: initialTrackProfiles,
+      state:
+        track === "secondary"
+          ? selectedState || null
+          : (profile?.state ?? null),
       school: finalSchool,
       department: finalDepartment,
       level: finalLevel,
@@ -645,6 +690,34 @@ export default function OnboardingPage() {
                     transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-5"
                   >
+                    {/* State picker */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-ink">
+                        State
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic("tap", true);
+                          setPickerModal("state");
+                        }}
+                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 px-4 text-left text-sm font-semibold shadow-xs transition-colors hover:border-ink/30"
+                      >
+                        <span
+                          className={`truncate pr-2 ${
+                            selectedState ? "text-ink" : "text-muted-ink"
+                          }`}
+                        >
+                          {selectedState || "Select your state"}
+                        </span>
+                        <HugeiconsIcon
+                          icon={ArrowDown01Icon}
+                          size={17}
+                          className="shrink-0 text-muted-ink"
+                        />
+                      </button>
+                    </div>
+
                     {/* Step 1B-1: Target Exams */}
                     <div className="space-y-2">
                       <label className="block text-xs font-bold text-ink">
@@ -1406,6 +1479,16 @@ export default function OnboardingPage() {
           </motion.button>
         </div>
       </div>
+      <SearchableSelectSheet
+        open={pickerModal === "state"}
+        title="Choose your state"
+        searchPlaceholder="Search state (e.g. Ondo, Lagos)..."
+        options={stateOptions}
+        value={selectedState}
+        onSelect={(nextState) => setDraftState(nextState)}
+        onClose={() => setPickerModal(null)}
+      />
+
       <SearchableSelectSheet
         open={pickerModal === "school"}
         title="Select your university"
