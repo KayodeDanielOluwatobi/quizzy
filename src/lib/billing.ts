@@ -11,6 +11,20 @@ export interface BillingPlan {
   badge?: string;
 }
 
+export interface BankTransferSession {
+  reference: string;
+  planId: BillingPlanId;
+  planLabel: string;
+  amountNgn: number;
+  amountKobo: number;
+  durationDays: number;
+  accountNumber: string;
+  bankName: string;
+  accountName: string;
+  startedAt: string;
+  expiresAt: string;
+}
+
 /**
  * Single source of truth for Sability Pro fixed NGN one-time passes.
  * Both the UI and server-side Paystack checkout read from this map.

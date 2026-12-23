@@ -35,6 +35,27 @@ export function buildWhatsAppParentPayUrl(params?: {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
+export function buildWhatsAppTransferDetailsUrl(params: {
+  planLabel: string;
+  amountText: string;
+  accountNumber: string;
+  bankName: string;
+  accountName: string;
+  expiresTimeText: string;
+}): string {
+  const text = [
+    `Good day! Please could you help me transfer ${params.amountText} for ${params.planLabel} on ${APP_NAME}?`,
+    "",
+    `Account number: ${params.accountNumber}`,
+    `Bank: ${params.bankName}`,
+    `Account name: ${params.accountName}`,
+    `Exact amount: ${params.amountText}`,
+    "",
+    `This temporary Paystack account expires at ${params.expiresTimeText}, and my pass unlocks automatically once the transfer arrives. Thank you so much! 🙏`,
+  ].join("\n");
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
 export function buildWhatsAppAdvertiseUrl(params?: {
   school?: string | null;
   studyTrack?: string | null;
