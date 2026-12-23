@@ -141,7 +141,42 @@ export default function ArenaRoomPage() {
       setRoundNumber(data.roundNumber ?? null);
       setRoom(data.room);
       setRound(data.round);
-      setMessages(data.messages || []);
+      const serverMessages = data.messages || [];
+      setMessages((prev) => {
+        const matchedPrevKeys = new Set<string>();
+        const reconciled = serverMessages.map((srv) => {
+          const byId = prev.find((p) => p.id === srv.id);
+          if (byId) {
+            matchedPrevKeys.add(byId.id);
+            return { ...srv, clientKey: byId.clientKey ?? byId.id, pending: false };
+          }
+          if (srv.kind === "chat" && srv.user_id) {
+            const srvTime = Date.parse(srv.created_at) || Date.now();
+            const echo = prev.find(
+              (p) =>
+                !matchedPrevKeys.has(p.id) &&
+                p.kind === "chat" &&
+                (p.id.startsWith("temp-") || p.id.startsWith("bc-")) &&
+                p.user_id === srv.user_id &&
+                p.body === srv.body &&
+                Math.abs(srvTime - (Date.parse(p.created_at) || srvTime)) < 8000
+            );
+            if (echo) {
+              matchedPrevKeys.add(echo.id);
+              return { ...srv, clientKey: echo.clientKey ?? echo.id, pending: false };
+            }
+          }
+          return { ...srv, clientKey: srv.clientKey ?? srv.id, pending: false };
+        });
+        const stillPending = prev.filter(
+          (p) =>
+            p.pending &&
+            p.id.startsWith("temp-") &&
+            p.kind === "chat" &&
+            !matchedPrevKeys.has(p.id)
+        );
+        return [...reconciled, ...stillPending];
+      });
       setScores(data.scores || []);
       setFetching(false);
     } catch {
@@ -159,11 +194,15 @@ export default function ArenaRoomPage() {
 
   const mergeMessage = useCallback(
     (prev: ArenaMessage[], incoming: ArenaMessage): ArenaMessage[] => {
-      // Exact ID match replaces pending copy
+      // Exact ID match replaces pending copy while preserving React key so the bubble never flickers
       const byIdIdx = prev.findIndex((m) => m.id === incoming.id);
       if (byIdIdx >= 0) {
         const next = prev.slice();
-        next[byIdIdx] = { ...incoming, pending: false };
+        next[byIdIdx] = {
+          ...incoming,
+          clientKey: prev[byIdIdx].clientKey ?? prev[byIdIdx].id,
+          pending: false,
+        };
         return next;
       }
 
@@ -179,12 +218,16 @@ export default function ArenaRoomPage() {
         });
         if (echoIdx >= 0) {
           const next = prev.slice();
-          next[echoIdx] = { ...incoming, pending: false };
+          next[echoIdx] = {
+            ...incoming,
+            clientKey: prev[echoIdx].clientKey ?? prev[echoIdx].id,
+            pending: false,
+          };
           return next;
         }
       }
 
-      return [...prev.slice(-49), incoming];
+      return [...prev.slice(-49), { ...incoming, clientKey: incoming.clientKey ?? incoming.id }];
     },
     []
   );
@@ -206,8 +249,10 @@ export default function ArenaRoomPage() {
           created_at?: string;
         };
         if (!fast?.body || !fast?.user_id || fast.user_id === user.id) return;
+        const bcId = `bc-${fast.tempId || Date.now()}`;
         const msg: ArenaMessage = {
-          id: `bc-${fast.tempId || Date.now()}`,
+          id: bcId,
+          clientKey: bcId,
           user_id: fast.user_id,
           handle: fast.handle || "Scholar",
           body: fast.body,
@@ -226,6 +271,7 @@ export default function ArenaRoomPage() {
         },
         (payload) => {
           const msg = payload.new as ArenaMessage;
+          if (msg.kind.startsWith("oga_")) return;
           setMessages((prev) => mergeMessage(prev, msg));
           if (msg.kind === "bot_winner") {
             void loadRoom();
@@ -318,16 +364,17 @@ export default function ArenaRoomPage() {
     el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
 
-  // Keyed on the last message id: the list length stops growing at its cap.
+  // Keyed on the stable clientKey so temp -> DB confirmation never triggers a scroll bounce.
   const lastMessage = messages[messages.length - 1];
+  const lastMessageKey = lastMessage ? (lastMessage.clientKey ?? lastMessage.id) : "";
   useEffect(() => {
-    if (view !== "chat" || !lastMessage?.id) return;
+    if (view !== "chat" || !lastMessageKey) return;
     const id = window.requestAnimationFrame(() => {
-      if (atBottomRef.current || lastMessage.user_id === user?.id) scrollToBottom();
+      if (atBottomRef.current || lastMessage?.user_id === user?.id) scrollToBottom();
       else setHasUnread(true);
     });
     return () => window.cancelAnimationFrame(id);
-  }, [lastMessage?.id, lastMessage?.user_id, user?.id, view, scrollToBottom]);
+  }, [lastMessageKey, lastMessage?.user_id, user?.id, view, scrollToBottom]);
 
   // Stay pinned to the newest message when the keyboard or question card resizes the feed.
   const attachFeed = useCallback((el: HTMLDivElement | null) => {
@@ -361,6 +408,7 @@ export default function ArenaRoomPage() {
     const nowIso = new Date().toISOString();
     const optimisticMsg: ArenaMessage = {
       id: tempId,
+      clientKey: tempId,
       user_id: user.id,
       handle: myHandle,
       body: cleaned,
@@ -412,13 +460,31 @@ export default function ArenaRoomPage() {
         return;
       }
 
-      // Confirm bubble (✓ -> ✓✓) and append bot replies immediately if won
+      // Confirm bubble (✓ -> ✓✓) in place using stable clientKey so it never flickers
       setMessages((prev) => {
         let next = prev;
         if (data.message) {
-          next = next.some((m) => m.id === data.message!.id)
-            ? next.filter((m) => m.id !== tempId)
-            : next.map((m) => (m.id === tempId ? { ...data.message!, pending: false } : m));
+          const existingIdx = next.findIndex((m) => m.id === data.message!.id);
+          if (existingIdx >= 0) {
+            const tempMsg = next.find((m) => m.id === tempId);
+            next = next
+              .filter((m) => m.id !== tempId)
+              .map((m) =>
+                m.id === data.message!.id
+                  ? {
+                      ...data.message!,
+                      clientKey: m.clientKey ?? tempMsg?.clientKey ?? tempId,
+                      pending: false,
+                    }
+                  : m
+              );
+          } else {
+            next = next.map((m) =>
+              m.id === tempId
+                ? { ...data.message!, clientKey: m.clientKey ?? tempId, pending: false }
+                : m
+            );
+          }
         } else {
           next = next.map((m) => (m.id === tempId ? { ...m, pending: false } : m));
         }

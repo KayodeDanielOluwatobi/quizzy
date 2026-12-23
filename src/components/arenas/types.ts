@@ -21,6 +21,7 @@ export interface ArenaRound {
 
 export interface ArenaMessage {
   id: string;
+  clientKey?: string;
   user_id: string | null;
   handle: string;
   body: string;

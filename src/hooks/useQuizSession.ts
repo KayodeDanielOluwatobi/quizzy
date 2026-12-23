@@ -12,6 +12,7 @@ import {
   saveCourseSectionsToCache,
 } from "@/lib/offlineCache";
 import {
+  isGermanQuestion,
   isMtfQuestion,
   scoreQuestion,
   type AiFeedbackResponse,
@@ -210,7 +211,7 @@ export function useQuizSession(params: {
         const withShuffledOptions = rawSections.map((sec) => ({
           ...sec,
           questions: sec.questions.map((q) =>
-            isMtfQuestion(q)
+            isMtfQuestion(q) || isGermanQuestion(q)
               ? q
               : {
                   ...q,
@@ -678,6 +679,14 @@ export function useQuizSession(params: {
     [isChecked, currentIdx, profile?.haptics_enabled]
   );
 
+  const setGermanAnswer = useCallback(
+    (val: string) => {
+      if (isChecked) return;
+      setUserAnswers((prev) => ({ ...prev, [currentIdx]: val }));
+    },
+    [isChecked, currentIdx]
+  );
+
   const checkCurrentAnswer = useCallback(async () => {
     if (!question || !activeItem || isChecked) return;
     const result = scoreQuestion(question, selectedAnswer);
@@ -765,10 +774,14 @@ export function useQuizSession(params: {
           courseTitle: `${courseCode} · ${resolvedTitle}`,
           moduleTitle: activeItem.sectionTitle,
           question: question.question,
-          questionType: isMtfQuestion(question) ? "mtf" : "mcq",
+          questionType: isMtfQuestion(question)
+            ? "mtf"
+            : isGermanQuestion(question)
+              ? "german"
+              : "mcq",
           selectedAnswer,
           correctAnswer: question.correct,
-          options: question.options,
+          options: isGermanQuestion(question) ? [] : question.options,
           isCorrect: result.isFullyCorrect,
           earnedScore: result.earned,
           baseExplanation: question.explanation || "",
@@ -863,6 +876,7 @@ export function useQuizSession(params: {
     isFinalizing,
     selectMcqOption,
     selectMtfOption,
+    setGermanAnswer,
     checkCurrentAnswer,
     goNext,
     goPrev,

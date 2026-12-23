@@ -15,7 +15,7 @@ import { useVisualViewport } from "@/components/arenas/useVisualViewport";
 import { getSoloMcqSeeds } from "@/lib/arenaQuestions";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
-import { isMtfQuestion, type CourseSection } from "@/types/quiz";
+import { isGermanQuestion, isMtfQuestion, type CourseSection } from "@/types/quiz";
 
 interface SoloQuestion {
   question: string;
@@ -186,7 +186,12 @@ export default function SoloCheckpointArenaPage() {
       for (const row of rows) {
         const qs = Array.isArray(row.questions) ? row.questions : [];
         for (const q of qs) {
-          if (isMtfQuestion(q) || !Array.isArray(q.options) || q.options.length < 2) continue;
+          if (
+            isMtfQuestion(q) ||
+            isGermanQuestion(q) ||
+            !Array.isArray(q.options) ||
+            q.options.length < 2
+          ) continue;
           if (q.question.length > 120) continue;
           const opts = q.options.slice(0, 4);
           if (opts.some((o) => o.trim().length > 28)) continue;

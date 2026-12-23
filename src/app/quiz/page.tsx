@@ -24,15 +24,35 @@ import { ChemText } from "@/components/ChemText";
 import { StreakFlameIcon } from "@/components/StreakFlameIcon";
 import { OptionCard } from "@/components/quiz/OptionCard";
 import { MtfQuestionCard } from "@/components/quiz/MtfQuestionCard";
+import { GermanQuestionCard } from "@/components/quiz/GermanQuestionCard";
 import { FeedbackSheet } from "@/components/quiz/FeedbackSheet";
 import { SourceDetailSheet } from "@/components/quiz/SourceDetailSheet";
 import { ExamNavigatorSheet } from "@/components/quiz/ExamNavigatorSheet";
 import { useQuizSession } from "@/hooks/useQuizSession";
 import {
+  isGermanQuestion,
   isMtfQuestion,
   scoreQuestion,
   type MtfAnswerMap,
 } from "@/types/quiz";
+
+function renderStemWithBlanks(text: string) {
+  const parts = text.split(/(_{3,})/);
+  if (parts.length === 1) return <ChemText text={text} />;
+  return parts.map((part, idx) =>
+    /^_{3,}$/.test(part) ? (
+      <span
+        key={idx}
+        aria-label="blank"
+        className="mx-1 inline-block min-w-[76px] border-b-[3px] border-accent align-baseline"
+      >
+        &nbsp;
+      </span>
+    ) : (
+      <ChemText key={idx} text={part} />
+    )
+  );
+}
 
 function getQuestionSizeClass(len: number): string {
   if (len <= 120) return "text-[26px] leading-[1.22]";
@@ -117,6 +137,7 @@ function QuizWorkspace() {
     isFinalizing,
     selectMcqOption,
     selectMtfOption,
+    setGermanAnswer,
     checkCurrentAnswer,
     goNext,
     goPrev,
@@ -223,7 +244,7 @@ function QuizWorkspace() {
             sectionTitle: activeItem.sectionTitle,
             question: question.question,
             correctAnswer: question.correct,
-            options: question.options,
+            options: isGermanQuestion(question) ? [] : question.options,
             baseExplanation: question.explanation || "",
             sources,
           })
@@ -360,7 +381,11 @@ function QuizWorkspace() {
               <h1
                 className={`font-display font-bold tracking-tight text-ink text-pretty break-words ${questionSizeClass}`}
               >
-                <ChemText text={question.question} />
+                {isGermanQuestion(question) ? (
+                  renderStemWithBlanks(question.question)
+                ) : (
+                  <ChemText text={question.question} />
+                )}
               </h1>
               {isVeryLongPassage && passageExpanded && (
                 <button
@@ -432,9 +457,21 @@ function QuizWorkspace() {
           </div>
         )}
 
-        {/* Options Area */}
+        {/* Options / Answer Area */}
         <div className="mt-5 space-y-2.5">
-          {!isMtfQuestion(question) ? (
+          {isGermanQuestion(question) ? (
+            <GermanQuestionCard
+              question={question}
+              value={typeof selectedAnswer === "string" ? selectedAnswer : ""}
+              isChecked={isChecked}
+              isCorrect={scoreInfo.isFullyCorrect}
+              onChange={setGermanAnswer}
+              onSubmit={() => {
+                if (mode === "tutor") void checkCurrentAnswer();
+                else goNext();
+              }}
+            />
+          ) : !isMtfQuestion(question) ? (
             question.options.map((opt, idx) => (
               <OptionCard
                 key={`${currentIdx}-${idx}-${opt.slice(0, 20)}`}

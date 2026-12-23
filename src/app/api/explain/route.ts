@@ -8,7 +8,7 @@ interface ExplainRequestBody {
   courseTitle?: string;
   moduleTitle?: string;
   question?: string;
-  questionType?: "mcq" | "mtf";
+  questionType?: "mcq" | "mtf" | "german";
   selectedAnswer?: string | Record<number, string>;
   correctAnswer?: string | string[];
   options?: string[];
@@ -296,11 +296,16 @@ function buildFallbackResponse(
   studentName: string
 ) {
   const base = stripEmDashes((body.baseExplanation || "").trim());
+  const isGerman = body.questionType === "german";
   const coreFeedback =
     base ||
-    (body.isCorrect
-      ? "You picked the exact mechanism here. Take a quick note of why the other options fall short."
-      : "Look closely at the highlighted correct option above and trace why the distractor misses the rule.");
+    (isGerman
+      ? body.isCorrect
+        ? "Spot-on recall. Locking down exact terms like this pays off fast in exam halls."
+        : "Check the expected answer above and write the key term down once to lock it into memory."
+      : body.isCorrect
+        ? "You picked the exact mechanism here. Take a quick note of why the other options fall short."
+        : "Look closely at the highlighted correct option above and trace why the distractor misses the rule.");
 
   const customLead = chosenOpener.customLeadTemplate
     ? chosenOpener.customLeadTemplate.replace("{name}", studentName)
@@ -392,6 +397,7 @@ export async function POST(req: Request) {
     }
 
     const isMtf = body.questionType === "mtf";
+    const isGerman = body.questionType === "german";
     let answerSummary = "";
     if (isMtf && Array.isArray(body.options) && Array.isArray(body.correctAnswer)) {
       const picks =
@@ -406,6 +412,8 @@ export async function POST(req: Request) {
           return `  ${String.fromCharCode(65 + idx)}. "${stmt}" | Student picked: ${picked} | Correct: ${right} (${status})`;
         })
         .join("\n");
+    } else if (isGerman) {
+      answerSummary = `Student typed (fill-in-the-gap): "${String(body.selectedAnswer ?? "").slice(0, 300)}"\nExpected answer: "${String(body.correctAnswer ?? "").slice(0, 300)}"`;
     } else {
       answerSummary = `Student picked: "${String(body.selectedAnswer ?? "None").slice(0, 300)}"\nCorrect answer: "${String(body.correctAnswer ?? "").slice(0, 300)}"`;
     }

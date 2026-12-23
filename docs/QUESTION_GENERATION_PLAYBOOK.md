@@ -55,6 +55,30 @@ This is Sability's permanent workflow for extracting and seeding high-signal, ex
 }
 ```
 
+### German (Fill-in-the-Gap) Question Format
+When a course benefits from active recall ("German" style fill-in-the-gap questions), use `type: "german"` with `______` in the stem and concise 1-to-3-word or formula answers:
+```json
+{
+  "id": 2,
+  "type": "german",
+  "question": "A newborn weighing more than 4 kg at birth is described as having ______.",
+  "correct": "Macrosomia",
+  "acceptedAnswers": ["macrosomic", "fetal macrosomia"],
+  "hint": "One medical term",
+  "difficulty": "easy",
+  "explanation": "Concise teaching explanation.",
+  "sources": [
+    {
+      "type": "lecture_note",
+      "title": "Course Lecture Title",
+      "page": "Page X",
+      "excerpt": "Supporting line from lecture."
+    }
+  ]
+}
+```
+Scoring strips diacritics, ignores case and leading articles (`a`/`an`/`the`), ignores spaces inside formulas, allows gentle typo tolerance on non-numeric text, and never fuzzy-matches numbers or formulas.
+
 ## 6. Database & App Wiring Checklist
 1. Save the reproducible SQL seed file in `supabase/seeds/<course_code_lower>.sql`.
 2. Delete any stale rows for that `course_code` before inserting fresh `public.course_sections` rows.

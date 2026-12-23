@@ -377,7 +377,7 @@ export function HomeHeroCarousel({
   const isEveningIdle = dailyDone === 0 && currentHour >= 19;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div
         ref={scrollerRef}
         onScroll={handleScroll}

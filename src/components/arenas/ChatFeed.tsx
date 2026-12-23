@@ -118,7 +118,7 @@ export function ChatFeed({
             : [];
           return (
             <motion.li
-              key={msg.id}
+              key={msg.clientKey ?? msg.id}
               {...bubbleAnim}
               className={`${spacingClass} flex justify-start`}
             >
@@ -159,7 +159,7 @@ export function ChatFeed({
           const w = parseWinner(msg);
           const mine = w.handle === myHandle;
           return (
-            <li key={msg.id} className={`${spacingClass} flex justify-start`}>
+            <li key={msg.clientKey ?? msg.id} className={`${spacingClass} flex justify-start`}>
               <motion.div
                 initial={reduceMotion ? false : { scale: 0.97, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
@@ -197,7 +197,7 @@ export function ChatFeed({
           const t = parseTimeout(msg);
           return (
             <motion.li
-              key={msg.id}
+              key={msg.clientKey ?? msg.id}
               {...bubbleAnim}
               className={`${spacingClass} flex justify-start`}
             >
@@ -232,7 +232,7 @@ export function ChatFeed({
         if (msg.user_id === myId) {
           return (
             <motion.li
-              key={msg.id}
+              key={msg.clientKey ?? msg.id}
               {...bubbleAnim}
               className={`${spacingClass} flex justify-end`}
             >
@@ -261,7 +261,7 @@ export function ChatFeed({
         // 5. Other students' messages (flush left)
         return (
           <motion.li
-            key={msg.id}
+            key={msg.clientKey ?? msg.id}
             {...bubbleAnim}
             className={`${spacingClass} flex justify-start`}
           >

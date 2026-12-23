@@ -193,6 +193,7 @@ export async function GET(req: Request) {
         .from("arena_messages")
         .select("id, room_id, user_id, handle, body, kind, meta, created_at")
         .eq("room_id", room.id)
+        .in("kind", ["chat", "bot_question", "bot_winner", "bot_timeout"])
         .order("created_at", { ascending: false })
         .limit(40),
       adminClient

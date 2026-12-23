@@ -268,7 +268,7 @@ function GlassCardShell({
       }}
       onTouchEnd={() => dotGridRef.current?.leave()}
       onTouchCancel={() => dotGridRef.current?.leave()}
-      className="relative flex h-full min-h-[224px] w-full flex-col justify-between overflow-hidden rounded-[26px] p-4 text-white"
+      className="relative flex h-full min-h-[182px] w-full flex-col justify-between overflow-hidden rounded-[26px] px-4 py-3.5 text-white"
       style={{
         background: "#000000",
         boxShadow: bottomRimColor
@@ -319,7 +319,7 @@ function GlassCardShell({
         </>
       )}
 
-      <div className="relative z-10 flex flex-1 flex-col justify-between gap-2">
+      <div className="relative z-10 flex flex-1 flex-col justify-between gap-1.5">
         {children}
       </div>
     </section>
@@ -422,153 +422,155 @@ export function StreakHeroCard({
         </span>
       </div>
 
-      {/* Numeral + right-aligned daily count + clean progress bar */}
-      <div className="space-y-2">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="flex items-baseline gap-1.5 font-display leading-none tracking-tight text-white">
-            <span className="text-[52px] font-extrabold">
-              <CrossfadeNumber
-                value={streakCount}
-                reducedMotion={prefersReducedMotion}
-              />
-            </span>
-            <span className="text-[30px] font-medium text-white/90">
-              {streakCount === 1 ? "day" : "days"}
-            </span>
-          </p>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.p
-              key={inspectedDay ? inspectedDay.dateKey : "daily-default"}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.15 }}
-              className="shrink-0 text-right text-[13px] font-semibold tabular-nums text-white/75"
-              style={
-                inspectedDay?.done
-                  ? { color: "var(--accent-on-dark)" }
-                  : undefined
-              }
-            >
-              {inspectedDay
-                ? `${inspectedDay.isToday ? "Today" : inspectedDay.shortName} · ${
-                    inspectedDay.done
-                      ? "Studied"
-                      : inspectedDay.isToday
-                        ? "Not yet"
-                        : "Missed"
-                  }`
-                : (
-                    <>
-                      <CrossfadeNumber
-                        value={dailyDone}
-                        reducedMotion={prefersReducedMotion}
-                      />{" "}
-                      / {dailyGoal} today
-                    </>
-                  )}
-            </motion.p>
-          </AnimatePresence>
-        </div>
-
-        {/* Layered watch ticks + crisp pill progress bar */}
-        <div className="relative flex h-3 w-full items-center">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex items-center justify-between px-[1px]"
-          >
-            {Array.from({ length: 18 }).map((_, idx) => (
-              <span
-                key={idx}
-                className="h-3 w-[2px] shrink-0 rounded-full bg-white/25"
-              />
-            ))}
+      {/* Numeral + right-aligned daily count + progress bar + locked weekday tiles */}
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="flex items-baseline gap-1.5 font-display leading-none tracking-tight text-white">
+              <span className="text-[44px] font-extrabold">
+                <CrossfadeNumber
+                  value={streakCount}
+                  reducedMotion={prefersReducedMotion}
+                />
+              </span>
+              <span className="text-[26px] font-medium text-white/90">
+                {streakCount === 1 ? "day" : "days"}
+              </span>
+            </p>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.p
+                key={inspectedDay ? inspectedDay.dateKey : "daily-default"}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.15 }}
+                className="shrink-0 text-right text-[13px] font-semibold tabular-nums text-white/75"
+                style={
+                  inspectedDay?.done
+                    ? { color: "var(--accent-on-dark)" }
+                    : undefined
+                }
+              >
+                {inspectedDay
+                  ? `${inspectedDay.isToday ? "Today" : inspectedDay.shortName} · ${
+                      inspectedDay.done
+                        ? "Studied"
+                        : inspectedDay.isToday
+                          ? "Not yet"
+                          : "Missed"
+                    }`
+                  : (
+                      <>
+                        <CrossfadeNumber
+                          value={dailyDone}
+                          reducedMotion={prefersReducedMotion}
+                        />{" "}
+                        / {dailyGoal} today
+                      </>
+                    )}
+              </motion.p>
+            </AnimatePresence>
           </div>
 
-          {barWidthPct > 0 && (
-            <motion.div
-              initial={
-                prefersReducedMotion
-                  ? { width: `${barWidthPct}%`, opacity: 1 }
-                  : { width: "0%", opacity: 0.7 }
-              }
-              animate={{ width: `${barWidthPct}%`, opacity: 1 }}
-              transition={
-                prefersReducedMotion
-                  ? { duration: 0 }
-                  : {
-                      width: { duration: 1.0, ease: [0.16, 1, 0.3, 1] },
-                      opacity: { duration: 0.3, ease: "easeOut" },
-                    }
-              }
-              className="relative z-10 h-3 overflow-hidden rounded-full"
-              style={{
-                backgroundColor: "var(--accent-on-dark)",
-              }}
+          {/* Layered watch ticks + crisp pill progress bar */}
+          <div className="relative flex h-2.5 w-full items-center">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-between px-[1px]"
             >
-              {!prefersReducedMotion && (
-                <motion.span
-                  aria-hidden="true"
-                  initial={{ x: "-100%" }}
-                  animate={{ x: "220%" }}
-                  transition={{
-                    duration: 1.35,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                  className="pointer-events-none absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent"
+              {Array.from({ length: 18 }).map((_, idx) => (
+                <span
+                  key={idx}
+                  className="h-2.5 w-[2px] shrink-0 rounded-full bg-white/25"
                 />
-              )}
-            </motion.div>
-          )}
-        </div>
-      </div>
+              ))}
+            </div>
 
-      {/* 7 rounded-square flat-accent weekday tiles */}
-      <div className="-mt-1 grid grid-cols-7 gap-2">
-        {weekDays.map((day, idx) => {
-          const litOrder = litOrderByIdx[idx] ?? -1;
-          const isInspected = inspectedDay?.dateKey === day.dateKey;
-          return (
-            <motion.button
-              key={day.dateKey}
-              type="button"
-              onClick={() => handleInspectDay(day)}
-              whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
-              initial={day.done && !prefersReducedMotion ? { scale: 0.91 } : false}
-              animate={
-                day.done && isActive && !prefersReducedMotion
-                  ? { scale: [0.91, 1.045, 1] }
-                  : { scale: 1 }
-              }
-              transition={{
-                duration: 0.42,
-                delay: litOrder >= 0 ? litOrder * 0.055 : 0,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              aria-label={`${day.shortName}: ${day.done ? "studied" : "no study recorded"}`}
-              aria-pressed={isInspected}
-              className={`flex h-8 items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${
-                day.done
-                  ? ""
-                  : day.isToday
-                    ? "border border-white/35 bg-white/[0.08] text-white"
-                    : "border border-white/14 bg-white/[0.05] text-white/65"
-              } ${isInspected ? "ring-1 ring-white/55" : ""}`}
-              style={
-                day.done
-                  ? {
-                      backgroundColor: "var(--accent-on-dark)",
-                      color: "var(--on-accent-dark)",
-                      border:
-                        "1px solid color-mix(in srgb, var(--accent-on-dark) 75%, rgba(255,255,255,0.28))",
-                    }
-                  : undefined
-              }
-            >
-              {day.label}
-            </motion.button>
-          );
-        })}
+            {barWidthPct > 0 && (
+              <motion.div
+                initial={
+                  prefersReducedMotion
+                    ? { width: `${barWidthPct}%`, opacity: 1 }
+                    : { width: "0%", opacity: 0.7 }
+                }
+                animate={{ width: `${barWidthPct}%`, opacity: 1 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0 }
+                    : {
+                        width: { duration: 1.0, ease: [0.16, 1, 0.3, 1] },
+                        opacity: { duration: 0.3, ease: "easeOut" },
+                      }
+                }
+                className="relative z-10 h-2.5 overflow-hidden rounded-full"
+                style={{
+                  backgroundColor: "var(--accent-on-dark)",
+                }}
+              >
+                {!prefersReducedMotion && (
+                  <motion.span
+                    aria-hidden="true"
+                    initial={{ x: "-100%" }}
+                    animate={{ x: "220%" }}
+                    transition={{
+                      duration: 1.35,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="pointer-events-none absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                  />
+                )}
+              </motion.div>
+            )}
+          </div>
+        </div>
+
+        {/* 7 rounded-square flat-accent weekday tiles */}
+        <div className="grid grid-cols-7 gap-2">
+          {weekDays.map((day, idx) => {
+            const litOrder = litOrderByIdx[idx] ?? -1;
+            const isInspected = inspectedDay?.dateKey === day.dateKey;
+            return (
+              <motion.button
+                key={day.dateKey}
+                type="button"
+                onClick={() => handleInspectDay(day)}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                initial={day.done && !prefersReducedMotion ? { scale: 0.91 } : false}
+                animate={
+                  day.done && isActive && !prefersReducedMotion
+                    ? { scale: [0.91, 1.045, 1] }
+                    : { scale: 1 }
+                }
+                transition={{
+                  duration: 0.42,
+                  delay: litOrder >= 0 ? litOrder * 0.055 : 0,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                aria-label={`${day.shortName}: ${day.done ? "studied" : "no study recorded"}`}
+                aria-pressed={isInspected}
+                className={`flex h-8 items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${
+                  day.done
+                    ? ""
+                    : day.isToday
+                      ? "border border-white/35 bg-white/[0.08] text-white"
+                      : "border border-white/14 bg-white/[0.05] text-white/65"
+                } ${isInspected ? "ring-1 ring-white/55" : ""}`}
+                style={
+                  day.done
+                    ? {
+                        backgroundColor: "var(--accent-on-dark)",
+                        color: "var(--on-accent-dark)",
+                        border:
+                          "1px solid color-mix(in srgb, var(--accent-on-dark) 75%, rgba(255,255,255,0.28))",
+                      }
+                    : undefined
+                }
+              >
+                {day.label}
+              </motion.button>
+            );
+          })}
+        </div>
       </div>
     </GlassCardShell>
   );
@@ -847,10 +849,10 @@ export function ExamWarRoomCard({
           </div>
 
           {/* Center prominent glowing horseshoe arc dial */}
-          <div className="relative mx-auto -mt-1 flex w-full max-w-[280px] flex-col items-center">
+          <div className="relative mx-auto -mt-1 flex w-full max-w-[224px] flex-col items-center">
             <svg
               viewBox="0 0 280 156"
-              className="h-[164px] w-[280px] overflow-visible"
+              className="h-[124px] w-[224px] overflow-visible"
               aria-hidden="true"
             >
               {/* Crisp radial watch-dial tick lines */}
@@ -933,9 +935,9 @@ export function ExamWarRoomCard({
               </motion.g>
             </svg>
 
-            <div className="pointer-events-none absolute top-[64px] flex flex-col items-center text-center">
+            <div className="pointer-events-none absolute top-[46px] flex flex-col items-center text-center">
               <span
-                className="font-display text-[52px] leading-[0.88] font-extrabold tracking-tight"
+                className="font-display text-[42px] leading-[0.88] font-extrabold tracking-tight"
                 style={{
                   color: dialColor,
                   textShadow: `0 0 28px color-mix(in srgb, ${dialColor} 48%, transparent)`,
@@ -949,7 +951,7 @@ export function ExamWarRoomCard({
                   <AnimatedNumber value={daysLeft} />
                 )}
               </span>
-              <span className="mt-1.5 text-[12px] font-normal tracking-normal text-white/65">
+              <span className="mt-1 text-[11px] font-normal tracking-normal text-white/65">
                 {!examTarget
                   ? "no date set"
                   : daysLeft === 0
@@ -989,7 +991,7 @@ export function ExamWarRoomCard({
                   triggerHaptic("tap", hapticsEnabled);
                   setEditing(true);
                 }}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4.5 py-2.5 text-[13px] font-extrabold transition-transform active:scale-95"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-extrabold transition-transform active:scale-95"
                 style={{
                   backgroundColor: dialColor,
                   color: "var(--on-accent-dark)",
@@ -1002,7 +1004,7 @@ export function ExamWarRoomCard({
               <button
                 type="button"
                 onClick={() => onLaunchQuickDrill(defaultCourse)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4.5 py-2.5 text-[13px] font-extrabold transition-transform active:scale-95"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-extrabold transition-transform active:scale-95"
                 style={{
                   backgroundColor: dialColor,
                   color: isUrgent ? "#0B0C0E" : "var(--on-accent-dark)",
@@ -1235,7 +1237,7 @@ export function WarmupHeroCard({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16 }}
-              className="line-clamp-3 pr-10 font-display text-[15px] leading-snug font-bold text-white"
+              className="line-clamp-2 pr-10 font-display text-[14.5px] leading-snug font-bold text-white"
             >
               {resolved ? (
                 resolved.isCorrect ? (
@@ -1249,7 +1251,7 @@ export function WarmupHeroCard({
             </motion.p>
           </AnimatePresence>
 
-          <div className="space-y-2 pb-1">
+          <div className="space-y-1.5 pb-0.5">
             {warmupQuestion.choices.map((choice, idx) => {
               const isPicked = resolved?.picked === choice;
               const isAnswer = choice === warmupQuestion.correct;
@@ -1276,7 +1278,7 @@ export function WarmupHeroCard({
                       : { scale: 1 }
                   }
                   transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-[15px] border px-3.5 py-2.5 text-left backdrop-blur-md transition-colors ${
+                  className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-[13px] border px-3 py-1.5 text-left backdrop-blur-md transition-colors ${
                     showRight
                       ? "border-emerald-400/60 bg-emerald-400/15"
                       : showWrong
@@ -1297,7 +1299,7 @@ export function WarmupHeroCard({
                   }
                 >
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[12px] font-bold ${
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[11px] font-bold ${
                       showRight
                         ? "bg-emerald-400 text-[#0B0C0E]"
                         : showWrong
@@ -1341,7 +1343,7 @@ export function WarmupHeroCard({
                       String.fromCharCode(65 + idx)
                     )}
                   </span>
-                  <span className="line-clamp-2 flex-1 text-[13px] leading-snug font-semibold text-white/95">
+                  <span className="line-clamp-2 flex-1 text-[12.5px] leading-snug font-semibold text-white/95">
                     <ChemText text={choice} />
                   </span>
                 </motion.button>
@@ -1492,8 +1494,8 @@ export function ReadinessIndexCard({
       </div>
 
       {/* Centered gauge + spacious capsule stack */}
-      <div className="flex flex-1 items-center gap-4">
-        <div className="relative h-[146px] w-[146px] shrink-0">
+      <div className="flex flex-1 items-center gap-3.5">
+        <div className="relative h-[122px] w-[122px] shrink-0">
           <svg
             viewBox="0 0 146 146"
             className="h-full w-full -rotate-90 overflow-visible"
@@ -1573,7 +1575,7 @@ export function ReadinessIndexCard({
             })}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-display text-[34px] leading-none font-extrabold text-white">
+            <span className="font-display text-[30px] leading-none font-extrabold text-white">
               <AnimatedNumber value={score} />
             </span>
             <span className="-mt-0.5 text-[9.5px] font-medium leading-tight tracking-normal text-white/55">
@@ -1582,7 +1584,7 @@ export function ReadinessIndexCard({
           </div>
         </div>
 
-        <div className="min-w-0 flex-1 space-y-2.5">
+        <div className="min-w-0 flex-1 space-y-1.5">
           {ringSpecs.map((m) => {
             const isSpotlit = spotlightLabel === m.label;
             const isDimmed = spotlightLabel !== null && !isSpotlit;
@@ -1593,7 +1595,7 @@ export function ReadinessIndexCard({
                 onClick={() => handleSpotlight(m.label)}
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
                 aria-pressed={isSpotlit}
-                className={`flex w-full items-center justify-between gap-2 rounded-full border px-3.5 py-2 text-left text-[12.5px] transition-colors ${
+                className={`flex w-full items-center justify-between gap-2 rounded-full border px-3 py-1.5 text-left text-[12px] transition-colors ${
                   isSpotlit
                     ? "border-white/32 bg-white/[0.12]"
                     : isDimmed
@@ -1620,7 +1622,7 @@ export function ReadinessIndexCard({
       <button
         type="button"
         onClick={onViewProgress}
-        className="flex w-full items-center justify-center gap-2 rounded-full border border-white/14 bg-white/[0.07] py-2.5 text-[13px] font-bold text-white transition-colors hover:bg-white/[0.12]"
+        className="flex w-full items-center justify-center gap-2 rounded-full border border-white/14 bg-white/[0.07] py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-white/[0.12]"
       >
         <span>See full progress</span>
         <HugeiconsIcon icon={ArrowRight01Icon} size={15} />

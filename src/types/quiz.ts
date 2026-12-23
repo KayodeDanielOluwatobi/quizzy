@@ -1,4 +1,4 @@
-export type QuestionType = "mcq" | "mtf";
+export type QuestionType = "mcq" | "mtf" | "german";
 export type CourseFormat = "cbt" | "theory" | "practical";
 
 export interface QuestionSource {
@@ -33,7 +33,19 @@ export interface MtfQuestion {
   difficulty?: "easy" | "medium" | "hard";
 }
 
-export type QuizQuestion = McqQuestion | MtfQuestion;
+export interface GermanQuestion {
+  id?: number | string;
+  type: "german";
+  question: string;
+  correct: string;
+  acceptedAnswers?: string[];
+  hint?: string;
+  explanation?: string;
+  sources?: QuestionSource[];
+  difficulty?: "easy" | "medium" | "hard";
+}
+
+export type QuizQuestion = McqQuestion | MtfQuestion | GermanQuestion;
 
 export interface CourseSection {
   id: number;
@@ -52,6 +64,7 @@ export interface CourseSummary {
   questionCount: number;
   hasMtf: boolean;
   hasMcq: boolean;
+  hasGerman?: boolean;
   modules: string[];
 }
 
@@ -195,6 +208,72 @@ export function isMtfQuestion(q: QuizQuestion): q is MtfQuestion {
   return q.type === "mtf";
 }
 
+export function isGermanQuestion(q: QuizQuestion): q is GermanQuestion {
+  return q.type === "german";
+}
+
+export function normalizeGermanText(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9\s+/<>=]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:a|an|the)\s+/, "");
+}
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = new Array<number>(n + 1);
+  let curr = new Array<number>(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[n];
+}
+
+export function isGermanAnswerMatch(
+  userInput: string,
+  q: GermanQuestion
+): boolean {
+  const normUser = normalizeGermanText(userInput);
+  if (!normUser) return false;
+  const compactUser = normUser.replace(/\s+/g, "");
+  const candidates = [q.correct, ...(q.acceptedAnswers || [])];
+
+  for (const rawCand of candidates) {
+    const normCand = normalizeGermanText(rawCand);
+    if (!normCand) continue;
+    if (normUser === normCand) return true;
+    const compactCand = normCand.replace(/\s+/g, "");
+    if (compactUser === compactCand) return true;
+
+    const hasDigitsOrOps = /[0-9+/<>=]/.test(normCand) || /[0-9+/<>=]/.test(normUser);
+    if (!hasDigitsOrOps) {
+      const maxLen = Math.max(normUser.length, normCand.length);
+      if (maxLen >= 5 && maxLen <= 8) {
+        if (levenshtein(normUser, normCand) <= 1) return true;
+      } else if (maxLen >= 9) {
+        if (levenshtein(normUser, normCand) <= 2) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function scoreQuestion(
   q: QuizQuestion,
   answer: UserAnswerValue | undefined
@@ -241,6 +320,18 @@ export function scoreQuestion(
       correctStatements,
       wrongStatements,
       unansweredStatements,
+    };
+  }
+
+  if (isGermanQuestion(q)) {
+    const typed = typeof answer === "string" ? answer.trim() : "";
+    const isAnswered = typed.length > 0;
+    const isFullyCorrect = isAnswered && isGermanAnswerMatch(typed, q);
+    return {
+      earned: isFullyCorrect ? 1 : 0,
+      max: 1,
+      isAnswered,
+      isFullyCorrect,
     };
   }
 

@@ -8,6 +8,7 @@ import {
   ArrowLeft01Icon,
   Loading03Icon,
   SentIcon,
+  Timer01Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
@@ -54,6 +55,7 @@ interface OgaQueueEntry {
 
 interface OgaMessage {
   id: string;
+  clientKey?: string;
   user_id: string | null;
   handle: string;
   body: string;
@@ -114,7 +116,8 @@ export default function OgaPassOgaPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [input, setInput] = useState("");
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [msLeft, setMsLeft] = useState<number | null>(null);
+  const [timerTotalMs, setTimerTotalMs] = useState<number>(20_000);
   const [askSecondsLeft, setAskSecondsLeft] = useState<number>(0);
 
   const feedRef = useRef<HTMLDivElement>(null);
@@ -146,7 +149,47 @@ export default function OgaPassOgaPage() {
       if (data.room) setRoom(data.room);
       if ("session" in data) setOga(data.session ?? null);
       if (data.queue) setQueue(data.queue);
-      if (data.messages) setMessages(data.messages);
+      if (data.messages) {
+        const incomingList = data.messages;
+        setMessages((prev) => {
+          const matchedPrevKeys = new Set<string>();
+          const reconciled = incomingList.map((srv) => {
+            const byId = prev.find((p) => p.id === srv.id);
+            if (byId) {
+              const key = byId.clientKey ?? byId.id;
+              matchedPrevKeys.add(byId.id);
+              return { ...srv, clientKey: key, pending: false };
+            }
+            if ((srv.kind === "oga_chat" || srv.kind === "oga_answer") && srv.user_id) {
+              const srvTime = Date.parse(srv.created_at) || Date.now();
+              const echo = prev.find(
+                (p) =>
+                  !matchedPrevKeys.has(p.id) &&
+                  p.kind === srv.kind &&
+                  (p.id.startsWith("temp-") || p.id.startsWith("bc-")) &&
+                  p.user_id === srv.user_id &&
+                  p.body === srv.body &&
+                  Math.abs(srvTime - (Date.parse(p.created_at) || srvTime)) < 8000
+              );
+              if (echo) {
+                const key = echo.clientKey ?? echo.id;
+                matchedPrevKeys.add(echo.id);
+                return { ...srv, clientKey: key, pending: false };
+              }
+            }
+            return { ...srv, clientKey: srv.clientKey ?? srv.id, pending: false };
+          });
+
+          const stillPending = prev.filter(
+            (p) =>
+              p.pending &&
+              p.id.startsWith("temp-") &&
+              (p.kind === "oga_chat" || p.kind === "oga_answer") &&
+              !matchedPrevKeys.has(p.id)
+          );
+          return [...reconciled, ...stillPending];
+        });
+      }
       if (data.votes) setVotes(data.votes);
       if (typeof data.totalVotes === "number") setTotalVotes(data.totalVotes);
       if ("myVote" in data) setMyVote(data.myVote ?? null);
@@ -185,14 +228,18 @@ export default function OgaPassOgaPage() {
     const byId = prev.findIndex((m) => m.id === incoming.id);
     if (byId >= 0) {
       const next = prev.slice();
-      next[byId] = { ...incoming, pending: false };
+      next[byId] = {
+        ...incoming,
+        clientKey: prev[byId].clientKey ?? prev[byId].id,
+        pending: false,
+      };
       return next;
     }
-    if (incoming.kind === "oga_chat" && incoming.user_id) {
+    if ((incoming.kind === "oga_chat" || incoming.kind === "oga_answer") && incoming.user_id) {
       const inTime = Date.parse(incoming.created_at) || Date.now();
       const echo = prev.findIndex(
         (m) =>
-          m.kind === "oga_chat" &&
+          m.kind === incoming.kind &&
           (m.id.startsWith("temp-") || m.id.startsWith("bc-")) &&
           m.user_id === incoming.user_id &&
           m.body === incoming.body &&
@@ -200,11 +247,15 @@ export default function OgaPassOgaPage() {
       );
       if (echo >= 0) {
         const next = prev.slice();
-        next[echo] = { ...incoming, pending: false };
+        next[echo] = {
+          ...incoming,
+          clientKey: prev[echo].clientKey ?? prev[echo].id,
+          pending: false,
+        };
         return next;
       }
     }
-    return [...prev.slice(-59), incoming];
+    return [...prev.slice(-59), { ...incoming, clientKey: incoming.clientKey ?? incoming.id }];
   }, []);
 
   // Realtime subscriptions: turns, queue, votes, messages, broadcast, presence
@@ -221,9 +272,11 @@ export default function OgaPassOgaPage() {
           created_at?: string;
         };
         if (!p?.body || !p.user_id || p.user_id === user.id) return;
+        const bcId = `bc-${p.tempId || Date.now()}`;
         setMessages((prev) =>
           mergeMessage(prev, {
-            id: `bc-${p.tempId || Date.now()}`,
+            id: bcId,
+            clientKey: bcId,
             user_id: p.user_id!,
             handle: p.handle || "Scholar",
             body: p.body!,
@@ -293,25 +346,28 @@ export default function OgaPassOgaPage() {
     };
   }, [room?.id, user?.id, myHandle, loadState, mergeMessage]);
 
-  // Countdown timers synced to server clock
+  // Countdown timers synced to server clock (100ms tick for smooth progress bar)
   useEffect(() => {
     if (!oga || oga.status !== "active" || !oga.question_ends_at) return;
     const endMs = Date.parse(oga.question_ends_at);
     const askMs = oga.ask_ends_at ? Date.parse(oga.ask_ends_at) : 0;
+    const initialRemaining = Math.max(0, endMs - (Date.now() + clockOffsetRef.current));
+    const effectiveTotalMs = initialRemaining > 20_000 ? initialRemaining : 20_000;
     let settledOnce = false;
 
     const tick = () => {
       const now = Date.now() + clockOffsetRef.current;
-      const rem = Math.max(0, Math.ceil((endMs - now) / 1000));
-      setSecondsLeft(rem);
+      const remMs = Math.max(0, endMs - now);
+      setTimerTotalMs(effectiveTotalMs);
+      setMsLeft(remMs);
       setAskSecondsLeft(askMs ? Math.max(0, Math.ceil((askMs - now) / 1000)) : 0);
-      if (rem === 0 && !settledOnce) {
+      if (remMs === 0 && !settledOnce) {
         settledOnce = true;
         void loadState();
       }
     };
     const raf = window.requestAnimationFrame(tick);
-    const id = setInterval(tick, 250);
+    const id = setInterval(tick, 100);
     return () => {
       window.cancelAnimationFrame(raf);
       clearInterval(id);
@@ -363,6 +419,55 @@ export default function OgaPassOgaPage() {
     }
   };
 
+  const handleAnswerClick = async (choiceIndex: number) => {
+    if (!accessToken || !user?.id || busyAction || !oga || oga.status !== "active") return;
+    triggerHaptic("tap", haptics);
+    const letter = LETTERS[choiceIndex];
+    const optText = Array.isArray(oga.options) ? oga.options[choiceIndex] || "" : "";
+    const label = optText ? `${letter}. ${optText}` : letter;
+    const tempId = `temp-ans-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nowIso = new Date().toISOString();
+
+    setMessages((prev) => [
+      ...prev.slice(-59),
+      {
+        id: tempId,
+        clientKey: tempId,
+        user_id: user.id,
+        handle: myHandle,
+        body: label,
+        kind: "oga_answer",
+        created_at: nowIso,
+        pending: true,
+      },
+    ]);
+
+    setBusyAction(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/arena/oga", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ slug, action: "answer", choiceIndex }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        setErrorMsg(data.error || "Action failed.");
+      } else {
+        applyPayload(data);
+      }
+    } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setErrorMsg("Network error.");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const handleChatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = input.trim();
@@ -376,6 +481,7 @@ export default function OgaPassOgaPage() {
       ...prev.slice(-59),
       {
         id: tempId,
+        clientKey: tempId,
         user_id: user.id,
         handle: myHandle,
         body: cleaned,
@@ -413,11 +519,28 @@ export default function OgaPassOgaPage() {
         return;
       }
       if (data.message) {
-        setMessages((prev) =>
-          prev.some((m) => m.id === data.message!.id)
-            ? prev.filter((m) => m.id !== tempId)
-            : prev.map((m) => (m.id === tempId ? { ...data.message!, pending: false } : m))
-        );
+        setMessages((prev) => {
+          const existingIdx = prev.findIndex((m) => m.id === data.message!.id);
+          if (existingIdx >= 0) {
+            const tempMsg = prev.find((m) => m.id === tempId);
+            return prev
+              .filter((m) => m.id !== tempId)
+              .map((m) =>
+                m.id === data.message!.id
+                  ? {
+                      ...data.message!,
+                      clientKey: m.clientKey ?? tempMsg?.clientKey ?? tempId,
+                      pending: false,
+                    }
+                  : m
+              );
+          }
+          return prev.map((m) =>
+            m.id === tempId
+              ? { ...data.message!, clientKey: m.clientKey ?? tempId, pending: false }
+              : m
+          );
+        });
       }
     } catch {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
@@ -454,7 +577,25 @@ export default function OgaPassOgaPage() {
   const inQueue = queueIdx >= 0;
   const eliminated = Array.isArray(oga?.eliminated_indices) ? oga.eliminated_indices : [];
   const askOpen = Boolean(oga?.status === "active" && oga.ask_ends_at && askSecondsLeft > 0);
-  const isUrgent = oga?.status === "active" && secondsLeft != null && secondsLeft <= 5;
+  const secondsLeft =
+    oga?.status === "active" && msLeft != null ? Math.ceil(msLeft / 1000) : null;
+  const timerPct =
+    oga?.status === "active" && msLeft != null
+      ? Math.max(0, Math.min(100, (msLeft / Math.max(1000, timerTotalMs)) * 100))
+      : 0;
+  const isWarning =
+    oga?.status === "active" && secondsLeft != null && secondsLeft <= 10 && secondsLeft > 5;
+  const isUrgent =
+    oga?.status === "active" && secondsLeft != null && secondsLeft <= 5;
+  const timerPillClass =
+    oga?.status !== "active" || secondsLeft == null
+      ? "bg-chip text-muted-ink"
+      : isUrgent
+        ? `bg-danger text-white shadow-sm ${reduceMotion ? "" : "animate-pulse"}`
+        : isWarning
+          ? "bg-amber-500 text-[#1C1B19] shadow-xs"
+          : "bg-accent text-on-accent shadow-xs";
+  const timerBarClass = isUrgent ? "bg-danger" : isWarning ? "bg-amber-500" : "bg-accent";
   const bubbleAnim = reduceMotion
     ? {}
     : {
@@ -492,19 +633,33 @@ export default function OgaPassOgaPage() {
         </div>
       </header>
 
-      {/* Thin status bar under header: Qx of 20 · pts | Safe | Timer */}
-      <div className="flex w-full shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-3.5 py-2 text-xs font-extrabold tabular-nums">
-        <span className="text-ink">
-          {oga?.status === "active"
-            ? `Q${oga.q_index} of 20 · ${oga.points} pts`
-            : "Waiting for next player"}
-        </span>
-        <span className="text-muted-ink">
-          {oga?.status === "active" ? `Safe: ${oga.safe_points}` : `${queue.length} in queue`}
-        </span>
-        <span className={isUrgent ? "text-danger" : "arena-accent-ink"}>
-          {oga?.status === "active" && secondsLeft != null ? `${secondsLeft}s` : "--"}
-        </span>
+      {/* Conspicuous status & countdown bar under header */}
+      <div className="w-full shrink-0 border-b border-hairline bg-surface">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-extrabold tabular-nums">
+          <span className="truncate text-ink">
+            {oga?.status === "active"
+              ? `Q${oga.q_index} of 20 · ${oga.points} pts`
+              : "Waiting for next player"}
+          </span>
+          <span className="shrink-0 text-muted-ink">
+            {oga?.status === "active" ? `Safe: ${oga.safe_points}` : `${queue.length} in queue`}
+          </span>
+          <span
+            aria-label={secondsLeft != null ? `${secondsLeft} seconds remaining` : "Timer idle"}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[13px] leading-none font-extrabold tabular-nums transition-colors ${timerPillClass}`}
+          >
+            <HugeiconsIcon icon={Timer01Icon} size={14} />
+            <span>{secondsLeft != null ? `${secondsLeft}s` : "--"}</span>
+          </span>
+        </div>
+        {oga?.status === "active" && (
+          <div className="h-1.5 w-full overflow-hidden bg-chip">
+            <div
+              className={`h-full transition-[width] duration-100 ease-linear ${timerBarClass}`}
+              style={{ width: `${timerPct}%` }}
+            />
+          </div>
+        )}
       </div>
 
       {/* WhatsApp doodle chat canvas */}
@@ -522,17 +677,19 @@ export default function OgaPassOgaPage() {
 
             {messages.map((msg) => {
               const isMine = msg.user_id === user.id;
+              const isAnswer = msg.kind === "oga_answer";
               const isQuestion = msg.kind === "oga_question";
               const isBot = msg.kind === "oga_bot" || isQuestion;
               const time = formatClock(msg.created_at);
+              const msgKey = msg.clientKey ?? msg.id;
 
               if (isMine) {
                 return (
-                  <motion.li key={msg.id} {...bubbleAnim} className="flex justify-end">
-                    <div className="max-w-[80%] rounded-[12px] rounded-tr-[2px] bg-accent px-2.5 py-1.5 text-on-accent shadow-xs">
-                      <p className="text-[14px] leading-snug font-medium break-words">
-                        <span>{msg.body}</span>
-                        <span className="ml-2 inline-flex items-center gap-0.5 align-bottom text-[10px] opacity-75 tabular-nums">
+                  <motion.li key={msgKey} {...bubbleAnim} className="flex justify-end">
+                    <div className="arena-chem max-w-[80%] rounded-[12px] rounded-tr-[2px] bg-accent px-2.5 py-1.5 text-on-accent shadow-xs">
+                      <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
+                        <ChemText text={msg.body} />
+                        <span className="ml-2 inline-flex items-center gap-0.5 align-bottom text-[10px] font-medium opacity-75 tabular-nums">
                           {time}
                           <span className={msg.pending ? "opacity-65" : "tracking-[-0.18em]"}>
                             {msg.pending ? "✓" : "✓✓"}
@@ -548,7 +705,7 @@ export default function OgaPassOgaPage() {
                 const opts = Array.isArray(msg.meta?.options) ? msg.meta.options : [];
                 const isLatestQ = oga?.status === "active" && msg.meta?.q_index === oga.q_index;
                 return (
-                  <motion.li key={msg.id} {...bubbleAnim} className="flex justify-start">
+                  <motion.li key={msgKey} {...bubbleAnim} className="flex justify-start">
                     <div className="wa-bubble-in arena-chem max-w-[88%] rounded-[12px] border border-hairline bg-surface-raised px-3.5 py-2.5 text-ink shadow-xs sm:max-w-[70%]">
                       <p className="arena-accent-ink mb-0.5 text-[11.5px] font-extrabold">
                         Oga Bot
@@ -592,7 +749,7 @@ export default function OgaPassOgaPage() {
 
               if (isBot) {
                 return (
-                  <motion.li key={msg.id} {...bubbleAnim} className="flex justify-start">
+                  <motion.li key={msgKey} {...bubbleAnim} className="flex justify-start">
                     <div className="wa-bubble-in arena-chem max-w-[86%] rounded-[12px] border border-hairline bg-surface-raised px-3 py-2 text-ink shadow-xs sm:max-w-[70%]">
                       <p className="arena-accent-ink mb-0.5 text-[11.5px] font-extrabold">
                         Oga Bot
@@ -609,14 +766,14 @@ export default function OgaPassOgaPage() {
               }
 
               return (
-                <motion.li key={msg.id} {...bubbleAnim} className="flex justify-start">
-                  <div className="wa-bubble-in max-w-[80%] rounded-[12px] border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs sm:max-w-[65%]">
+                <motion.li key={msgKey} {...bubbleAnim} className="flex justify-start">
+                  <div className="wa-bubble-in arena-chem max-w-[80%] rounded-[12px] border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs sm:max-w-[65%]">
                     <p className={`mb-0.5 text-[11.5px] font-extrabold ${senderColor(msg.handle)}`}>
                       {msg.handle}
                     </p>
-                    <p className="text-[14px] leading-snug font-medium break-words">
-                      <span>{msg.body}</span>
-                      <span className="ml-2 inline-block align-bottom text-[10px] text-muted-ink tabular-nums">
+                    <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
+                      <ChemText text={msg.body} />
+                      <span className="ml-2 inline-block align-bottom text-[10px] font-medium text-muted-ink tabular-nums">
                         {time}
                       </span>
                     </p>
@@ -680,7 +837,7 @@ export default function OgaPassOgaPage() {
                     key={letter}
                     type="button"
                     disabled={disabled}
-                    onClick={() => void sendAction("answer", { choiceIndex: idx })}
+                    onClick={() => void handleAnswerClick(idx)}
                     className="flex h-12 items-center justify-center rounded-[12px] border border-hairline bg-surface-raised font-display text-lg font-extrabold text-ink transition-transform active:scale-95 disabled:opacity-30"
                   >
                     {letter}

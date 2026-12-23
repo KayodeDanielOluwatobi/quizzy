@@ -16,6 +16,7 @@ import { ChemText } from "@/components/ChemText";
 import { APP_NAME, getCourseMeta } from "@/lib/brand";
 import { renderBrandedResultCardBlob } from "@/lib/shareResultImage";
 import {
+  isGermanQuestion,
   isMtfQuestion,
   scoreQuestion,
   type CourseFormat,
@@ -412,9 +413,16 @@ function ResultsContent() {
                       : "border-danger/35 bg-danger-tint/45"
                   }`}
                 >
-                  <p className="text-[11px] font-semibold text-muted-ink">
-                    Q{idx + 1} · {sectionTitle}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[11px] font-semibold text-muted-ink">
+                      Q{idx + 1} · {sectionTitle}
+                    </p>
+                    {isGermanQuestion(q) && (
+                      <span className="rounded-full bg-chip px-2 py-0.5 text-[10px] font-bold text-ink">
+                        German
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-1 text-sm font-bold text-ink">
                     <ChemText text={q.question} />
                   </p>
@@ -430,7 +438,11 @@ function ResultsContent() {
                       >
                         Your answer:{" "}
                         <ChemText
-                          text={typeof ans === "string" ? ans : "Skipped"}
+                          text={
+                            typeof ans === "string" && ans.trim().length > 0
+                              ? ans
+                              : "Skipped"
+                          }
                         />
                       </p>
                       {!res.isFullyCorrect && (

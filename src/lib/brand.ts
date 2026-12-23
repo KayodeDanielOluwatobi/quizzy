@@ -352,6 +352,17 @@ const FUTA_PHYSIO_300L: CourseEligibility = {
 };
 
 export const COURSE_METADATA: Record<string, CourseMeta> = {
+  "PHS 311": {
+    title: "Health Problems of Special Groups",
+    format: "cbt",
+    deptBadge: "PHS",
+    eligibility: {
+      studyTracks: ["university"],
+      schoolContains: "FUTA",
+      departments: ["Public Health Science"],
+      levels: ["300L"],
+    },
+  },
   "PHS 315": {
     title: "Health System Management & Health Economics",
     format: "cbt",

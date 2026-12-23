@@ -117,7 +117,7 @@ async function postBotMessage(
     handle: "Oga Bot",
     kind,
     body,
-    meta: meta ?? null,
+    meta: meta ?? {},
   });
 }
 
@@ -359,7 +359,7 @@ async function fetchOgaPayload(
         .from("arena_messages")
         .select("id, user_id, handle, body, kind, meta, created_at")
         .eq("room_id", room.id)
-        .in("kind", ["oga_bot", "oga_question", "oga_chat"])
+        .in("kind", ["oga_bot", "oga_question", "oga_chat", "oga_answer"])
         .order("created_at", { ascending: false })
         .limit(50),
       session?.status === "active" && session.session_id
@@ -519,6 +519,7 @@ export async function POST(req: Request) {
           handle,
           body: rawText,
           kind: "oga_chat",
+          meta: {},
         })
         .select("id, user_id, handle, body, kind, meta, created_at")
         .single();
@@ -716,7 +717,22 @@ export async function POST(req: Request) {
       }
 
       const opts = Array.isArray(session.options) ? (session.options as string[]) : [];
+      const pickedLabel = `${LETTERS[choiceIndex]}. ${opts[choiceIndex] || ""}`.trim();
       const correctLabel = `${LETTERS[ans.correct_index]}. ${opts[ans.correct_index] || ""}`.trim();
+
+      // Persist player's picked answer before bot feedback so chat order is always Question -> Answer -> Feedback
+      await admin.from("arena_messages").insert({
+        room_id: room.id,
+        user_id: userId,
+        handle,
+        kind: "oga_answer",
+        body: pickedLabel,
+        meta: {
+          session_id: session.session_id,
+          q_index: session.q_index,
+          choice_index: choiceIndex,
+        },
+      });
 
       if (choiceIndex === ans.correct_index) {
         const nextPts = (session.points || 0) + 10;

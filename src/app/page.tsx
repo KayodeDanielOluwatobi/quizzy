@@ -56,7 +56,7 @@ import {
   saveCourseSectionsToCache,
 } from "@/lib/offlineCache";
 import { triggerHaptic } from "@/lib/haptics";
-import { isMtfQuestion, type CourseSection, type CourseSummary } from "@/types/quiz";
+import { isGermanQuestion, isMtfQuestion, type CourseSection, type CourseSummary } from "@/types/quiz";
 
 function hashSeed(str: string): number {
   let h = 2166136261;
@@ -154,6 +154,7 @@ function groupCourseSections(rows: CourseSection[]): CourseSummary[] {
   rows.forEach((sec) => {
     const qs = Array.isArray(sec.questions) ? sec.questions : [];
     const hasMtf = qs.some((q) => q.type === "mtf");
+    const hasGerman = qs.some((q) => q.type === "german");
     const hasMcq = qs.some((q) => !q.type || q.type === "mcq");
     const meta = getCourseMeta(sec.course_code, sec.section_title);
 
@@ -162,6 +163,7 @@ function groupCourseSections(rows: CourseSection[]): CourseSummary[] {
       existing.sectionCount += 1;
       existing.questionCount += qs.length;
       existing.hasMtf = existing.hasMtf || hasMtf;
+      existing.hasGerman = Boolean(existing.hasGerman || hasGerman);
       existing.hasMcq = existing.hasMcq || hasMcq;
       existing.modules.push(sec.section_title);
     } else {
@@ -174,6 +176,7 @@ function groupCourseSections(rows: CourseSection[]): CourseSummary[] {
         sectionCount: 1,
         questionCount: qs.length,
         hasMtf,
+        hasGerman,
         hasMcq,
         modules: [sec.section_title],
       });
@@ -558,7 +561,7 @@ export default function HomePage() {
     const pool: {
       sec: CourseSection;
       qIdx: number;
-      q: Extract<CourseSection["questions"][number], { correct: string }>;
+      q: Extract<CourseSection["questions"][number], { options: string[]; correct: string }>;
     }[] = [];
 
     eligibleSecs.forEach((sec) => {
@@ -566,6 +569,7 @@ export default function HomePage() {
       qs.forEach((q, qIdx) => {
         if (
           !isMtfQuestion(q) &&
+          !isGermanQuestion(q) &&
           Array.isArray(q.options) &&
           q.options.length >= 2 &&
           q.correct &&
@@ -582,6 +586,7 @@ export default function HomePage() {
         qs.forEach((q, qIdx) => {
           if (
             !isMtfQuestion(q) &&
+            !isGermanQuestion(q) &&
             Array.isArray(q.options) &&
             q.options.length >= 2 &&
             q.correct
