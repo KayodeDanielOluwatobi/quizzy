@@ -268,7 +268,7 @@ function GlassCardShell({
       }}
       onTouchEnd={() => dotGridRef.current?.leave()}
       onTouchCancel={() => dotGridRef.current?.leave()}
-      className="relative flex h-full min-h-[282px] w-full flex-col justify-between overflow-hidden rounded-[28px] p-5 text-white"
+      className="relative flex h-full min-h-[224px] w-full flex-col justify-between overflow-hidden rounded-[26px] p-4 text-white"
       style={{
         background: "#000000",
         boxShadow: bottomRimColor
@@ -319,7 +319,7 @@ function GlassCardShell({
         </>
       )}
 
-      <div className="relative z-10 flex flex-1 flex-col justify-between gap-3">
+      <div className="relative z-10 flex flex-1 flex-col justify-between gap-2">
         {children}
       </div>
     </section>
@@ -422,17 +422,17 @@ export function StreakHeroCard({
         </span>
       </div>
 
-      {/* Numeral + hybrid bar-to-ticks meter */}
-      <div className="space-y-3">
-        <div>
-          <p className="flex items-baseline gap-2 font-display leading-none tracking-tight text-white">
-            <span className="text-[64px] font-extrabold">
+      {/* Numeral + right-aligned daily count + clean progress bar */}
+      <div className="space-y-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="flex items-baseline gap-1.5 font-display leading-none tracking-tight text-white">
+            <span className="text-[52px] font-extrabold">
               <CrossfadeNumber
                 value={streakCount}
                 reducedMotion={prefersReducedMotion}
               />
             </span>
-            <span className="text-[40px] font-medium text-white/90">
+            <span className="text-[30px] font-medium text-white/90">
               {streakCount === 1 ? "day" : "days"}
             </span>
           </p>
@@ -443,7 +443,7 @@ export function StreakHeroCard({
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
               transition={{ duration: 0.15 }}
-              className="mt-1.5 text-[14px] font-medium tabular-nums text-white/70"
+              className="shrink-0 text-right text-[13px] font-semibold tabular-nums text-white/75"
               style={
                 inspectedDay?.done
                   ? { color: "var(--accent-on-dark)" }
@@ -471,8 +471,8 @@ export function StreakHeroCard({
           </AnimatePresence>
         </div>
 
-        {/* Layered watch ticks + fluid liquid-fill glowing pill bar */}
-        <div className="relative flex h-3.5 w-full items-center">
+        {/* Layered watch ticks + crisp pill progress bar */}
+        <div className="relative flex h-3 w-full items-center">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex items-center justify-between px-[1px]"
@@ -480,7 +480,7 @@ export function StreakHeroCard({
             {Array.from({ length: 18 }).map((_, idx) => (
               <span
                 key={idx}
-                className="h-3.5 w-[2px] shrink-0 rounded-full bg-white/30"
+                className="h-3 w-[2px] shrink-0 rounded-full bg-white/25"
               />
             ))}
           </div>
@@ -490,23 +490,20 @@ export function StreakHeroCard({
               initial={
                 prefersReducedMotion
                   ? { width: `${barWidthPct}%`, opacity: 1 }
-                  : { width: "0%", opacity: 0.65 }
+                  : { width: "0%", opacity: 0.7 }
               }
               animate={{ width: `${barWidthPct}%`, opacity: 1 }}
               transition={
                 prefersReducedMotion
                   ? { duration: 0 }
                   : {
-                      width: { duration: 1.15, ease: [0.16, 1, 0.3, 1] },
-                      opacity: { duration: 0.35, ease: "easeOut" },
+                      width: { duration: 1.0, ease: [0.16, 1, 0.3, 1] },
+                      opacity: { duration: 0.3, ease: "easeOut" },
                     }
               }
-              className="relative z-10 h-3.5 overflow-hidden rounded-full"
+              className="relative z-10 h-3 overflow-hidden rounded-full"
               style={{
-                background:
-                  "linear-gradient(90deg, var(--accent-on-dark) 0%, color-mix(in srgb, var(--accent-on-dark) 78%, white 22%) 100%)",
-                boxShadow:
-                  "0 0 14px color-mix(in srgb, var(--accent-on-dark) 58%, transparent), inset 0 1px 1px rgba(255,255,255,0.45)",
+                backgroundColor: "var(--accent-on-dark)",
               }}
             >
               {!prefersReducedMotion && (
@@ -515,23 +512,19 @@ export function StreakHeroCard({
                   initial={{ x: "-100%" }}
                   animate={{ x: "220%" }}
                   transition={{
-                    duration: 1.4,
+                    duration: 1.35,
                     ease: [0.22, 1, 0.36, 1],
                   }}
-                  className="pointer-events-none absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                  className="pointer-events-none absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent"
                 />
               )}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-0 right-0 bottom-0 w-4 rounded-full bg-white/30 blur-[2px]"
-              />
             </motion.div>
           )}
         </div>
       </div>
 
       {/* 7 rounded-square flat-accent weekday tiles */}
-      <div className="grid grid-cols-7 gap-2">
+      <div className="-mt-1 grid grid-cols-7 gap-2">
         {weekDays.map((day, idx) => {
           const litOrder = litOrderByIdx[idx] ?? -1;
           const isInspected = inspectedDay?.dateKey === day.dateKey;
@@ -554,7 +547,7 @@ export function StreakHeroCard({
               }}
               aria-label={`${day.shortName}: ${day.done ? "studied" : "no study recorded"}`}
               aria-pressed={isInspected}
-              className={`flex h-9 items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${
+              className={`flex h-8 items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${
                 day.done
                   ? ""
                   : day.isToday

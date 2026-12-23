@@ -9,7 +9,14 @@ import {
 const cooldownMap = new Map<string, number>();
 const roomCache = new Map<
   string,
-  { id: string; slug: string; name: string; ts: number }
+  {
+    id: string;
+    slug: string;
+    name: string;
+    track_scope: string;
+    is_pro_only: boolean;
+    ts: number;
+  }
 >();
 const ROOM_CACHE_TTL_MS = 5 * 60 * 1000;
 const BAD_URL_RE = /(https?:\/\/|www\.|t\.me\/|wa\.me\/|bit\.ly\/)/i;
@@ -40,7 +47,7 @@ export async function POST(req: Request) {
     // Parse body and validate auth token concurrently
     const authClient = createClient(supabaseUrl, supabaseAnonKey);
     const [userRes, body] = await Promise.all([
-      authClient.auth.getUser(token),
+      authClient.auth.getClaims(token),
       req.json().catch(() => ({})) as Promise<{
         slug?: unknown;
         roundId?: unknown;
@@ -48,15 +55,15 @@ export async function POST(req: Request) {
       }>,
     ]);
 
-    if (userRes.error || !userRes.data?.user) {
+    if (userRes.error || !userRes.data?.claims?.sub) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     }
-    const userId = userRes.data.user.id;
+    const userId = userRes.data.claims.sub;
 
-    // 1.2s anti-spam cooldown per user
+    // 0.4s anti-spam cooldown per user
     const now = Date.now();
     const lastTs = cooldownMap.get(userId) || 0;
-    if (now - lastTs < 1200) {
+    if (now - lastTs < 400) {
       return NextResponse.json(
         { error: "Easy! Wait a second before sending again." },
         { status: 429 }
@@ -96,7 +103,7 @@ export async function POST(req: Request) {
         ? Promise.resolve({ data: cachedRoom })
         : adminClient
             .from("arena_rooms")
-            .select("id, slug, name")
+            .select("id, slug, name, track_scope, is_pro_only")
             .eq("slug", slug)
             .maybeSingle();
 
@@ -105,7 +112,7 @@ export async function POST(req: Request) {
       roomPromise,
       adminClient
         .from("profiles")
-        .select("username, preferred_name, xp")
+        .select("username, preferred_name, xp, study_track, plan")
         .eq("id", userId)
         .maybeSingle(),
       roundId
@@ -124,10 +131,36 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Room not found." }, { status: 404 });
     }
     if (!cachedRoom || now - cachedRoom.ts >= ROOM_CACHE_TTL_MS) {
-      roomCache.set(slug, { id: room.id, slug: room.slug, name: room.name, ts: now });
+      roomCache.set(slug, {
+        id: room.id,
+        slug: room.slug,
+        name: room.name,
+        track_scope: room.track_scope || "all",
+        is_pro_only: Boolean(room.is_pro_only),
+        ts: now,
+      });
     }
 
     const profile = profileRes.data;
+    const userTrack = profile?.study_track || "university";
+    if (room.track_scope === "secondary" && userTrack !== "secondary") {
+      return NextResponse.json(
+        { error: "This arena room is only available to secondary school students." },
+        { status: 403 }
+      );
+    }
+    if (room.track_scope === "university" && userTrack === "secondary") {
+      return NextResponse.json(
+        { error: "This arena room is only available to university students." },
+        { status: 403 }
+      );
+    }
+    if (room.is_pro_only && profile?.plan !== "premium") {
+      return NextResponse.json(
+        { error: "This arena room requires Sability Pro." },
+        { status: 403 }
+      );
+    }
     const handle = profile?.username
       ? `@${profile.username}`
       : profile?.preferred_name?.trim() || "Scholar";
@@ -221,11 +254,14 @@ export async function POST(req: Request) {
     }
 
     const timeSec = (winnerMs / 1000).toFixed(1);
-    const nextSeed = pickRandomArenaQuestion(
-      room.slug,
-      round.question_text,
-      "type"
-    );
+    const { data: past } = await adminClient
+      .from("arena_rounds")
+      .select("question_text")
+      .eq("room_id", room.id)
+      .order("starts_at", { ascending: false })
+      .limit(200);
+    const recent = (past || []).map((r) => r.question_text as string);
+    const nextSeed = pickRandomArenaQuestion(room.slug, recent, "type");
     const nextDuration = nextSeed.durationSec ?? 22;
     const nextEndsAt = new Date(Date.now() + nextDuration * 1000).toISOString();
     const existingScore = scoreRes.data;

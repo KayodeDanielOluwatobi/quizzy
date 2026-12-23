@@ -622,7 +622,7 @@ export default function ArenaRoomPage() {
               aria-label="Send answer"
               className="accent-transition flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent active:scale-90 disabled:opacity-45"
             >
-              <HugeiconsIcon icon={SentIcon} size={20} />
+              <HugeiconsIcon icon={SentIcon} size={20} className="-translate-x-px translate-y-px" />
             </button>
           </form>
         )}

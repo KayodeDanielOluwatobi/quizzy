@@ -145,6 +145,7 @@ export function getAccentSwatch(hex?: string | null): AccentSwatch {
 export const CHOWDECK_GREETINGS = [
   { lang: "English", text: "Have you read today?" },
   { lang: "Pidgin", text: "You don read today?" },
+  { lang: "Sabi", text: "You don sabi am?" },
 ];
 
 export const FUTA_DEPARTMENTS = UNIVERSITY_DEPARTMENTS["FUTA, Akure"];

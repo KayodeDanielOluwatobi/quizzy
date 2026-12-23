@@ -750,6 +750,27 @@ sup {
   z-index: 1;
 }
 
+/* WhatsApp-style pointed top-left incoming chat bubble tail */
+.wa-bubble-in {
+  position: relative;
+  border-top-left-radius: 2px;
+}
+
+.wa-bubble-in::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -6px;
+  width: 0;
+  height: 0;
+  border-top: 9px solid var(--surface-raised);
+  border-left: 7px solid transparent;
+}
+
+.wa-bubble-in-tint::before {
+  border-top-color: var(--accent-tint);
+}
+
 @keyframes sability-tab-fade {
   from {
     opacity: 0.65;

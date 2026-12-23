@@ -8,6 +8,7 @@ import {
   Home01Icon,
   BookOpen01Icon,
   Award01Icon,
+  GameController02Icon,
   UserIcon,
   PlayIcon,
   Clock01Icon,
@@ -29,6 +30,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { CourseIcon } from "@/components/CourseIcon";
 import { StreakFlameIcon } from "@/components/StreakFlameIcon";
 import { ArenaHomeCard } from "@/components/arenas/ArenaHomeCard";
+import { ArenaLobbyView } from "@/components/arenas/ArenaLobbyView";
 import { CampusStreakHub } from "@/components/CampusStreakHub";
 import { StudyHeatmapCard } from "@/components/StudyHeatmapCard";
 import { getStreakTier } from "@/lib/streaks";
@@ -65,9 +67,9 @@ function hashSeed(str: string): number {
   return h >>> 0;
 }
 
-type TabId = "home" | "courses" | "progress" | "profile";
+type TabId = "home" | "courses" | "arena" | "progress" | "profile";
 
-const VALID_TABS: readonly TabId[] = ["home", "courses", "progress", "profile"];
+const VALID_TABS: readonly TabId[] = ["home", "courses", "arena", "progress", "profile"];
 
 function readInitialTab(): TabId {
   if (typeof window === "undefined") return "home";
@@ -102,8 +104,9 @@ function consumeRouteBackFlag(): boolean {
 const TAB_ORDER: Record<TabId, number> = {
   home: 0,
   courses: 1,
-  progress: 2,
-  profile: 3,
+  arena: 2,
+  progress: 3,
+  profile: 4,
 };
 
 interface TopicProgress {
@@ -845,8 +848,8 @@ export default function HomePage() {
 
       {/* Main Content */}
       <main className="relative z-10 mx-auto w-full max-w-md flex-1 px-5 pt-6 pb-28">
-        {/* Top Greeting Header (hidden on Profile tab which has its own header) */}
-        {tab !== "profile" && (
+        {/* Top Greeting Header (hidden on Profile & Arena tabs which have their own headers) */}
+        {tab !== "profile" && tab !== "arena" && (
           <header className="mb-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -1095,7 +1098,7 @@ export default function HomePage() {
                   </p>
                 </div>
               ) : (
-                <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 pb-1">
+                <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-1">
                   {courses.map((course) => {
                     const pct = courseAccuracy[course.code] || 0;
                     const badgeLabel =
@@ -1154,7 +1157,7 @@ export default function HomePage() {
                 department={profile.department}
                 onPlay={() => {
                   triggerHaptic("tap", profile.haptics_enabled);
-                  router.push("/arenas");
+                  switchTab("arena");
                 }}
               />
 
@@ -1211,6 +1214,13 @@ export default function HomePage() {
             ) : (
               <div className="space-y-2.5">{courses.map(renderCourseRow)}</div>
             )}
+          </div>
+        )}
+
+        {/* TAB 2.5: ARENA */}
+        {visitedTabs.arena && (
+          <div className={tab === "arena" ? "animate-tab-fade" : "hidden"}>
+            <ArenaLobbyView />
           </div>
         )}
 
@@ -1742,28 +1752,43 @@ export default function HomePage() {
                 triggerHaptic("tap", profile.haptics_enabled);
                 router.push("/subscription");
               }}
-              className="w-full rounded-[20px] bg-card-strong p-5 text-left text-[#F4F1EC] shadow-sm transition-transform active:scale-[0.98]"
+              className="relative w-full overflow-hidden rounded-[24px] bg-card-strong p-5 text-left text-[#F4F1EC] shadow-lg transition-transform active:scale-[0.98]"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1.5">
-                  <p className="font-display text-lg font-extrabold tracking-tight">
-                    {profile.plan === "premium"
-                      ? "Premium active"
-                      : "Go Premium"}
-                  </p>
-                  <p className="text-xs leading-relaxed text-[#F4F1EC]/75">
-                    {profile.plan === "premium" && profile.plan_renews_at
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full opacity-45 blur-3xl"
+                style={{ backgroundColor: "var(--accent-on-dark)" }}
+              />
+              <div className="relative">
+                <p className="font-display text-2xl font-extrabold leading-tight tracking-tight">
+                  {profile.plan === "premium" ? "You’re Premium" : "Walk into that exam ready."}
+                </p>
+                {profile.plan === "premium" ? (
+                  <p className="mt-2 text-xs text-[#F4F1EC]/75">
+                    {profile.plan_renews_at
                       ? `Renews ${formatShortDate(profile.plan_renews_at)}`
-                      : "Past question archive, offline mode and weak-topic insights."}
+                      : "All premium features are unlocked."}
                   </p>
-                </div>
+                ) : (
+                  <span className="mt-3 flex flex-wrap gap-2">
+                    {["Unlimited practice", "Unlimited mocks", "Ad-free study"].map((perk) => (
+                      <span
+                        key={perk}
+                        className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold"
+                      >
+                        {perk}
+                      </span>
+                    ))}
+                  </span>
+                )}
                 <span
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-extrabold"
                   style={{
                     backgroundColor: "var(--accent-on-dark)",
                     color: "var(--on-accent-dark)",
                   }}
                 >
+                  {profile.plan === "premium" ? "Manage plan" : "Go Premium"}
                   <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
                 </span>
               </div>
@@ -1789,12 +1814,13 @@ export default function HomePage() {
       {/* Floating Telegram-style Glass Bottom Nav */}
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-4 left-1/2 z-30 w-[calc(100%-2rem)] max-w-[380px] -translate-x-1/2"
+        className="fixed bottom-4 left-1/2 z-30 w-[calc(100%-2rem)] max-w-[410px] -translate-x-1/2"
       >
         <div className="glass-light flex items-center justify-between rounded-full p-1.5">
           {[
             { id: "home", label: "Home", icon: Home01Icon },
             { id: "courses", label: "Courses", icon: BookOpen01Icon },
+            { id: "arena", label: "Arena", icon: GameController02Icon },
             { id: "progress", label: "Progress", icon: Award01Icon },
             { id: "profile", label: "Profile", icon: UserIcon },
           ].map((item) => {

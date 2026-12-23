@@ -61,7 +61,7 @@ export async function GET(req: Request) {
         .maybeSingle(),
       adminClient
         .from("profiles")
-        .select("study_track")
+        .select("study_track, plan")
         .eq("id", user.id)
         .maybeSingle(),
     ]);
@@ -80,6 +80,12 @@ export async function GET(req: Request) {
     if (room.track_scope === "university" && userTrack === "secondary") {
       return NextResponse.json(
         { error: "This arena room is only available to university students." },
+        { status: 403 }
+      );
+    }
+    if (room.is_pro_only && profileRow?.plan !== "premium") {
+      return NextResponse.json(
+        { error: "This arena room requires Sability Pro." },
         { status: 403 }
       );
     }
@@ -126,7 +132,14 @@ export async function GET(req: Request) {
 
     // Spawn a fresh round if none is live (Live Multiplayer rooms are pure Fast-Type)
     if (!liveRound) {
-      const seed = pickRandomArenaQuestion(room.slug, null, "type");
+      const { data: past } = await adminClient
+        .from("arena_rounds")
+        .select("question_text")
+        .eq("room_id", room.id)
+        .order("starts_at", { ascending: false })
+        .limit(200);
+      const recent = (past || []).map((r) => r.question_text as string);
+      const seed = pickRandomArenaQuestion(room.slug, recent, "type");
       const durationSec = seed.durationSec ?? 22;
       const endsAt = new Date(Date.now() + durationSec * 1000).toISOString();
       const { data: created } = await adminClient

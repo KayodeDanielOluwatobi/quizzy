@@ -166,13 +166,30 @@ export default function SoloCheckpointArenaPage() {
       if (!active) return;
       if (roomRes.data?.name) setRoomName(roomRes.data.name);
 
+      // Always lead with crisp 1-2 word built-in MCQ seeds so fast chat rounds never lag
       const loaded: SoloQuestion[] = [];
+      const seeds = getSoloMcqSeeds(slug);
+      for (const seed of seeds) {
+        if (!seed.options || seed.options.length < 2) continue;
+        const firstLetter = String(seed.acceptedAnswers[0] || "A").toUpperCase();
+        const cIdx = Math.max(0, LETTERS.indexOf(firstLetter as (typeof LETTERS)[number]));
+        loaded.push({
+          question: seed.text,
+          options: seed.options.slice(0, 4),
+          correctIndex: cIdx,
+          explanation: seed.explanation || "",
+        });
+      }
+
+      // Only add course_sections MCQs when every option is short (max ~2 words / 28 chars)
       const rows = (secRes.data || []) as Pick<CourseSection, "course_code" | "questions">[];
       for (const row of rows) {
         const qs = Array.isArray(row.questions) ? row.questions : [];
         for (const q of qs) {
           if (isMtfQuestion(q) || !Array.isArray(q.options) || q.options.length < 2) continue;
+          if (q.question.length > 120) continue;
           const opts = q.options.slice(0, 4);
+          if (opts.some((o) => o.trim().length > 28)) continue;
           let correctIdx = opts.findIndex(
             (o) => o.trim().toLowerCase() === String(q.correct || "").trim().toLowerCase()
           );
@@ -183,28 +200,14 @@ export default function SoloCheckpointArenaPage() {
             if (letterIdx >= 0 && letterIdx < opts.length) correctIdx = letterIdx;
           }
           if (correctIdx < 0) continue;
-          loaded.push({
-            question: q.question,
-            options: opts,
-            correctIndex: correctIdx,
-            explanation: q.explanation || "",
-          });
-        }
-      }
-
-      // Supplement with built-in MCQ seeds so every room always has questions
-      const seeds = getSoloMcqSeeds(slug);
-      for (const seed of seeds) {
-        if (!seed.options || seed.options.length < 2) continue;
-        const firstLetter = String(seed.acceptedAnswers[0] || "A").toUpperCase();
-        const cIdx = Math.max(0, LETTERS.indexOf(firstLetter as (typeof LETTERS)[number]));
-        if (!loaded.some((x) => x.question === seed.text)) {
-          loaded.push({
-            question: seed.text,
-            options: seed.options.slice(0, 4),
-            correctIndex: cIdx,
-            explanation: seed.explanation || "",
-          });
+          if (!loaded.some((x) => x.question === q.question)) {
+            loaded.push({
+              question: q.question,
+              options: opts,
+              correctIndex: correctIdx,
+              explanation: q.explanation || "",
+            });
+          }
         }
       }
 
@@ -767,7 +770,7 @@ export default function SoloCheckpointArenaPage() {
               aria-label="Lock in answer"
               className="accent-transition flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent active:scale-90 disabled:opacity-45"
             >
-              <HugeiconsIcon icon={SentIcon} size={20} />
+              <HugeiconsIcon icon={SentIcon} size={20} className="-translate-x-px translate-y-px" />
             </button>
           </form>
         )}
