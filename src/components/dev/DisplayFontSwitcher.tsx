@@ -54,6 +54,27 @@ const LOCAL_FONT_CSS = `
   font-style: normal;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Dx Lactos Vol02';
+  src: url('/fonts/DxLactosVol02-Medium-Free-Font.otf') format('opentype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Dx Lactos Expanded';
+  src: url('/fonts/DxLactos-Expanded.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Dx Lactos Ultra';
+  src: url('/fonts/DxLactos-Ultra.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
 body[data-dev-font="syne"] .font-display {
   font-synthesis-weight: none;
 }
@@ -79,6 +100,27 @@ const FONT_PRESETS: DisplayFontPreset[] = [
     source: "Local",
     note: "Expressive studio grotesque (Bold test)",
     cssFamily: "'PP Agrandir'",
+  },
+  {
+    id: "dx-lactos",
+    label: "Dx Lactos Vol02",
+    source: "Local",
+    note: "Dirtyline Studio display (Medium test)",
+    cssFamily: "'Dx Lactos Vol02'",
+  },
+  {
+    id: "dx-lactos-expanded",
+    label: "Dx Lactos Expanded",
+    source: "Local",
+    note: "Wide expanded Dirtyline display",
+    cssFamily: "'Dx Lactos Expanded'",
+  },
+  {
+    id: "dx-lactos-ultra",
+    label: "Dx Lactos Ultra",
+    source: "Local",
+    note: "Heavy ultra-bold Dirtyline display",
+    cssFamily: "'Dx Lactos Ultra'",
   },
   {
     id: "cabinet-grotesk",

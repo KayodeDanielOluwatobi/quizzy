@@ -15,6 +15,7 @@
     "@supabase/supabase-js": "^2.91.1",
     "clsx": "^2.1.1",
     "country-flag-icons": "^1.6.20",
+    "figma-squircle": "^1.1.0",
     "framer-motion": "^12.23.26",
     "jspdf": "^4.2.1",
     "katex": "^0.19.1",

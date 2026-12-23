@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { getSvgPath } from "figma-squircle";
 import {
   animate,
   AnimatePresence,
@@ -245,9 +246,52 @@ function GlassCardShell({
   children: React.ReactNode;
 }) {
   const dotGridRef = useRef<InteractiveDotGridHandle | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
+  const rimGradId = `squircle-rim-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [cardSize, setCardSize] = useState<{ w: number; h: number }>({
+    w: 0,
+    h: 0,
+  });
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const sync = () => {
+      const w = Math.round(el.clientWidth);
+      const h = Math.round(el.clientHeight);
+      if (w > 0 && h > 0) {
+        setCardSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const { clipPathD, strokePathD } = useMemo(() => {
+    if (cardSize.w <= 0 || cardSize.h <= 0) {
+      return { clipPathD: "", strokePathD: "" };
+    }
+    const strokeInset = 1.25;
+    const clipPathD = getSvgPath({
+      width: cardSize.w,
+      height: cardSize.h,
+      cornerRadius: 30,
+      cornerSmoothing: 0.78,
+    });
+    const strokePathD = getSvgPath({
+      width: Math.max(1, cardSize.w - strokeInset),
+      height: Math.max(1, cardSize.h - strokeInset),
+      cornerRadius: 29.4,
+      cornerSmoothing: 0.78,
+    });
+    return { clipPathD, strokePathD };
+  }, [cardSize.w, cardSize.h]);
 
   return (
     <section
+      ref={cardRef}
       aria-label={ariaLabel}
       onPointerEnter={(e) => {
         if (e.pointerType !== "touch") dotGridRef.current?.move(e.clientX, e.clientY);
@@ -268,9 +312,10 @@ function GlassCardShell({
       }}
       onTouchEnd={() => dotGridRef.current?.leave()}
       onTouchCancel={() => dotGridRef.current?.leave()}
-      className="relative isolate flex h-full min-h-[192px] w-full flex-col justify-between overflow-hidden rounded-[26px] px-4 py-3.5 text-white [transform:translateZ(0)]"
+      className="relative isolate flex h-full min-h-[192px] w-full flex-col justify-between overflow-hidden rounded-[30px] px-4 py-3.5 text-white [transform:translateZ(0)]"
       style={{
         background: "#000000",
+        clipPath: clipPathD ? `path('${clipPathD}')` : undefined,
         boxShadow: bottomRimColor
           ? `inset 0 -2px 10px -4px color-mix(in srgb, ${bottomRimColor} 38%, transparent)`
           : undefined,
@@ -279,7 +324,7 @@ function GlassCardShell({
       {/* Slowly drifting pure-black (#000000) OLED mesh gradient + parallax */}
       <motion.div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[26px]"
+        className="pointer-events-none absolute inset-0 rounded-[30px]"
         style={ambientX ? { x: ambientX } : undefined}
       >
         <CardMeshBackdrop variant={meshVariant} meshColor={rimAccentColor} />
@@ -289,18 +334,44 @@ function GlassCardShell({
       {/* Interactive spring dot-matrix canvas layered cleanly over mesh */}
       <InteractiveDotGrid ref={dotGridRef} />
 
-      {/* Physical 1px specular glass border (crisp silver top-left, neon bottom-right) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-20 rounded-[26px] p-[1px]"
-        style={{
-          background: `linear-gradient(142deg, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.14) 32%, rgba(255,255,255,0.06) 68%, color-mix(in srgb, ${rimAccentColor} 65%, rgba(255,255,255,0.22)) 100%)`,
-          WebkitMask:
-            "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-          WebkitMaskComposite: "xor",
-          maskComposite: "exclude",
-        }}
-      />
+      {/* Physical 1px specular glass border following exact iOS squircle curve */}
+      {strokePathD ? (
+        <svg
+          aria-hidden="true"
+          width={cardSize.w}
+          height={cardSize.h}
+          viewBox={`0 0 ${cardSize.w} ${cardSize.h}`}
+          className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+        >
+          <defs>
+            <linearGradient id={rimGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.52" />
+              <stop offset="32%" stopColor="#FFFFFF" stopOpacity="0.14" />
+              <stop offset="68%" stopColor="#FFFFFF" stopOpacity="0.06" />
+              <stop offset="100%" stopColor={rimAccentColor} stopOpacity="0.72" />
+            </linearGradient>
+          </defs>
+          <path
+            d={strokePathD}
+            transform="translate(0.625, 0.625)"
+            fill="none"
+            stroke={`url(#${rimGradId})`}
+            strokeWidth="1.25"
+          />
+        </svg>
+      ) : (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20 rounded-[30px] p-[1px]"
+          style={{
+            background: `linear-gradient(142deg, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.14) 32%, rgba(255,255,255,0.06) 68%, color-mix(in srgb, ${rimAccentColor} 65%, rgba(255,255,255,0.22)) 100%)`,
+            WebkitMask:
+              "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+            WebkitMaskComposite: "xor",
+            maskComposite: "exclude",
+          }}
+        />
+      )}
 
       {bottomRimColor && (
         <>
