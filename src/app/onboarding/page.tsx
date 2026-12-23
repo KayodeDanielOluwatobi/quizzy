@@ -22,7 +22,6 @@ import { supabase } from "@/lib/supabase";
 import { track as trackEvent } from "@/lib/telemetry";
 import {
   ACCENT_SWATCHES,
-  buildWhatsAppParentPayUrl,
   JAMB_SUBJECTS,
   LEVELS,
   NIGERIAN_STATES,
@@ -1410,28 +1409,18 @@ export default function OnboardingPage() {
                       </button>
                     </div>
 
-                    <a
-                      href={buildWhatsAppParentPayUrl({
-                        name: displayFirstName,
-                        trackLabel:
-                          studyTrack === "secondary"
-                            ? "JAMB / WAEC"
-                            : studyTrack === "scholarship"
-                              ? "aptitude test prep"
-                              : `${school} exams`,
-                        planLabel: isQuarter
-                          ? "the 3-month Sability Pro pass"
-                          : "the 1-month Sability Pro pass",
-                        priceText: isQuarter
-                          ? `${formatNgn(quarterly.amountNgn)} (90 days)`
-                          : `${formatNgn(monthly.amountNgn)} (30 days)`,
-                      })}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-full items-center justify-center rounded-full border border-hairline bg-surface-raised py-3 text-xs font-extrabold text-ink transition-colors hover:bg-chip"
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() =>
+                        void saveOnboardingAndRedirect(
+                          `/subscription?plan=${selectedOnboardingPlan}&ask=1`
+                        )
+                      }
+                      className="flex w-full items-center justify-center rounded-full border border-hairline bg-surface-raised py-3 text-xs font-extrabold text-ink transition-colors hover:bg-chip disabled:opacity-55"
                     >
                       Ask a Parent or Sponsor on WhatsApp
-                    </a>
+                    </button>
                   </>
                 );
               })()}

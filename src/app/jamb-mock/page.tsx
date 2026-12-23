@@ -14,7 +14,8 @@ import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
 import { LegalBackButton } from "@/components/LegalBackButton";
 import { supabase } from "@/lib/supabase";
-import { buildWhatsAppParentPayUrl, getCourseMeta } from "@/lib/brand";
+import { BILLING_PLANS, formatNgn } from "@/lib/billing";
+import { getCourseMeta } from "@/lib/brand";
 import { track } from "@/lib/telemetry";
 import { triggerHaptic } from "@/lib/haptics";
 import type { CourseSection, McqQuestion } from "@/types/quiz";
@@ -45,7 +46,7 @@ function formatTimer(totalSec: number): string {
 
 export default function JambMockPage() {
   const router = useRouter();
-  const { user, profile, loading, firstName, usdNgnRate } = useAuth();
+  const { user, profile, loading } = useAuth();
   const [banks, setBanks] = useState<JambSubjectBank[]>([]);
   const [fetching, setFetching] = useState(true);
   const [selectedCodes, setSelectedCodes] = useState<string[]>([
@@ -209,13 +210,7 @@ export default function JambMockPage() {
     );
   }
 
-  const approxQuarterNaira = `₦${(Math.round((2.5 * usdNgnRate) / 50) * 50).toLocaleString("en-NG")}`;
-  const parentUrl = buildWhatsAppParentPayUrl({
-    name: firstName,
-    trackLabel: "JAMB UTME",
-    planLabel: "the 3-month Sability Pro JAMB Pass",
-    priceText: `$2.50 / ~${approxQuarterNaira}`,
-  });
+  const quarterPriceText = formatNgn(BILLING_PLANS.quarterly.amountNgn);
 
   if (stage === "setup") {
     const blocked = !isPremium && freeMockUsed;
@@ -299,14 +294,12 @@ export default function JambMockPage() {
               >
                 Unlock Unlimited Mocks
               </Link>
-              <a
-                href={parentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block w-full rounded-full border border-hairline bg-paper py-2.5 text-center text-xs font-bold text-ink"
+              <Link
+                href="/subscription?plan=quarterly&ask=1"
+                className="block w-full rounded-full border border-hairline bg-paper py-2.5 text-center text-xs font-bold text-ink transition-colors hover:bg-chip"
               >
                 Ask Parent / Sponsor on WhatsApp
-              </a>
+              </Link>
             </div>
           ) : (
             <button
@@ -385,7 +378,7 @@ export default function JambMockPage() {
               </p>
               <p className="text-xs text-muted-ink">
                 Unlock unlimited /400 mocks, ad-free AI explanations, and full
-                Arena access with the 3-month JAMB Pass (~{approxQuarterNaira}).
+                Arena access with the 3-month JAMB Pass ({quarterPriceText}).
               </p>
               <Link
                 href="/subscription"
@@ -393,14 +386,12 @@ export default function JambMockPage() {
               >
                 See Pro Plans
               </Link>
-              <a
-                href={parentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block w-full rounded-full border border-ink/20 bg-surface-raised py-2.5 text-center text-xs font-bold text-ink"
+              <Link
+                href="/subscription?plan=quarterly&ask=1"
+                className="block w-full rounded-full border border-ink/20 bg-surface-raised py-2.5 text-center text-xs font-bold text-ink transition-colors hover:bg-chip"
               >
                 Ask Parent / Sponsor on WhatsApp
-              </a>
+              </Link>
             </div>
           )}
 

@@ -12,6 +12,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
+import { AskSponsorView } from "@/components/AskSponsorView";
 import { BankTransferView } from "@/components/BankTransferView";
 import {
   BILLING_PLANS,
@@ -20,7 +21,7 @@ import {
   type BankTransferSession,
   type BillingPlanId,
 } from "@/lib/billing";
-import { buildWhatsAppParentPayUrl } from "@/lib/brand";
+import { formatStudyContextForMessage } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
 import { openPaystackInlineModal } from "@/lib/paystackInline";
 
@@ -29,6 +30,7 @@ const PREMIUM_FEATURES = [
   "Practice offline",
   "Weak-topic insights",
   "Unlimited mock exams",
+  "Ad-free study",
 ];
 
 function formatPassDate(iso: string | null | undefined): string {
@@ -70,17 +72,22 @@ export default function SubscriptionPage() {
   const [activeTransfer, setActiveTransfer] =
     useState<BankTransferSession | null>(null);
   const [transferViewOpen, setTransferViewOpen] = useState(false);
+  const [askViewOpen, setAskViewOpen] = useState(false);
+  const [askReturnToTransfer, setAskReturnToTransfer] = useState(false);
+  const [askTransferError, setAskTransferError] = useState<string | null>(null);
   const [loadingTransfer, setLoadingTransfer] = useState(false);
   const [checkingOutCard, setCheckingOutCard] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const verifiedRef = useRef<string | null>(null);
+  const askFetchInFlightRef = useRef<string | null>(null);
 
   const isPremium = profile?.plan === "premium";
   const hapticsOn = profile?.haptics_enabled ?? true;
   const validTransfer = isTransferStillValid(activeTransfer)
     ? activeTransfer
     : null;
+  const studyContext = formatStudyContextForMessage(profile);
 
   const verifyReference = useCallback(
     async (reference: string, accessToken: string) => {
@@ -162,13 +169,19 @@ export default function SubscriptionPage() {
     [refreshProfile, router]
   );
 
-  // Preselect plan passed from Onboarding (?plan=monthly|quarterly|yearly)
+  // Preselect plan and optionally open AskSponsorView passed from links (?plan=...&ask=1)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const planParam = new URLSearchParams(window.location.search).get("plan");
-    if (!isBillingPlanId(planParam)) return;
+    const params = new URLSearchParams(window.location.search);
+    const planParam = params.get("plan");
+    const askParam = params.get("ask");
+    if (!isBillingPlanId(planParam) && askParam !== "1") return;
     const raf = requestAnimationFrame(() => {
-      setSelectedPlan(planParam);
+      if (isBillingPlanId(planParam)) setSelectedPlan(planParam);
+      if (askParam === "1") {
+        setAskReturnToTransfer(false);
+        setAskViewOpen(true);
+      }
     });
     return () => cancelAnimationFrame(raf);
   }, []);
@@ -206,6 +219,79 @@ export default function SubscriptionPage() {
       active = false;
     };
   }, [isPremium, session?.access_token]);
+
+  const ensureTransferForAsk = useCallback(
+    async (planId: BillingPlanId, forceNew = false) => {
+      if (!session?.access_token) {
+        setAskTransferError("Sign in to attach a live transfer account.");
+        return;
+      }
+      if (
+        !forceNew &&
+        validTransfer &&
+        validTransfer.planId === planId
+      ) {
+        setAskTransferError(null);
+        return;
+      }
+      if (askFetchInFlightRef.current === planId && !forceNew) return;
+      askFetchInFlightRef.current = planId;
+      setLoadingTransfer(true);
+      setAskTransferError(null);
+
+      try {
+        const res = await fetch("/api/payments/bank-transfer", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ planId, forceNew }),
+        });
+
+        const data = (await res.json().catch(() => ({}))) as {
+          transfer?: BankTransferSession;
+          error?: string;
+        };
+
+        if (!res.ok || !data.transfer) {
+          setAskTransferError(
+            data.error ||
+              "Could not prepare a transfer account yet. You can still send or retry."
+          );
+          return;
+        }
+
+        setActiveTransfer(data.transfer);
+      } catch {
+        setAskTransferError(
+          "Could not reach server for a transfer account. Tap Retry or send as-is."
+        );
+      } finally {
+        askFetchInFlightRef.current = null;
+        setLoadingTransfer(false);
+      }
+    },
+    [session?.access_token, validTransfer]
+  );
+
+  // Silently ensure an active transfer account when AskSponsorView opens (e.g. via ?ask=1)
+  useEffect(() => {
+    if (!askViewOpen || !session?.access_token) return;
+    if (validTransfer && validTransfer.planId === selectedPlan) return;
+    const raf = requestAnimationFrame(() => {
+      void ensureTransferForAsk(selectedPlan, false);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [askViewOpen, ensureTransferForAsk, selectedPlan, session?.access_token, validTransfer]);
+
+  const handleOpenAskSponsor = (fromTransfer: boolean) => {
+    triggerHaptic("tap", hapticsOn);
+    setAskReturnToTransfer(fromTransfer);
+    setTransferViewOpen(false);
+    setAskViewOpen(true);
+    setAskTransferError(null);
+  };
 
   const handleStartBankTransfer = async (forceNew = false) => {
     triggerHaptic("tap", hapticsOn);
@@ -468,7 +554,24 @@ export default function SubscriptionPage() {
 
   return (
     <AnimatePresence mode="wait" initial={false}>
-      {transferViewOpen && activeTransfer && session?.access_token ? (
+      {askViewOpen ? (
+        <AskSponsorView
+          key={`ask-sponsor-${selectedPlan}`}
+          planId={selectedPlan}
+          transfer={validTransfer}
+          loadingTransfer={loadingTransfer}
+          transferError={askTransferError}
+          studyContext={studyContext}
+          hapticsOn={hapticsOn}
+          onBack={() => {
+            setAskViewOpen(false);
+            if (askReturnToTransfer && activeTransfer) {
+              setTransferViewOpen(true);
+            }
+          }}
+          onRetryTransfer={() => void ensureTransferForAsk(selectedPlan, true)}
+        />
+      ) : transferViewOpen && activeTransfer && session?.access_token ? (
         <BankTransferView
           key={activeTransfer.reference}
           transfer={activeTransfer}
@@ -480,6 +583,10 @@ export default function SubscriptionPage() {
           onConfirmed={handleTransferConfirmed}
           onRegenerate={() => void handleStartBankTransfer(true)}
           onUseCardInstead={() => void handlePayWithCardOrUssd()}
+          onAskSponsor={() => {
+            setSelectedPlan(activeTransfer.planId);
+            handleOpenAskSponsor(true);
+          }}
         />
       ) : (
         <motion.div
@@ -709,24 +816,13 @@ export default function SubscriptionPage() {
               </span>
             </button>
 
-            <a
-              href={buildWhatsAppParentPayUrl({
-                name: profile?.preferred_name || null,
-                trackLabel:
-                  profile?.study_track === "secondary"
-                    ? "JAMB / WAEC prep"
-                    : profile?.study_track === "scholarship"
-                      ? "aptitude test prep"
-                      : profile?.school || "my university exams",
-                planLabel: `the ${activePlan.label} for Sability Pro`,
-                priceText: `${formatNgn(activePlan.amountNgn)} (${activePlan.durationDays} days)`,
-              })}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => handleOpenAskSponsor(false)}
               className="mt-2.5 flex w-full items-center justify-center rounded-full border border-hairline bg-surface py-3 text-xs font-bold text-muted-ink transition-colors hover:bg-chip hover:text-ink"
             >
               Ask a Parent or Sponsor on WhatsApp
-            </a>
+            </button>
 
             {statusMessage && (
               <div

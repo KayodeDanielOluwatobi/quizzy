@@ -21,18 +21,240 @@ export function buildWhatsAppRequestUrl(params: {
   return `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
+export interface StudyContextInput {
+  study_track?: string | null;
+  school?: string | null;
+  department?: string | null;
+  level?: string | null;
+  exam_targets?: string[] | null;
+}
+
+export type SponsorRecipientId =
+  | "mum"
+  | "dad"
+  | "sibling"
+  | "relative"
+  | "anyone";
+
+export const SPONSOR_RECIPIENTS: readonly {
+  id: SponsorRecipientId;
+  label: string;
+}[] = [
+  { id: "mum", label: "Mum" },
+  { id: "dad", label: "Dad" },
+  { id: "sibling", label: "Big Bro / Sis" },
+  { id: "relative", label: "Uncle / Aunty" },
+  { id: "anyone", label: "Anyone else" },
+] as const;
+
+export function cleanSchoolShortLabel(school?: string | null): string {
+  const raw = (school || "").trim();
+  if (!raw || raw.toLowerCase() === "other university") return "";
+  const acronymMatch = raw.match(/\(([A-Z]{2,10})\)/);
+  if (acronymMatch?.[1]) return acronymMatch[1];
+  const commaIdx = raw.indexOf(",");
+  if (commaIdx > 0) return raw.slice(0, commaIdx).trim();
+  return raw;
+}
+
+function cleanSecondaryTargets(examTargets?: string[] | null): string[] {
+  const cleaned: string[] = [];
+  for (const item of examTargets || []) {
+    const trimmed = item.trim();
+    if (!trimmed || /^ss1/i.test(trimmed)) continue;
+    let label = trimmed;
+    if (/^jamb/i.test(trimmed)) label = "JAMB";
+    else if (/^waec/i.test(trimmed)) label = "WAEC";
+    else if (/^neco/i.test(trimmed)) label = "NECO";
+    else if (/post[- ]?utme/i.test(trimmed)) label = "Post-UTME";
+    if (!cleaned.includes(label)) cleaned.push(label);
+    if (cleaned.length >= 2) break;
+  }
+  return cleaned;
+}
+
+export function formatStudyContextForMessage(
+  input?: StudyContextInput | null
+): string {
+  const track = input?.study_track;
+
+  if (track === "secondary") {
+    const targets = cleanSecondaryTargets(input?.exam_targets);
+    if (targets.length === 0) return "my exams";
+    if (targets.length === 1) return `my ${targets[0]} exam`;
+    return `my ${targets[0]} and ${targets[1]} exams`;
+  }
+
+  if (track === "scholarship") {
+    const raw = (input?.school || "").trim();
+    if (
+      !raw ||
+      /^(other scholarship|scholarship prep|aptitude test)/i.test(raw)
+    ) {
+      return "my scholarship aptitude test";
+    }
+    if (/ptdf/i.test(raw)) return "my PTDF scholarship test";
+    if (/mtn/i.test(raw)) return "my MTN Foundation scholarship test";
+    return `my ${raw} scholarship test`;
+  }
+
+  const rawLevel = (input?.level || "").trim().toUpperCase();
+  const level = /^\d00L$/.test(rawLevel) ? rawLevel : "";
+  const rawDept = (input?.department || "").trim();
+  const dept =
+    rawDept &&
+    rawDept.length <= 28 &&
+    !/^(other|general|undecided)$/i.test(rawDept)
+      ? rawDept
+      : "";
+  const shortSchool = cleanSchoolShortLabel(input?.school);
+
+  if (level && dept && shortSchool) {
+    return `my ${level} ${dept} exams at ${shortSchool}`;
+  }
+  if (dept && shortSchool) return `my ${dept} exams at ${shortSchool}`;
+  if (level && shortSchool) return `my ${level} exams at ${shortSchool}`;
+  if (shortSchool) return `my semester exams at ${shortSchool}`;
+  if (level && dept) return `my ${level} ${dept} exams`;
+  if (dept) return `my ${dept} exams`;
+  return "my semester exams";
+}
+
+export function formatStudyBadgeForSponsor(
+  input?: StudyContextInput | null
+): string {
+  const track = input?.study_track;
+
+  if (track === "secondary") {
+    const targets = cleanSecondaryTargets(input?.exam_targets);
+    if (targets.length === 0) return "Exam Prep";
+    return `${targets.join(" & ")} Prep`;
+  }
+
+  if (track === "scholarship") {
+    const raw = (input?.school || "").trim();
+    if (!raw || /^(other scholarship|scholarship prep)/i.test(raw)) {
+      return "Scholarship Test Prep";
+    }
+    if (/ptdf/i.test(raw)) return "PTDF Scholarship Prep";
+    if (/mtn/i.test(raw)) return "MTN Foundation Prep";
+    return `${raw} Prep`;
+  }
+
+  const rawLevel = (input?.level || "").trim().toUpperCase();
+  const level = /^\d00L$/.test(rawLevel) ? rawLevel : "";
+  const rawDept = (input?.department || "").trim();
+  const dept =
+    rawDept &&
+    rawDept.length <= 28 &&
+    !/^(other|general|undecided)$/i.test(rawDept)
+      ? rawDept
+      : "";
+  const shortSchool = cleanSchoolShortLabel(input?.school);
+  const levelDept = [level, dept].filter(Boolean).join(" ");
+  return [levelDept, shortSchool].filter(Boolean).join(" · ") || "University Exams";
+}
+
+export function buildSponsorRequestMessage(params: {
+  recipient: SponsorRecipientId;
+  studyContext: string;
+  amountText: string;
+  durationLabel: string;
+  transfer?: {
+    accountNumber: string;
+    bankName: string;
+    accountName: string;
+    expiresClock: string;
+  } | null;
+  payUrl?: string | null;
+  hour?: number;
+}): string {
+  const hr =
+    typeof params.hour === "number" ? params.hour : new Date().getHours();
+  const greeting =
+    hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+  const gLower = greeting.toLowerCase();
+  const { studyContext, amountText, durationLabel, transfer, payUrl } = params;
+
+  let opening: string;
+  let closing: string;
+
+  switch (params.recipient) {
+    case "mum":
+      opening = `Mummy, ${gLower}. Please could you help me sort out ${amountText} for Sability Pro (${durationLabel})? It's what I use to drill past questions and mocks for ${studyContext}, and my free daily cap keeps cutting me off when I'm locked in.`;
+      closing = "Love you Mum, thank you so much! 🙏";
+      break;
+    case "dad":
+      opening = `Daddy, ${gLower}. Quick favour pls, I need ${amountText} for a ${durationLabel} Sability Pro pass so I can keep running timed mocks and past questions for ${studyContext}. Once you send it, it activates right away and won't auto-renew.`;
+      closing = "Thank you so much Dad! 🙏";
+      break;
+    case "sibling":
+      opening = `${greeting}! Abeg help me run ${amountText} for Sability Pro (${durationLabel}). I'm grinding ${studyContext} right now and free mode keeps locking me out after 15 questions. I'll appreciate it loads.`;
+      closing = "You're the real MVP, thank you! 🙏";
+      break;
+    case "relative":
+      opening = `${greeting} ma/sir. I hope you're doing well! I'm preparing for ${studyContext} and Sability has been really helpful for past questions and timed mocks. Please could you help me get the ${durationLabel} Pro pass for ${amountText}? It's a one-time payment with no auto-debit.`;
+      closing = "Thank you so much, I really appreciate it! 🙏";
+      break;
+    default:
+      opening = `${greeting}! Please could you help me pay ${amountText} for a ${durationLabel} Sability Pro pass? I'm using it to practice for ${studyContext}, and it unlocks unlimited past questions, mocks, and ad-free study.`;
+      closing = "Thank you so much! 🙏";
+      break;
+  }
+
+  const parts: string[] = [opening];
+
+  if (transfer) {
+    const expiryNote = transfer.expiresClock
+      ? `Works until ${transfer.expiresClock} (one-time payment)`
+      : "One-time payment, expires in 30 minutes";
+    parts.push(
+      [
+        `Transfer exactly ${amountText} here:`,
+        `Bank: ${transfer.bankName}`,
+        `Account: ${transfer.accountNumber}`,
+        `Name: ${transfer.accountName}`,
+        expiryNote,
+      ].join("\n")
+    );
+  }
+
+  if (payUrl) {
+    parts.push(
+      transfer
+        ? `Or pay with card / get a fresh account here:\n${payUrl}`
+        : `You can pay securely here:\n${payUrl}`
+    );
+  }
+
+  parts.push(closing);
+  return parts.join("\n\n");
+}
+
 export function buildWhatsAppParentPayUrl(params?: {
   name?: string | null;
   trackLabel?: string | null;
   planLabel?: string | null;
   priceText?: string | null;
+  durationLabel?: string | null;
 }): string {
-  const rawTrack = (params?.trackLabel || "my exams").trim();
+  const shortTrack = cleanSchoolShortLabel(params?.trackLabel);
+  const rawTrack = (shortTrack || params?.trackLabel || "my exams").trim();
   const track = rawTrack.replace(/\s+prep$/i, "") || "my exams";
-  const plan = params?.planLabel?.trim() || "the 3-month Sability Pro pass";
-  const price = params?.priceText?.trim() ? ` (${params.priceText.trim()})` : "";
-  const text = `Good day! I've been using ${APP_NAME} to prepare for ${track}, and it's really helping me study. Please, could you help me get ${plan}${price}? It unlocks unlimited CBT mock exams, full explanations, and ad-free practice. Thank you so much! 🙏`;
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  const studyContext = /^my\s/i.test(track)
+    ? track
+    : /exam|test|jamb|waec|neco|utme/i.test(track)
+      ? `my ${track}`
+      : `my semester exams at ${track}`;
+  const amountText = params?.priceText?.trim() || "";
+  const duration = params?.durationLabel?.trim() || params?.planLabel?.trim() || "3-month";
+  const message = buildSponsorRequestMessage({
+    recipient: "anyone",
+    studyContext,
+    amountText: amountText || "my Sability Pro pass",
+    durationLabel: duration.replace(/^the\s+/i, "").replace(/\s+for\s+sability\s+pro$/i, ""),
+  });
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
 
 export function buildWhatsAppTransferDetailsUrl(params: {

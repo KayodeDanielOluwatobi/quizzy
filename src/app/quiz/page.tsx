@@ -18,7 +18,6 @@ import {
   Loading03Icon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
-import { buildWhatsAppParentPayUrl } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
 import { ChemText } from "@/components/ChemText";
 import { StreakFlameIcon } from "@/components/StreakFlameIcon";
@@ -705,20 +704,13 @@ function QuizWorkspace() {
               >
                 Unlock Sability Pro
               </button>
-              <a
-                href={buildWhatsAppParentPayUrl({
-                  name: profile?.preferred_name || null,
-                  trackLabel:
-                    profile?.study_track === "secondary"
-                      ? "JAMB / WAEC prep"
-                      : profile?.school || "my exams",
-                })}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block w-full rounded-full border border-hairline bg-paper py-2.5 text-xs font-bold text-ink"
+              <button
+                type="button"
+                onClick={() => router.push("/subscription?ask=1")}
+                className="block w-full rounded-full border border-hairline bg-paper py-2.5 text-xs font-bold text-ink transition-colors hover:bg-chip"
               >
                 Ask Parent / Sponsor on WhatsApp
-              </a>
+              </button>
               <button
                 type="button"
                 onClick={() => router.replace("/")}

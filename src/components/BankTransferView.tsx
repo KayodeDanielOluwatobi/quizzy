@@ -14,7 +14,6 @@ import {
   WhatsappIcon,
 } from "@hugeicons/core-free-icons";
 import { formatNgn, type BankTransferSession } from "@/lib/billing";
-import { buildWhatsAppTransferDetailsUrl } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
 
 interface BankTransferViewProps {
@@ -27,6 +26,7 @@ interface BankTransferViewProps {
   onConfirmed: (grantedUntil: string | null) => Promise<void>;
   onRegenerate: () => void;
   onUseCardInstead: () => void;
+  onAskSponsor: () => void;
 }
 
 function formatCountdown(secondsLeft: number): string {
@@ -34,16 +34,6 @@ function formatCountdown(secondsLeft: number): string {
   const mins = Math.floor(clamped / 60);
   const secs = clamped % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
-function formatClock(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }
 
 export function BankTransferView({
@@ -56,6 +46,7 @@ export function BankTransferView({
   onConfirmed,
   onRegenerate,
   onUseCardInstead,
+  onAskSponsor,
 }: BankTransferViewProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [copiedField, setCopiedField] = useState<"account" | "amount" | null>(
@@ -209,15 +200,6 @@ export function BankTransferView({
       })();
     }, 4000);
   };
-
-  const shareUrl = buildWhatsAppTransferDetailsUrl({
-    planLabel: `the ${transfer.planLabel} on Sability`,
-    amountText: formatNgn(transfer.amountNgn),
-    accountNumber: transfer.accountNumber,
-    bankName: transfer.bankName,
-    accountName: transfer.accountName,
-    expiresTimeText: formatClock(transfer.expiresAt),
-  });
 
   return (
     <motion.div
@@ -492,10 +474,12 @@ export function BankTransferView({
           </div>
 
           <div className="flex items-center justify-center gap-4 pt-0.5 text-xs font-bold">
-            <a
-              href={shareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("tap", hapticsOn);
+                onAskSponsor();
+              }}
               className="inline-flex items-center gap-1.5 text-ink hover:opacity-75"
             >
               <HugeiconsIcon
@@ -504,7 +488,7 @@ export function BankTransferView({
                 className="text-accent"
               />
               <span>Ask someone else to pay</span>
-            </a>
+            </button>
             <span className="text-hairline">|</span>
             <button
               type="button"
