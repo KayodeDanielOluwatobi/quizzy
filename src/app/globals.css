@@ -47,6 +47,7 @@ html[data-theme="light"] {
   --accent-on-dark: #FF6A2B;
   --on-accent-dark: #1C1B19;
   --streak-flame: color-mix(in srgb, var(--accent) 68%, var(--ink));
+  --streak-flame-on-dark: color-mix(in srgb, #FF6A2B 68%, #F5F5F7);
   --hero-dot-rgb: 255, 255, 255;
 
   --illus-ground: #E3E0DB;
@@ -280,6 +281,7 @@ html[data-accent="tangerine"] {
   --accent-glow: rgba(255, 106, 43, 0.42);
   --accent-on-dark: #FF6A2B;
   --on-accent-dark: #1C1B19;
+  --streak-flame-on-dark: color-mix(in srgb, #FF6A2B 68%, #F5F5F7);
   --hero-mesh-secondary: #E11D74;
 }
 
@@ -290,6 +292,7 @@ html[data-accent="cobalt"] {
   --accent-glow: rgba(37, 99, 235, 0.34);
   --accent-on-dark: #2563EB;
   --on-accent-dark: #FFFFFF;
+  --streak-flame-on-dark: color-mix(in srgb, #4F8CFF 68%, #F5F5F7);
   --hero-mesh-secondary: #06B6D4;
 }
 
@@ -300,6 +303,7 @@ html[data-accent="berry"] {
   --accent-glow: rgba(225, 29, 116, 0.34);
   --accent-on-dark: #E11D74;
   --on-accent-dark: #FFFFFF;
+  --streak-flame-on-dark: color-mix(in srgb, #F43F8E 68%, #F5F5F7);
   --hero-mesh-secondary: #7C3AED;
 }
 
@@ -310,6 +314,7 @@ html[data-accent="violet"] {
   --accent-glow: rgba(109, 40, 217, 0.34);
   --accent-on-dark: #A78BFA;
   --on-accent-dark: #14130F;
+  --streak-flame-on-dark: color-mix(in srgb, #A78BFA 68%, #F5F5F7);
   --hero-mesh-secondary: #EC4899;
 }
 
@@ -320,6 +325,7 @@ html[data-accent="sunflower"] {
   --accent-glow: rgba(245, 158, 11, 0.38);
   --accent-on-dark: #F59E0B;
   --on-accent-dark: #1C1B19;
+  --streak-flame-on-dark: color-mix(in srgb, #FBBF24 68%, #F5F5F7);
   --hero-mesh-secondary: #EA580C;
 }
 
@@ -330,6 +336,7 @@ html[data-accent="teal"] {
   --accent-glow: rgba(13, 148, 136, 0.34);
   --accent-on-dark: #0D9488;
   --on-accent-dark: #FFFFFF;
+  --streak-flame-on-dark: color-mix(in srgb, #2DD4BF 68%, #F5F5F7);
   --hero-mesh-secondary: #2563EB;
 }
 
@@ -340,6 +347,7 @@ html[data-accent="lime"] {
   --accent-glow: rgba(158, 240, 26, 0.42);
   --accent-on-dark: #B8FF2C;
   --on-accent-dark: #14130F;
+  --streak-flame-on-dark: color-mix(in srgb, #B8FF2C 68%, #F5F5F7);
   --hero-mesh-secondary: #10B981;
 }
 
@@ -350,6 +358,7 @@ html[data-accent="black"] {
   --accent-glow: rgba(28, 27, 25, 0.22);
   --accent-on-dark: #FFFFFF;
   --on-accent-dark: #1C1B19;
+  --streak-flame-on-dark: #F5F5F7;
   --hero-mesh-secondary: #94A3B8;
   --hero-mesh-primary-opacity: 0.16;
   --hero-mesh-secondary-opacity: 0.11;

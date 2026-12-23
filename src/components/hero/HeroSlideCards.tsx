@@ -403,6 +403,7 @@ export function StreakHeroCard({
             size={22}
             streakCount={streakCount}
             lit={dailyDone > 0}
+            onDark
           />
           <span className="leading-none">
             {priorityBadge || "Study streak"}

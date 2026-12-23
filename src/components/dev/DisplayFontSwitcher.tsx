@@ -18,7 +18,7 @@ const STORAGE_KEY = "quizzy_dev_display_font";
 const FONT_STYLESHEETS: { id: string; href: string }[] = [
   {
     id: "sability-dev-google-fonts",
-    href: "https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Gabarito:wght@500;600;700;800&family=Host+Grotesk:wght@500;600;700;800&family=Onest:wght@500;600;700;800&family=Schibsted+Grotesk:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@500;600;700;800&display=swap",
+    href: "https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Gabarito:wght@500;600;700;800&family=Host+Grotesk:wght@500;600;700;800&family=Onest:wght@500;600;700;800&family=Schibsted+Grotesk:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@500;600;700&display=swap",
   },
   {
     id: "sability-dev-fontshare-cabinet",
@@ -41,10 +41,29 @@ const FONT_STYLESHEETS: { id: string; href: string }[] = [
 interface DisplayFontPreset {
   id: string;
   label: string;
-  source: "Current" | "Fontshare" | "Google";
+  source: "Current" | "Local" | "Fontshare" | "Google";
   note: string;
   cssFamily: string | null;
 }
+
+const LOCAL_FONT_CSS = `
+@font-face {
+  font-family: 'PP Agrandir';
+  src: url('/fonts/PPAgrandir-Bold.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+body[data-dev-font="syne"] .font-display {
+  font-synthesis-weight: none;
+}
+body[data-dev-font="syne"] .font-display.font-extrabold,
+body[data-dev-font="syne"] .font-display .font-extrabold,
+body[data-dev-font="syne"] .font-display.font-black,
+body[data-dev-font="syne"] .font-display .font-black {
+  font-weight: 700;
+}
+`;
 
 const FONT_PRESETS: DisplayFontPreset[] = [
   {
@@ -53,6 +72,13 @@ const FONT_PRESETS: DisplayFontPreset[] = [
     source: "Current",
     note: "Expressive grotesque with inktraps",
     cssFamily: null,
+  },
+  {
+    id: "pp-agrandir",
+    label: "PP Agrandir",
+    source: "Local",
+    note: "Expressive studio grotesque (Bold test)",
+    cssFamily: "'PP Agrandir'",
   },
   {
     id: "cabinet-grotesk",
@@ -126,9 +152,9 @@ const FONT_PRESETS: DisplayFontPreset[] = [
   },
   {
     id: "syne",
-    label: "Syne",
+    label: "Syne (Bold 700)",
     source: "Google",
-    note: "Wide artistic avant-garde display",
+    note: "Sharp geometric display capped at 700",
     cssFamily: "'Syne'",
   },
 ];
@@ -172,6 +198,12 @@ export function DisplayFontSwitcher() {
   // Dynamically load alternate fonts only for the authorized account.
   useEffect(() => {
     if (!isAllowed || typeof document === "undefined") return;
+    if (!document.getElementById("sability-dev-local-fonts")) {
+      const style = document.createElement("style");
+      style.id = "sability-dev-local-fonts";
+      style.textContent = LOCAL_FONT_CSS;
+      document.head.appendChild(style);
+    }
     for (const sheet of FONT_STYLESHEETS) {
       if (document.getElementById(sheet.id)) continue;
       const link = document.createElement("link");
@@ -187,13 +219,16 @@ export function DisplayFontSwitcher() {
     if (typeof document === "undefined") return;
     if (!isAllowed || !activePreset.cssFamily) {
       document.body.style.removeProperty("--font-bricolage");
+      delete document.body.dataset.devFont;
       return;
     }
     document.body.style.setProperty("--font-bricolage", activePreset.cssFamily);
+    document.body.dataset.devFont = activePreset.id;
     return () => {
       document.body.style.removeProperty("--font-bricolage");
+      delete document.body.dataset.devFont;
     };
-  }, [isAllowed, activePreset.cssFamily]);
+  }, [isAllowed, activePreset.cssFamily, activePreset.id]);
 
   if (!isAllowed || typeof document === "undefined") {
     return null;
