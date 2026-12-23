@@ -126,7 +126,7 @@ export default function SubscriptionPage() {
         </div>
 
         {/* Features Card */}
-        <div className="mt-6 divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+        <div data-squircle className="mt-6 divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
           {PREMIUM_FEATURES.map((feat) => (
             <div key={feat} className="flex items-center gap-3 px-4 py-3.5">
               <span className="accent-transition flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent">
@@ -139,42 +139,44 @@ export default function SubscriptionPage() {
 
         {/* Plan Selector */}
         <div className="mt-6 space-y-3">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic("tap", hapticsOn);
-              setSelectedPlan("quarterly");
-              setStatusMessage(null);
-            }}
-            className={`relative w-full rounded-[18px] border p-4 text-left transition-colors ${
-              selectedPlan === "quarterly"
-                ? "border-ink bg-accent-tint"
-                : "border-hairline bg-surface-raised"
-            }`}
-          >
-            <span className="accent-transition absolute -top-2.5 right-4 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
+          <div className="relative">
+            <span className="accent-transition pointer-events-none absolute -top-2.5 right-4 z-30 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
               Recommended
             </span>
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-muted-ink">3 Months</p>
-                <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight text-ink">
-                  $2.50
-                </p>
-                <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
-                  for 3 months · Save 17%
-                </p>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("tap", hapticsOn);
+                setSelectedPlan("quarterly");
+                setStatusMessage(null);
+              }}
+              data-squircle className={`relative w-full rounded-[18px] border p-4 text-left transition-colors ${
+                selectedPlan === "quarterly"
+                  ? "border-ink bg-accent-tint"
+                  : "border-hairline bg-surface-raised"
+              }`}
+            >
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-muted-ink">3 Months</p>
+                  <p className="mt-1 font-display font-numeric text-[24px] font-extrabold leading-none tracking-tight text-ink">
+                    $2.50
+                  </p>
+                  <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
+                    for 3 months · Save 17%
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-display text-sm font-extrabold text-ink tabular-nums">
+                    {formatRoughNaira(2.5, usdNgnRate)}
+                  </p>
+                  <p className="mt-1 text-[11px] font-semibold text-muted-ink">
+                    Best for a semester
+                  </p>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="font-display text-sm font-extrabold text-ink tabular-nums">
-                  {formatRoughNaira(2.5, usdNgnRate)}
-                </p>
-                <p className="mt-1 text-[11px] font-semibold text-muted-ink">
-                  Best for a semester
-                </p>
-              </div>
-            </div>
-          </button>
+            </button>
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -184,14 +186,14 @@ export default function SubscriptionPage() {
                 setSelectedPlan("monthly");
                 setStatusMessage(null);
               }}
-              className={`rounded-[18px] border p-4 text-left transition-colors ${
+              data-squircle className={`rounded-[18px] border p-4 text-left transition-colors ${
                 selectedPlan === "monthly"
                   ? "border-ink bg-accent-tint"
                   : "border-hairline bg-surface-raised"
               }`}
             >
               <p className="text-xs font-semibold text-muted-ink">Monthly</p>
-              <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight text-ink">
+              <p className="mt-1 font-display font-numeric text-[24px] font-extrabold leading-none tracking-tight text-ink">
                 $1
               </p>
               <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
@@ -202,33 +204,35 @@ export default function SubscriptionPage() {
               </p>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("tap", hapticsOn);
-                setSelectedPlan("yearly");
-                setStatusMessage(null);
-              }}
-              className={`relative rounded-[18px] border p-4 text-left transition-colors ${
-                selectedPlan === "yearly"
-                  ? "border-ink bg-accent-tint"
-                  : "border-hairline bg-surface-raised"
-              }`}
-            >
-              <span className="accent-transition absolute -top-2.5 right-3 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
+            <div className="relative">
+              <span className="accent-transition pointer-events-none absolute -top-2.5 right-3 z-30 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
                 Save 33%
               </span>
-              <p className="text-xs font-semibold text-muted-ink">Yearly</p>
-              <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-tight text-ink">
-                $8
-              </p>
-              <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
-                per year
-              </p>
-              <p className="mt-1.5 font-display text-sm font-extrabold text-ink tabular-nums">
-                {formatRoughNaira(8, usdNgnRate)}
-              </p>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", hapticsOn);
+                  setSelectedPlan("yearly");
+                  setStatusMessage(null);
+                }}
+                data-squircle className={`relative w-full rounded-[18px] border p-4 text-left transition-colors ${
+                  selectedPlan === "yearly"
+                    ? "border-ink bg-accent-tint"
+                    : "border-hairline bg-surface-raised"
+                }`}
+              >
+                <p className="text-xs font-semibold text-muted-ink">Yearly</p>
+                <p className="mt-1 font-display font-numeric text-[24px] font-extrabold leading-none tracking-tight text-ink">
+                  $8
+                </p>
+                <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
+                  per year
+                </p>
+                <p className="mt-1.5 font-display text-sm font-extrabold text-ink tabular-nums">
+                  {formatRoughNaira(8, usdNgnRate)}
+                </p>
+              </button>
+            </div>
           </div>
         </div>
 

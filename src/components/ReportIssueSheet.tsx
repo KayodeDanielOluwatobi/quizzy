@@ -283,8 +283,9 @@ export function ReportIssueSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="report-issue-title"
-        className="custom-scrollbar max-h-[88dvh] w-full max-w-sm overflow-y-auto rounded-[26px] border border-hairline bg-surface-raised p-5 text-ink shadow-xl"
+        data-squircle className="w-full max-w-sm overflow-hidden rounded-[26px] border border-hairline bg-surface-raised text-ink shadow-xl"
       >
+        <div className="custom-scrollbar max-h-[88dvh] overflow-y-auto p-5">
         {submittedReceipt ? (
           <div className="py-2 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent text-on-accent shadow-xs">
@@ -522,6 +523,7 @@ export function ReportIssueSheet({
             )}
           </>
         )}
+        </div>
       </motion.div>
     </motion.div>,
     document.body

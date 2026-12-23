@@ -300,7 +300,7 @@ export function NotificationCenterSheet({
             {/* Content */}
             <div className="custom-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {showPrePrompt && (
-                <div className="rounded-[18px] border border-hairline bg-accent-tint/55 p-4">
+                <div data-squircle className="rounded-[18px] border border-hairline bg-accent-tint/55 p-4">
                   <p className="text-sm font-extrabold text-ink">
                     {pidginMode
                       ? "Make we alert you before streak cut?"
@@ -332,7 +332,7 @@ export function NotificationCenterSheet({
               )}
 
               {permission === "denied" && (
-                <div className="rounded-[16px] border border-hairline bg-surface-raised px-4 py-3 text-xs text-muted-ink">
+                <div data-squircle className="rounded-[16px] border border-hairline bg-surface-raised px-4 py-3 text-xs text-muted-ink">
                   Device alerts are turned off in your browser settings. Your
                   in-app inbox still keeps everything here.
                 </div>
@@ -370,7 +370,7 @@ export function NotificationCenterSheet({
                       key={item.id}
                       type="button"
                       onClick={() => handleItemClick(item)}
-                      className={`flex w-full items-start gap-3 rounded-[16px] border px-4 py-3 text-left transition-colors ${
+                      data-squircle className={`flex w-full items-start gap-3 rounded-[16px] border px-4 py-3 text-left transition-colors ${
                         isUnread
                           ? "border-ink/15 bg-surface-raised"
                           : "border-hairline/70 bg-surface/60"

@@ -258,7 +258,7 @@ export function RichLinkPreview({
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex items-center gap-3.5 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left transition-all hover:border-ink/25 active:scale-[0.99]"
+      data-squircle className="group flex items-center gap-3.5 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left transition-all hover:border-ink/25 active:scale-[0.99]"
     >
       <ProviderBadge
         key={url}

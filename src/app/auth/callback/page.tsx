@@ -55,7 +55,7 @@ export default function AuthCallbackPage() {
 
   return (
     <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-paper px-5 text-ink">
-      <div className="w-full max-w-sm rounded-[26px] border border-hairline bg-surface p-8 text-center shadow-sm">
+      <div data-squircle className="w-full max-w-sm rounded-[26px] border border-hairline bg-surface p-8 text-center shadow-sm">
         <div className="mb-6 flex justify-center">
           <BrandMark />
         </div>

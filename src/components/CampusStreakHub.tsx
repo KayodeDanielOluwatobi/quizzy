@@ -196,7 +196,7 @@ export function CampusStreakHub({
   };
 
   return (
-    <section className="space-y-4 rounded-[18px] border border-hairline bg-surface p-4">
+    <section data-squircle className="space-y-4 rounded-[18px] border border-hairline bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <HugeiconsIcon icon={UserGroupIcon} size={16} className="text-accent" />

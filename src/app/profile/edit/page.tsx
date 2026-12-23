@@ -431,7 +431,7 @@ export default function EditProfilePage() {
               </p>
             )}
 
-            <div className="rounded-[16px] bg-chip px-4 py-3.5 space-y-1">
+            <div data-squircle className="rounded-[16px] bg-chip px-4 py-3.5 space-y-1">
               <p className="text-[11px] font-semibold text-muted-ink">
                 Preview
               </p>
@@ -474,7 +474,7 @@ export default function EditProfilePage() {
                       triggerHaptic("tap", profile.haptics_enabled);
                       setDraftTrack(option.id);
                     }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3 text-left transition-colors active:scale-[0.99] ${
+                    data-squircle className={`flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3 text-left transition-colors active:scale-[0.99] ${
                       active
                         ? "border-accent bg-accent-tint/70 text-ink"
                         : "border-hairline bg-surface-raised text-ink hover:border-ink/25"
@@ -509,7 +509,7 @@ export default function EditProfilePage() {
             <p className="text-xs font-semibold text-muted-ink">Your studies</p>
 
             {studyTrack === "university" && (
-              <div className="divide-y divide-hairline overflow-hidden rounded-[18px] border border-hairline bg-surface-raised">
+              <div data-squircle className="divide-y divide-hairline overflow-hidden rounded-[18px] border border-hairline bg-surface-raised">
                 <button
                   type="button"
                   onClick={() => {
@@ -582,7 +582,7 @@ export default function EditProfilePage() {
             )}
 
             {studyTrack === "secondary" && (
-              <div className="space-y-3 rounded-[18px] border border-hairline bg-surface-raised p-4">
+              <div data-squircle className="space-y-3 rounded-[18px] border border-hairline bg-surface-raised p-4">
                 <div className="space-y-2">
                   <p className="text-[11px] font-semibold text-muted-ink">
                     Target exams
@@ -674,7 +674,7 @@ export default function EditProfilePage() {
             )}
 
             {studyTrack === "scholarship" && (
-              <div className="space-y-2 rounded-[18px] border border-hairline bg-surface-raised p-4">
+              <div data-squircle className="space-y-2 rounded-[18px] border border-hairline bg-surface-raised p-4">
                 <p className="text-[11px] font-semibold text-muted-ink">
                   Target test / scholarship
                 </p>

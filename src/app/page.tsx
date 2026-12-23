@@ -778,7 +778,7 @@ export default function HomePage() {
     return (
       <div
         key={course.code}
-        className="flex items-center justify-between gap-3 rounded-[16px] border border-hairline bg-surface p-3.5 transition-all hover:border-ink/25"
+        data-squircle className="flex items-center justify-between gap-3 rounded-[16px] border border-hairline bg-surface p-3.5 transition-all hover:border-ink/25"
       >
         <button
           type="button"
@@ -1040,7 +1040,7 @@ export default function HomePage() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") launchQuiz(continueCourse, "tutor", 45);
                 }}
-                className="flex cursor-pointer items-center justify-between gap-4 rounded-[18px] border border-hairline bg-surface p-4 shadow-xs"
+                data-squircle className="flex cursor-pointer items-center justify-between gap-4 rounded-[18px] border border-hairline bg-surface p-4 shadow-xs"
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-muted-ink">
@@ -1093,7 +1093,7 @@ export default function HomePage() {
                   ))}
                 </div>
               ) : courses.length === 0 ? (
-                <div className="rounded-[18px] border border-hairline bg-surface p-5 text-center">
+                <div data-squircle className="rounded-[18px] border border-hairline bg-surface p-5 text-center">
                   <p className="font-display text-sm font-extrabold text-ink">
                     No courses yet for {profile.department}
                   </p>
@@ -1117,7 +1117,7 @@ export default function HomePage() {
                         key={course.code}
                         type="button"
                         onClick={() => openCourseLauncher(course)}
-                        className="flex w-[196px] shrink-0 snap-start flex-col justify-between gap-3 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left shadow-xs transition-colors hover:border-ink/25 active:scale-[0.98]"
+                        data-squircle className="flex w-[196px] shrink-0 snap-start flex-col justify-between gap-3 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left shadow-xs transition-colors hover:border-ink/25 active:scale-[0.98]"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <CourseIcon
@@ -1173,7 +1173,7 @@ export default function HomePage() {
                     triggerHaptic("tap", profile.haptics_enabled);
                     router.push("/jamb-mock");
                   }}
-                  className="flex items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
+                  data-squircle className="flex items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
                 >
                   <div className="min-w-0">
                     <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
@@ -1207,7 +1207,7 @@ export default function HomePage() {
               </p>
             </div>
             {courses.length === 0 ? (
-              <div className="rounded-[18px] border border-hairline bg-surface p-6 text-center">
+              <div data-squircle className="rounded-[18px] border border-hairline bg-surface p-6 text-center">
                 <p className="font-display text-base font-extrabold text-ink">
                   No courses listed for {profile.department} yet
                 </p>
@@ -1258,7 +1258,7 @@ export default function HomePage() {
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
+              <div data-squircle className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
                 <p className="font-display text-2xl font-extrabold tabular-nums text-ink">
                   {profile.xp}
                 </p>
@@ -1266,7 +1266,7 @@ export default function HomePage() {
                   Total XP
                 </p>
               </div>
-              <div className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
+              <div data-squircle className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
                 <p className="font-display text-2xl font-extrabold tabular-nums text-accent">
                   {profile.streak_count}
                 </p>
@@ -1277,7 +1277,7 @@ export default function HomePage() {
                   Best: {Math.max(profile.longest_streak || 0, profile.streak_count)}d
                 </p>
               </div>
-              <div className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
+              <div data-squircle className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
                 <p className="font-display text-2xl font-extrabold tabular-nums text-ink">
                   {dailyDone}/{dailyGoal}
                 </p>
@@ -1288,7 +1288,7 @@ export default function HomePage() {
             </div>
 
             {/* Growth Overview */}
-            <div className="space-y-4 rounded-[18px] border border-hairline bg-surface p-4">
+            <div data-squircle className="space-y-4 rounded-[18px] border border-hairline bg-surface p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-muted-ink">
                   Growth overview
@@ -1398,7 +1398,7 @@ export default function HomePage() {
               );
               const tier = getStreakTier(profile.streak_count, isLitToday);
               return (
-                <div className="flex items-center justify-between gap-3 rounded-[16px] border border-hairline bg-surface px-4 py-3">
+                <div data-squircle className="flex items-center justify-between gap-3 rounded-[16px] border border-hairline bg-surface px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <StreakFlameIcon
                       size={26}
@@ -1482,7 +1482,7 @@ export default function HomePage() {
             />
 
             {/* Finished Quizzes History */}
-            <div className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
+            <div data-squircle className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-muted-ink">
                   Finished quizzes
@@ -1545,7 +1545,7 @@ export default function HomePage() {
               )}
             </div>
 
-            <div className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
+            <div data-squircle className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted-ink">
                 Topic accuracy
               </h3>
@@ -1628,7 +1628,7 @@ export default function HomePage() {
 
             {/* 3 Stat Cards */}
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
+              <div data-squircle className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
                 <p className="font-display text-[22px] font-extrabold tabular-nums text-ink">
                   {profile.streak_count}
                 </p>
@@ -1636,7 +1636,7 @@ export default function HomePage() {
                   day streak
                 </p>
               </div>
-              <div className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
+              <div data-squircle className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
                 <p className="font-display text-[22px] font-extrabold tabular-nums text-ink">
                   {profile.xp.toLocaleString()}
                 </p>
@@ -1644,7 +1644,7 @@ export default function HomePage() {
                   XP
                 </p>
               </div>
-              <div className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
+              <div data-squircle className="rounded-[16px] border border-hairline bg-surface-raised p-3.5 text-center">
                 <p className="font-display text-[22px] font-extrabold tabular-nums text-ink">
                   {growthSummary.avgAccuracy}%
                 </p>
@@ -1655,7 +1655,7 @@ export default function HomePage() {
             </div>
 
             {/* Grouped Navigation List */}
-            <div className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+            <div data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
               <button
                 type="button"
                 onClick={() => {
@@ -1757,7 +1757,7 @@ export default function HomePage() {
                 triggerHaptic("tap", profile.haptics_enabled);
                 router.push("/subscription");
               }}
-              className="relative w-full overflow-hidden rounded-[24px] bg-card-strong p-5 text-left text-[#F4F1EC] shadow-lg transition-transform active:scale-[0.98]"
+              data-squircle className="relative w-full overflow-hidden rounded-[24px] bg-card-strong p-5 text-left text-[#F4F1EC] shadow-lg transition-transform active:scale-[0.98]"
             >
               <span
                 aria-hidden="true"
@@ -1934,7 +1934,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setModeChoice("tutor")}
-                  className={`flex w-full items-start gap-3 rounded-[16px] border p-4 text-left transition-all ${
+                  data-squircle className={`flex w-full items-start gap-3 rounded-[16px] border p-4 text-left transition-all ${
                     modeChoice === "tutor"
                       ? "border-ink bg-accent-tint"
                       : "border-hairline bg-surface"
@@ -1959,7 +1959,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setModeChoice("exam")}
-                  className={`flex w-full items-start gap-3 rounded-[16px] border p-4 text-left transition-all ${
+                  data-squircle className={`flex w-full items-start gap-3 rounded-[16px] border p-4 text-left transition-all ${
                     modeChoice === "exam"
                       ? "border-ink bg-accent-tint"
                       : "border-hairline bg-surface"

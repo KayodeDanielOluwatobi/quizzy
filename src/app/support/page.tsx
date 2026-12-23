@@ -34,7 +34,7 @@ export default function SupportPage() {
           </p>
         </header>
 
-        <section className="rounded-[24px] border border-hairline bg-surface-raised p-6 space-y-4">
+        <section data-squircle className="rounded-[24px] border border-hairline bg-surface-raised p-6 space-y-4">
           <h2 className="font-display text-lg font-extrabold text-ink">
             Direct Contact
           </h2>
@@ -53,7 +53,7 @@ export default function SupportPage() {
           </a>
         </section>
 
-        <section className="rounded-[24px] border border-hairline bg-surface-raised p-6 space-y-3">
+        <section data-squircle className="rounded-[24px] border border-hairline bg-surface-raised p-6 space-y-3">
           <h2 className="font-display text-lg font-extrabold text-ink">
             Account &amp; Data Deletion
           </h2>
@@ -77,7 +77,7 @@ export default function SupportPage() {
           </ol>
         </section>
 
-        <section className="rounded-[24px] border border-hairline bg-surface-raised p-6 space-y-2.5 text-sm">
+        <section data-squircle className="rounded-[24px] border border-hairline bg-surface-raised p-6 space-y-2.5 text-sm">
           <h2 className="font-display text-lg font-extrabold text-ink">
             Quick Answers
           </h2>

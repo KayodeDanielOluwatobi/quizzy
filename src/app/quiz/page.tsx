@@ -164,7 +164,7 @@ function QuizWorkspace() {
   if (loadError || !question || !activeItem) {
     return (
       <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-paper px-5 text-ink">
-        <div className="w-full max-w-sm rounded-[26px] border border-hairline bg-surface p-7 text-center">
+        <div data-squircle className="w-full max-w-sm rounded-[26px] border border-hairline bg-surface p-7 text-center">
           <HugeiconsIcon
             icon={Alert02Icon}
             size={28}
@@ -437,7 +437,7 @@ function QuizWorkspace() {
               <button
                 type="button"
                 onClick={() => setShowSourceSheet(true)}
-                className="inline-flex max-w-full items-center gap-2 rounded-[16px] bg-chip px-3.5 py-2 text-left text-xs leading-snug font-semibold text-ink transition-transform active:scale-95"
+                data-squircle className="inline-flex max-w-full items-center gap-2 rounded-[16px] bg-chip px-3.5 py-2 text-left text-xs leading-snug font-semibold text-ink transition-transform active:scale-95"
               >
                 <HugeiconsIcon
                   icon={Note01Icon}
@@ -685,7 +685,7 @@ function QuizWorkspace() {
               exit={{ scale: 0.94, opacity: 0 }}
               role="dialog"
               aria-modal="true"
-              className="w-full max-w-sm space-y-3 rounded-[26px] border border-hairline bg-surface-raised p-6 text-center text-ink shadow-2xl"
+              data-squircle className="w-full max-w-sm space-y-3 rounded-[26px] border border-hairline bg-surface-raised p-6 text-center text-ink shadow-2xl"
             >
               <span className="inline-block rounded-full bg-accent-tint px-3 py-1 text-[11px] font-extrabold text-ink">
                 15 / 15 free questions done today

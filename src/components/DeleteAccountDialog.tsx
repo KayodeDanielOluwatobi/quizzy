@@ -102,8 +102,9 @@ export function DeleteAccountDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-account-title"
-        className="custom-scrollbar max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-[26px] border border-hairline bg-surface-raised p-6 text-ink shadow-xl"
+        data-squircle className="w-full max-w-sm overflow-hidden rounded-[26px] border border-hairline bg-surface-raised text-ink shadow-xl"
       >
+        <div className="custom-scrollbar max-h-[90dvh] overflow-y-auto p-6">
         <AnimatePresence mode="wait" initial={false}>
           {step === "reason" ? (
             <motion.div
@@ -298,6 +299,7 @@ export function DeleteAccountDialog({
             </motion.div>
           )}
         </AnimatePresence>
+        </div>
       </motion.div>
     </motion.div>
   );

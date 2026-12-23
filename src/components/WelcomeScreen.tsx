@@ -739,7 +739,7 @@ export function WelcomeScreen() {
             <motion.div
               animate={{ height: authCardHeight }}
               transition={AUTH_TRANSITION}
-              className="overflow-hidden rounded-[28px] border border-hairline bg-surface-raised shadow-xs"
+              data-squircle className="overflow-hidden rounded-[28px] border border-hairline bg-surface-raised shadow-xs"
             >
               <div ref={authCardContentRef} className="p-5 sm:p-6">
               {(mode === "signup" || mode === "signin") && (

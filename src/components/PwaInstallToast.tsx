@@ -137,9 +137,9 @@ export function PwaInstallToast({ hapticsEnabled }: PwaInstallToastProps) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 14, scale: 0.97 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed bottom-22 left-1/2 z-40 w-[calc(100%-2rem)] max-w-[380px] -translate-x-1/2"
+          className="fixed bottom-22 left-1/2 z-40 w-[calc(100%-2rem)] max-w-[380px] -translate-x-1/2 drop-shadow-lg"
         >
-          <div className="flex items-center gap-3 rounded-[20px] border border-hairline bg-surface-raised p-3.5 text-ink shadow-lg">
+          <div data-squircle className="flex items-center gap-3 rounded-[20px] border border-hairline bg-surface-raised p-3.5 text-ink shadow-lg">
             <BrandMark size="sm" />
 
             <div className="min-w-0 flex-1">

@@ -220,7 +220,7 @@ export default function FaqPage() {
             return (
               <div
                 key={item.id}
-                className="overflow-hidden rounded-[20px] border border-hairline bg-surface-raised"
+                data-squircle className="overflow-hidden rounded-[20px] border border-hairline bg-surface-raised"
               >
                 <button
                   type="button"
@@ -264,7 +264,7 @@ export default function FaqPage() {
           })}
 
           {filteredItems.length === 0 && (
-            <div className="rounded-[20px] border border-hairline bg-surface-raised px-5 py-8 text-center">
+            <div data-squircle className="rounded-[20px] border border-hairline bg-surface-raised px-5 py-8 text-center">
               <p className="text-sm font-bold text-ink">No matching answers</p>
               <p className="mt-1 text-xs text-muted-ink">
                 Try a different keyword or ask us directly on WhatsApp below.
@@ -274,7 +274,7 @@ export default function FaqPage() {
         </div>
 
         {/* Contact CTA */}
-        <section className="space-y-3 rounded-[24px] border border-hairline bg-surface-raised p-6">
+        <section data-squircle className="space-y-3 rounded-[24px] border border-hairline bg-surface-raised p-6">
           <h2 className="font-display text-lg font-extrabold text-ink">
             Still have a question?
           </h2>

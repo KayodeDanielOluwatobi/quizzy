@@ -573,7 +573,7 @@ export default function OnboardingPage() {
                           triggerHaptic("tap", true);
                           setDraftTrack(track.id);
                         }}
-                        className={`flex w-full items-center justify-between gap-3 rounded-[20px] bg-surface-raised p-4 text-left shadow-xs transition-all active:scale-[0.99] ${
+                        data-squircle className={`flex w-full items-center justify-between gap-3 rounded-[20px] bg-surface-raised p-4 text-left shadow-xs transition-all active:scale-[0.99] ${
                           active
                             ? "border-2 border-ink"
                             : "border border-hairline hover:border-ink/30"
@@ -619,7 +619,7 @@ export default function OnboardingPage() {
                           triggerHaptic("tap", true);
                           setPickerModal("school");
                         }}
-                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink shadow-xs transition-colors hover:border-ink/30"
+                        data-squircle className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink shadow-xs transition-colors hover:border-ink/30"
                       >
                         <span className="truncate pr-2">{school}</span>
                         <HugeiconsIcon
@@ -640,7 +640,7 @@ export default function OnboardingPage() {
                           triggerHaptic("tap", true);
                           setPickerModal("department");
                         }}
-                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink shadow-xs transition-colors hover:border-ink/30"
+                        data-squircle className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 pr-4 pl-4 text-left text-sm font-semibold text-ink shadow-xs transition-colors hover:border-ink/30"
                       >
                         <span className="truncate pr-2">{department}</span>
                         <HugeiconsIcon
@@ -701,7 +701,7 @@ export default function OnboardingPage() {
                           triggerHaptic("tap", true);
                           setPickerModal("state");
                         }}
-                        className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 px-4 text-left text-sm font-semibold shadow-xs transition-colors hover:border-ink/30"
+                        data-squircle className="relative flex w-full items-center justify-between rounded-[16px] border border-hairline bg-surface-raised py-3.5 px-4 text-left text-sm font-semibold shadow-xs transition-colors hover:border-ink/30"
                       >
                         <span
                           className={`truncate pr-2 ${
@@ -852,7 +852,7 @@ export default function OnboardingPage() {
                           </div>
 
                           {isJambOnly && (
-                            <div className="flex items-center justify-between rounded-[16px] border border-hairline bg-surface-raised px-4 py-3 shadow-xs">
+                            <div data-squircle className="flex items-center justify-between rounded-[16px] border border-hairline bg-surface-raised px-4 py-3 shadow-xs">
                               <div className="flex items-center gap-2.5">
                                 <svg
                                   width="14"
@@ -1148,7 +1148,7 @@ export default function OnboardingPage() {
               </div>
 
               <div className="space-y-3.5 pt-2">
-                <div className="rounded-[18px] border border-hairline bg-surface p-5">
+                <div data-squircle className="rounded-[18px] border border-hairline bg-surface p-5">
                   <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-accent-tint text-ink accent-transition">
                     <HugeiconsIcon icon={SparklesIcon} size={20} />
                   </div>
@@ -1161,7 +1161,7 @@ export default function OnboardingPage() {
                   </p>
                 </div>
 
-                <div className="rounded-[18px] border border-hairline bg-surface p-5">
+                <div data-squircle className="rounded-[18px] border border-hairline bg-surface p-5">
                   <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-accent-tint text-ink accent-transition">
                     <HugeiconsIcon icon={Layers01Icon} size={20} />
                   </div>
@@ -1174,7 +1174,7 @@ export default function OnboardingPage() {
                   </p>
                 </div>
 
-                <div className="rounded-[18px] border border-hairline bg-surface p-5">
+                <div data-squircle className="rounded-[18px] border border-hairline bg-surface p-5">
                   <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-accent-tint text-ink accent-transition">
                     <HugeiconsIcon icon={Note01Icon} size={20} />
                   </div>
@@ -1210,7 +1210,7 @@ export default function OnboardingPage() {
                     damping: 28,
                     mass: 0.75,
                   }}
-                  className="overflow-hidden rounded-[26px] border border-hairline bg-surface shadow-xs"
+                  data-squircle className="overflow-hidden rounded-[26px] border border-hairline bg-surface shadow-xs"
                 >
                   <div ref={welcomeCardContentRef} className="p-6">
                     <p className="font-display text-[22px] font-extrabold leading-snug tracking-tight text-ink">
@@ -1241,7 +1241,7 @@ export default function OnboardingPage() {
                   <motion.div
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="rounded-[22px] border border-hairline bg-surface p-4.5 shadow-xs"
+                    data-squircle className="rounded-[22px] border border-hairline bg-surface p-4.5 shadow-xs"
                   >
                     <p className="text-xs font-bold uppercase tracking-wider text-muted-ink">
                       Ready for you
@@ -1326,7 +1326,7 @@ export default function OnboardingPage() {
                 Go Pro whenever you want unlimited drilling and ad-free focus.
               </p>
 
-              <div className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+              <div data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
                 {[
                   studyTrack === "secondary"
                     ? "Unlimited 4-subject JAMB /400 CBT mocks"
@@ -1358,7 +1358,7 @@ export default function OnboardingPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedOnboardingPlan("quarterly")}
-                        className={`w-full rounded-[20px] border p-4 text-left transition-colors ${
+                        data-squircle className={`w-full rounded-[20px] border p-4 text-left transition-colors ${
                           isQuarter
                             ? "border-ink bg-accent-tint/70"
                             : "border-hairline bg-surface-raised"
@@ -1369,7 +1369,7 @@ export default function OnboardingPage() {
                             <span className="inline-block rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold text-on-accent">
                               3-Month Pass · Best Value
                             </span>
-                            <p className="mt-1.5 font-display text-3xl font-extrabold leading-none text-ink">
+                            <p className="mt-1.5 font-display font-numeric text-2xl font-extrabold leading-none text-ink">
                               $2.50
                             </p>
                           </div>
@@ -1387,7 +1387,7 @@ export default function OnboardingPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedOnboardingPlan("monthly")}
-                        className={`w-full rounded-[20px] border p-4 text-left transition-colors ${
+                        data-squircle className={`w-full rounded-[20px] border p-4 text-left transition-colors ${
                           !isQuarter
                             ? "border-ink bg-accent-tint/70"
                             : "border-hairline bg-surface-raised"
@@ -1398,7 +1398,7 @@ export default function OnboardingPage() {
                             <span className="inline-block rounded-full bg-chip px-2 py-0.5 text-[10px] font-extrabold text-ink">
                               1-Month Pass
                             </span>
-                            <p className="mt-1.5 font-display text-3xl font-extrabold leading-none text-ink">
+                            <p className="mt-1.5 font-display font-numeric text-2xl font-extrabold leading-none text-ink">
                               $1
                             </p>
                           </div>

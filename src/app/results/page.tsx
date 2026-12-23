@@ -303,7 +303,7 @@ function ResultsContent() {
 
         {/* Three Stat Cards */}
         <section className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
+          <div data-squircle className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
             <p className="font-display text-xl font-extrabold tabular-nums text-ink">
               +{xpEarned}
             </p>
@@ -311,7 +311,7 @@ function ResultsContent() {
               XP earned
             </p>
           </div>
-          <div className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
+          <div data-squircle className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
             <p className="font-display text-xl font-extrabold tabular-nums text-ink">
               {streakCount}
             </p>
@@ -319,7 +319,7 @@ function ResultsContent() {
               day streak
             </p>
           </div>
-          <div className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
+          <div data-squircle className="rounded-[16px] border border-hairline bg-surface p-3.5 text-center">
             <p className="font-display text-xl font-extrabold tabular-nums text-ink">
               {timeTakenText}
             </p>
@@ -335,7 +335,7 @@ function ResultsContent() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted-ink">
               By topic
             </h3>
-            <div className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
+            <div data-squircle className="space-y-3 rounded-[18px] border border-hairline bg-surface p-4">
               {topicBars.map((topic) => (
                 <div key={topic.title} className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
@@ -407,7 +407,7 @@ function ResultsContent() {
               {flatItems.map(({ idx, sectionTitle, q, ans, res }) => (
                 <div
                   key={idx}
-                  className={`rounded-[16px] border p-4 ${
+                  data-squircle className={`rounded-[16px] border p-4 ${
                     res.isFullyCorrect
                       ? "border-ink/25 bg-surface"
                       : "border-danger/35 bg-danger-tint/45"

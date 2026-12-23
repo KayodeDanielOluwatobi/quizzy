@@ -77,7 +77,7 @@ export default function SettingsPage() {
   if (accountDeleted) {
     return (
       <main className="flex min-h-[100dvh] items-center justify-center bg-paper px-6 text-ink">
-        <div className="w-full max-w-sm rounded-[24px] border border-hairline bg-surface-raised p-6 text-center">
+        <div data-squircle className="w-full max-w-sm rounded-[24px] border border-hairline bg-surface-raised p-6 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent text-on-accent">
             <HugeiconsIcon icon={Tick02Icon} size={22} />
           </div>
@@ -177,7 +177,7 @@ export default function SettingsPage() {
 
         <div className="mt-6 space-y-5">
           {/* Card 1: Theme & Accent color */}
-          <section className="space-y-4 rounded-[20px] border border-hairline bg-surface-raised p-4">
+          <section data-squircle className="space-y-4 rounded-[20px] border border-hairline bg-surface-raised p-4">
             <div className="space-y-2">
               <p className="text-xs font-semibold text-muted-ink">Theme</p>
               <div className="grid grid-cols-3 rounded-full bg-chip p-1">
@@ -252,7 +252,7 @@ export default function SettingsPage() {
           </section>
 
           {/* Card 2: Feedback and feel */}
-          <section className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+          <section data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
             <div className="flex items-center justify-between gap-3 p-4">
               <div>
                 <p className="text-sm font-bold text-ink">Pidgin mode</p>
@@ -384,7 +384,7 @@ export default function SettingsPage() {
           </section>
 
           {/* Card 3: Legal & Support */}
-          <section className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+          <section data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
             <Link
               href="/faq"
               onClick={() => triggerHaptic("tap", profile.haptics_enabled)}
@@ -445,7 +445,7 @@ export default function SettingsPage() {
           </section>
 
           {/* Card 4: Account */}
-          <section className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+          <section data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
             <button
               type="button"
               onClick={() => {
@@ -517,7 +517,7 @@ export default function SettingsPage() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="signout-dialog-title"
-              className="w-full max-w-sm rounded-[26px] border border-hairline bg-surface-raised p-5 text-ink shadow-xl"
+              data-squircle className="w-full max-w-sm rounded-[26px] border border-hairline bg-surface-raised p-5 text-ink shadow-xl"
             >
               <h2
                 id="signout-dialog-title"

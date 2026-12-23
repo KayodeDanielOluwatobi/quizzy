@@ -234,7 +234,7 @@ export function SearchableSelectSheet({
                     key={opt.value}
                     type="button"
                     onClick={() => handlePick(opt.value)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3 text-left transition-colors ${
+                    data-squircle className={`flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3 text-left transition-colors ${
                       active
                         ? "border-ink/15 bg-accent-tint/70 font-extrabold text-ink"
                         : "border-transparent bg-surface font-semibold text-ink hover:border-hairline hover:bg-chip/40"
@@ -272,7 +272,7 @@ export function SearchableSelectSheet({
                 <button
                   type="button"
                   onClick={() => handlePick(trimmedQuery)}
-                  className="accent-transition mt-1 flex w-full items-center justify-between gap-3 rounded-[16px] border border-dashed border-ink/25 bg-accent-tint/45 px-4 py-3 text-left text-sm font-bold text-ink"
+                  data-squircle className="accent-transition mt-1 flex w-full items-center justify-between gap-3 rounded-[16px] border border-dashed border-ink/25 bg-accent-tint/45 px-4 py-3 text-left text-sm font-bold text-ink"
                 >
                   <span className="truncate">
                     Use &ldquo;{trimmedQuery}&rdquo;

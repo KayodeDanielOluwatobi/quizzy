@@ -9,7 +9,7 @@ export function FutaIllustration({ isFuta = true }: { isFuta?: boolean }) {
       initial={{ opacity: 0, y: 12, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: "spring", stiffness: 260, damping: 26 }}
-      className="relative w-full overflow-hidden rounded-[24px] border border-hairline bg-[#F4F1EA] shadow-xs aspect-[4/3]"
+      data-squircle className="relative w-full overflow-hidden rounded-[24px] border border-hairline bg-[#F4F1EA] shadow-xs aspect-[4/3]"
     >
       <Image
         src="/illustrations/futa-gate.webp"

@@ -327,7 +327,7 @@ function StudyTopicContent() {
 
         <div className="mt-5 space-y-6">
           {/* Question Context Pill Card */}
-          <div className="rounded-[18px] border border-hairline bg-surface-raised p-4">
+          <div data-squircle className="rounded-[18px] border border-hairline bg-surface-raised p-4">
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted-ink">
               Focused question
             </p>
@@ -379,7 +379,7 @@ function StudyTopicContent() {
                 {citedSources.map((src, idx) => (
                   <div
                     key={`src-cite-${idx}`}
-                    className="rounded-[16px] border border-hairline bg-surface-raised p-3.5"
+                    data-squircle className="rounded-[16px] border border-hairline bg-surface-raised p-3.5"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="accent-transition rounded-full bg-accent-tint px-2.5 py-0.5 text-[10px] font-bold text-ink">
@@ -443,7 +443,7 @@ function StudyTopicContent() {
             </div>
 
             {loadingOverview ? (
-              <div className="space-y-3 rounded-[20px] border border-hairline bg-surface-raised p-5">
+              <div data-squircle className="space-y-3 rounded-[20px] border border-hairline bg-surface-raised p-5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-muted-ink">
                   <HugeiconsIcon
                     icon={Loading03Icon}
@@ -477,14 +477,14 @@ function StudyTopicContent() {
                 transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
                 className="space-y-4"
               >
-                <div className="rounded-[22px] border border-hairline bg-surface-raised p-5 space-y-5">
+                <div data-squircle className="rounded-[22px] border border-hairline bg-surface-raised p-5 space-y-5">
                   <h3 className="font-display text-xl font-extrabold leading-snug text-ink">
                     <ChemText text={overview.title} />
                   </h3>
 
                   {/* Prerequisites: What you need to know first */}
                   {overview.prerequisites.length > 0 && (
-                    <div className="space-y-2.5 rounded-[16px] bg-accent-tint/45 p-4">
+                    <div data-squircle className="space-y-2.5 rounded-[16px] bg-accent-tint/45 p-4">
                       <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink">
                         Before you dive in
                       </p>
@@ -550,7 +550,7 @@ function StudyTopicContent() {
                         setZoomed(false);
                         setViewerIndex(0);
                       }}
-                      className="block w-full overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
+                      data-squircle className="block w-full overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
                     >
                       <div className="flex max-h-60 items-center justify-center bg-white p-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -592,7 +592,7 @@ function StudyTopicContent() {
                               setZoomed(false);
                               setViewerIndex(idx);
                             }}
-                            className="w-[250px] shrink-0 snap-start overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
+                            data-squircle className="w-[250px] shrink-0 snap-start overflow-hidden rounded-[18px] border border-hairline bg-white text-left transition-transform active:scale-[0.99]"
                           >
                             <div className="flex h-44 items-center justify-center bg-white p-2.5">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -621,7 +621,7 @@ function StudyTopicContent() {
 
                   {/* Analogy */}
                   {overview.analogy && (
-                    <div className="rounded-[16px] border border-hairline bg-paper p-4">
+                    <div data-squircle className="rounded-[16px] border border-hairline bg-paper p-4">
                       <div className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
                         <HugeiconsIcon
                           icon={Idea01Icon}

@@ -198,7 +198,7 @@ export function ExamCalendarSheet({
         role="dialog"
         aria-modal="true"
         aria-label="Add exam to calendar"
-        className="w-full max-w-sm rounded-[28px] border border-hairline bg-paper p-5 text-ink shadow-xl"
+        data-squircle className="w-full max-w-sm rounded-[28px] border border-hairline bg-paper p-5 text-ink shadow-xl"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
@@ -274,7 +274,7 @@ export function ExamCalendarSheet({
 
         {/* Daily Study Reminder Toggle */}
         {daysLeft >= 1 && (
-          <div className="mt-4 rounded-[18px] border border-hairline bg-surface p-3.5">
+          <div data-squircle className="mt-4 rounded-[18px] border border-hairline bg-surface p-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-extrabold text-ink">

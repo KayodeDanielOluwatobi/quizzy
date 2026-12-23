@@ -38,7 +38,7 @@ export function QuestionCard({
       aria-label="Live question"
       animate={urgent && !reduceMotion ? { scale: [1, 1.008, 1] } : { scale: 1 }}
       transition={urgent ? { duration: 1, repeat: Infinity } : { duration: 0.2 }}
-      className={`overflow-hidden rounded-[22px] border-2 bg-surface-raised ${urgent ? "border-danger" : "border-accent/45"}`}
+      data-squircle className={`overflow-hidden rounded-[22px] border-2 bg-surface-raised ${urgent ? "border-danger" : "border-accent/45"}`}
     >
       {winner && (
         <motion.p

@@ -28,7 +28,7 @@ export default function TermsPage() {
           </p>
         </header>
 
-        <div className="space-y-5 rounded-[24px] border border-hairline bg-surface-raised p-6 text-sm leading-relaxed text-ink">
+        <div data-squircle className="space-y-5 rounded-[24px] border border-hairline bg-surface-raised p-6 text-sm leading-relaxed text-ink">
           <section className="space-y-1.5">
             <h2 className="font-display text-base font-extrabold">
               1. Acceptance of Terms

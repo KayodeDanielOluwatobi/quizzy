@@ -160,7 +160,7 @@ export function CourseWishlistComposer({
       <motion.div
         initial={{ opacity: 0, y: 10, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        className="rounded-[22px] border border-hairline bg-surface p-5 text-center shadow-xs"
+        data-squircle className="rounded-[22px] border border-hairline bg-surface p-5 text-center shadow-xs"
       >
         <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent">
           <HugeiconsIcon icon={Tick02Icon} size={18} />
@@ -184,7 +184,7 @@ export function CourseWishlistComposer({
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className="space-y-4 rounded-[22px] border border-hairline bg-surface p-4.5 shadow-xs"
+      data-squircle className="space-y-4 rounded-[22px] border border-hairline bg-surface p-4.5 shadow-xs"
     >
       <div>
         <p className="font-display text-sm font-extrabold text-ink">

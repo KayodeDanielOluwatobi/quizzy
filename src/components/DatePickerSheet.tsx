@@ -133,7 +133,7 @@ export function DatePickerSheet({
         role="dialog"
         aria-modal="true"
         aria-label="Pick exam date"
-        className="w-full max-w-sm rounded-[28px] border border-hairline bg-paper p-5 text-ink shadow-xl"
+        data-squircle className="w-full max-w-sm rounded-[28px] border border-hairline bg-paper p-5 text-ink shadow-xl"
       >
 
         {/* Header */}
@@ -157,7 +157,7 @@ export function DatePickerSheet({
         </div>
 
         {/* Month Switcher */}
-        <div className="mt-4 flex items-center justify-between rounded-[16px] border border-hairline bg-surface px-2.5 py-2">
+        <div data-squircle className="mt-4 flex items-center justify-between rounded-[16px] border border-hairline bg-surface px-2.5 py-2">
           <button
             type="button"
             disabled={!canGoPrev}

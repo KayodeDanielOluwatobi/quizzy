@@ -279,13 +279,17 @@ function GlassCardShell({
       height: cardSize.h,
       cornerRadius: 30,
       cornerSmoothing: 0.78,
-    });
+    })
+      .replace(/\s+/g, " ")
+      .trim();
     const strokePathD = getSvgPath({
       width: Math.max(1, cardSize.w - strokeInset),
       height: Math.max(1, cardSize.h - strokeInset),
       cornerRadius: 29.4,
       cornerSmoothing: 0.78,
-    });
+    })
+      .replace(/\s+/g, " ")
+      .trim();
     return { clipPathD, strokePathD };
   }, [cardSize.w, cardSize.h]);
 
@@ -499,7 +503,7 @@ export function StreakHeroCard({
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between gap-2">
             <p className="flex items-baseline gap-2 font-display leading-none tracking-tight text-white">
-              <span className="text-[62px] leading-[0.88] font-extrabold">
+              <span className="font-numeric text-[70px] leading-[0.88] font-bold">
                 <CrossfadeNumber
                   value={streakCount}
                   reducedMotion={prefersReducedMotion}
@@ -524,22 +528,21 @@ export function StreakHeroCard({
                 }
               >
                 {inspectedDay
-                  ? `${inspectedDay.isToday ? "Today" : inspectedDay.shortName} · ${
-                      inspectedDay.done
-                        ? "Studied"
-                        : inspectedDay.isToday
-                          ? "Not yet"
-                          : "Missed"
-                    }`
+                  ? `${inspectedDay.isToday ? "Today" : inspectedDay.shortName} · ${inspectedDay.done
+                    ? "Studied"
+                    : inspectedDay.isToday
+                      ? "Not yet"
+                      : "Missed"
+                  }`
                   : (
-                      <>
-                        <CrossfadeNumber
-                          value={dailyDone}
-                          reducedMotion={prefersReducedMotion}
-                        />{" "}
-                        / {dailyGoal} today
-                      </>
-                    )}
+                    <>
+                      <CrossfadeNumber
+                        value={dailyDone}
+                        reducedMotion={prefersReducedMotion}
+                      />{" "}
+                      / {dailyGoal} today
+                    </>
+                  )}
               </motion.p>
             </AnimatePresence>
           </div>
@@ -570,9 +573,9 @@ export function StreakHeroCard({
                   prefersReducedMotion
                     ? { duration: 0 }
                     : {
-                        width: { duration: 1.0, ease: [0.16, 1, 0.3, 1] },
-                        opacity: { duration: 0.3, ease: "easeOut" },
-                      }
+                      width: { duration: 1.0, ease: [0.16, 1, 0.3, 1] },
+                      opacity: { duration: 0.3, ease: "easeOut" },
+                    }
                 }
                 className="relative z-10 h-2.5 overflow-hidden rounded-full"
                 style={{
@@ -620,21 +623,20 @@ export function StreakHeroCard({
                 }}
                 aria-label={`${day.shortName}: ${day.done ? "studied" : "no study recorded"}`}
                 aria-pressed={isInspected}
-                className={`flex aspect-square w-full items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${
-                  day.done
-                    ? ""
-                    : day.isToday
-                      ? "border border-white/35 bg-white/[0.08] text-white"
-                      : "border border-white/14 bg-white/[0.05] text-white/65"
-                } ${isInspected ? "ring-1 ring-white/55" : ""}`}
+                className={`flex aspect-square w-full items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${day.done
+                  ? ""
+                  : day.isToday
+                    ? "border border-white/35 bg-white/[0.08] text-white"
+                    : "border border-white/14 bg-white/[0.05] text-white/65"
+                  } ${isInspected ? "ring-1 ring-white/55" : ""}`}
                 style={
                   day.done
                     ? {
-                        backgroundColor: "var(--accent-on-dark)",
-                        color: "var(--on-accent-dark)",
-                        border:
-                          "1px solid color-mix(in srgb, var(--accent-on-dark) 75%, rgba(255,255,255,0.28))",
-                      }
+                      backgroundColor: "var(--accent-on-dark)",
+                      color: "var(--on-accent-dark)",
+                      border:
+                        "1px solid color-mix(in srgb, var(--accent-on-dark) 75%, rgba(255,255,255,0.28))",
+                    }
                     : undefined
                 }
               >
@@ -822,15 +824,14 @@ export function ExamWarRoomCard({
                       triggerHaptic("tap", hapticsEnabled);
                       setDraftDate(presetIso);
                     }}
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                      active ? "" : "bg-white/10 text-white/80 hover:bg-white/15"
-                    }`}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${active ? "" : "bg-white/10 text-white/80 hover:bg-white/15"
+                      }`}
                     style={
                       active
                         ? {
-                            backgroundColor: "var(--accent-on-dark)",
-                            color: "var(--on-accent-dark)",
-                          }
+                          backgroundColor: "var(--accent-on-dark)",
+                          color: "var(--on-accent-dark)",
+                        }
                         : undefined
                     }
                   >
@@ -988,18 +989,18 @@ export function ExamWarRoomCard({
                     prefersReducedMotion || !isActive
                       ? { scale: 1, opacity: 0.34 }
                       : {
-                          scale: isUrgent ? [1, 1.32, 1] : [1, 1.24, 1],
-                          opacity: isUrgent ? [0.3, 0.62, 0.3] : [0.26, 0.48, 0.26],
-                        }
+                        scale: isUrgent ? [1, 1.32, 1] : [1, 1.24, 1],
+                        opacity: isUrgent ? [0.3, 0.62, 0.3] : [0.26, 0.48, 0.26],
+                      }
                   }
                   transition={
                     prefersReducedMotion || !isActive
                       ? { duration: 0.2 }
                       : {
-                          duration: isUrgent ? 1.5 : 2.8,
-                          repeat: Infinity,
-                          ease: "easeInOut",
-                        }
+                        duration: isUrgent ? 1.5 : 2.8,
+                        repeat: Infinity,
+                        ease: "easeInOut",
+                      }
                   }
                 />
                 <circle cx={0} cy={0} r="8.5" fill={dialColor} opacity="0.68" />
@@ -1009,7 +1010,7 @@ export function ExamWarRoomCard({
 
             <div className="pointer-events-none absolute top-[46px] flex flex-col items-center text-center">
               <span
-                className="font-display text-[42px] leading-[0.88] font-extrabold tracking-tight"
+                className="font-display font-numeric text-[38px] leading-[0.88] font-extrabold tracking-tight"
                 style={{
                   color: dialColor,
                   textShadow: `0 0 28px color-mix(in srgb, ${dialColor} 48%, transparent)`,
@@ -1208,25 +1209,25 @@ export function WarmupHeroCard({
                   ? undefined
                   : idx === 0
                     ? {
-                        scale: [0.92, 1.12, 0.92],
-                        opacity: [0.68, 1, 0.68],
-                        rotate: [-4, 6, -4],
-                      }
+                      scale: [0.92, 1.12, 0.92],
+                      opacity: [0.68, 1, 0.68],
+                      rotate: [-4, 6, -4],
+                    }
                     : {
-                        scale: [0.88, 1.15, 0.88],
-                        opacity: [0.55, 0.95, 0.55],
-                        rotate: [5, -6, 5],
-                      }
+                      scale: [0.88, 1.15, 0.88],
+                      opacity: [0.55, 0.95, 0.55],
+                      rotate: [5, -6, 5],
+                    }
               }
               transition={
                 prefersReducedMotion
                   ? undefined
                   : {
-                      duration: idx === 0 ? 3.4 : 2.9,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                      delay: idx === 0 ? 0 : 1.35,
-                    }
+                    duration: idx === 0 ? 3.4 : 2.9,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                    delay: idx === 0 ? 0 : 1.35,
+                  }
               }
               style={{
                 top: star.top,
@@ -1344,40 +1345,38 @@ export function WarmupHeroCard({
                   }
                   animate={
                     (showRight || showWrong) &&
-                    xpPopTick > 0 &&
-                    !prefersReducedMotion
+                      xpPopTick > 0 &&
+                      !prefersReducedMotion
                       ? { scale: [0.975, 1.015, 1] }
                       : { scale: 1 }
                   }
                   transition={{ type: "spring", stiffness: 420, damping: 26 }}
-                  className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-[13px] border px-3 py-1.5 text-left backdrop-blur-md transition-colors ${
-                    showRight
-                      ? "border-emerald-400/60 bg-emerald-400/15"
-                      : showWrong
-                        ? "border-rose-400/60 bg-rose-400/15"
-                        : resolved
-                          ? "border-white/10 bg-white/[0.04] opacity-55"
-                          : "border-white/[0.17] hover:border-white/25"
-                  }`}
+                  className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-[13px] border px-3 py-1.5 text-left backdrop-blur-md transition-colors ${showRight
+                    ? "border-emerald-400/60 bg-emerald-400/15"
+                    : showWrong
+                      ? "border-rose-400/60 bg-rose-400/15"
+                      : resolved
+                        ? "border-white/10 bg-white/[0.04] opacity-55"
+                        : "border-white/[0.17] hover:border-white/25"
+                    }`}
                   style={
                     isIdle
                       ? {
-                          background:
-                            "linear-gradient(180deg, rgba(255,255,255,0.075) 0%, rgba(11,12,15,0.72) 100%)",
-                          boxShadow:
-                            "inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(255,255,255,0.05)",
-                        }
+                        background:
+                          "linear-gradient(180deg, rgba(255,255,255,0.075) 0%, rgba(11,12,15,0.72) 100%)",
+                        boxShadow:
+                          "inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(255,255,255,0.05)",
+                      }
                       : undefined
                   }
                 >
                   <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[11px] font-bold ${
-                      showRight
-                        ? "bg-emerald-400 text-[#0B0C0E]"
-                        : showWrong
-                          ? "bg-rose-400 text-[#0B0C0E]"
-                          : "border border-white/16 bg-white/[0.08] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-                    }`}
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[11px] font-bold ${showRight
+                      ? "bg-emerald-400 text-[#0B0C0E]"
+                      : showWrong
+                        ? "bg-rose-400 text-[#0B0C0E]"
+                        : "border border-white/16 bg-white/[0.08] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                      }`}
                   >
                     {showRight ? (
                       <motion.span
@@ -1647,7 +1646,7 @@ export function ReadinessIndexCard({
             })}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-display text-[30px] leading-none font-extrabold text-white">
+            <span className="font-display font-numeric text-[28px] leading-none font-extrabold text-white">
               <AnimatedNumber value={score} />
             </span>
             <span className="-mt-0.5 text-[9.5px] font-medium leading-tight tracking-normal text-white/55">
@@ -1667,13 +1666,12 @@ export function ReadinessIndexCard({
                 onClick={() => handleSpotlight(m.label)}
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
                 aria-pressed={isSpotlit}
-                className={`flex w-full items-center justify-between gap-2 rounded-full border px-3 py-1.5 text-left text-[12px] transition-colors ${
-                  isSpotlit
-                    ? "border-white/32 bg-white/[0.12]"
-                    : isDimmed
-                      ? "border-white/10 bg-white/[0.04] opacity-50"
-                      : "border-white/12 bg-white/[0.06] hover:border-white/22"
-                }`}
+                className={`flex w-full items-center justify-between gap-2 rounded-full border px-3 py-1.5 text-left text-[12px] transition-colors ${isSpotlit
+                  ? "border-white/32 bg-white/[0.12]"
+                  : isDimmed
+                    ? "border-white/10 bg-white/[0.04] opacity-50"
+                    : "border-white/12 bg-white/[0.06] hover:border-white/22"
+                  }`}
               >
                 <span className="inline-flex items-center gap-2 font-medium text-white/80">
                   <span

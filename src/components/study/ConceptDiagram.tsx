@@ -12,7 +12,7 @@ export function ConceptDiagram({ title, steps }: ConceptDiagramProps) {
   if (!steps || steps.length === 0) return null;
 
   return (
-    <div className="rounded-[18px] border border-hairline bg-paper p-4 space-y-3">
+    <div data-squircle className="rounded-[18px] border border-hairline bg-paper p-4 space-y-3">
       <p className="text-[11px] font-bold uppercase tracking-wider text-muted-ink">
         {title}
       </p>

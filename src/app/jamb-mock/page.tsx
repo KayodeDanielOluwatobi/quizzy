@@ -255,7 +255,7 @@ export default function JambMockPage() {
                   key={bank.code}
                   type="button"
                   onClick={() => toggleOptionalSubject(bank.code)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3.5 text-left transition-colors ${
+                  data-squircle className={`flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3.5 text-left transition-colors ${
                     picked
                       ? "border-ink bg-accent-tint/65"
                       : "border-hairline bg-surface-raised hover:border-ink/30"
@@ -285,7 +285,7 @@ export default function JambMockPage() {
           </div>
 
           {blocked ? (
-            <div className="space-y-3 rounded-[20px] border border-hairline bg-surface-raised p-4">
+            <div data-squircle className="space-y-3 rounded-[20px] border border-hairline bg-surface-raised p-4">
               <p className="text-sm font-extrabold text-ink">
                 You have used your 1 free JAMB mock
               </p>
@@ -334,7 +334,7 @@ export default function JambMockPage() {
             <span className="text-xs font-bold text-muted-ink">Mock report</span>
           </div>
 
-          <section className="rounded-[24px] border border-hairline bg-surface-raised p-6 text-center">
+          <section data-squircle className="rounded-[24px] border border-hairline bg-surface-raised p-6 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent-tint text-accent">
               <HugeiconsIcon icon={CheckmarkCircle02Icon} size={24} />
             </div>
@@ -356,7 +356,7 @@ export default function JambMockPage() {
             )}
           </section>
 
-          <section className="space-y-3 rounded-[20px] border border-hairline bg-surface-raised p-4">
+          <section data-squircle className="space-y-3 rounded-[20px] border border-hairline bg-surface-raised p-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-muted-ink">
               Subject breakdown
             </h2>
@@ -379,7 +379,7 @@ export default function JambMockPage() {
           </section>
 
           {!isPremium && (
-            <div className="space-y-2.5 rounded-[20px] border border-hairline bg-accent-tint/55 p-4">
+            <div data-squircle className="space-y-2.5 rounded-[20px] border border-hairline bg-accent-tint/55 p-4">
               <p className="text-sm font-extrabold text-ink">
                 Want to push this past 300?
               </p>
@@ -470,7 +470,7 @@ export default function JambMockPage() {
             return (
               <div
                 key={key}
-                className="space-y-3 rounded-[18px] border border-hairline bg-surface-raised p-4"
+                data-squircle className="space-y-3 rounded-[18px] border border-hairline bg-surface-raised p-4"
               >
                 <p className="text-sm font-bold leading-snug text-ink">
                   <span className="mr-1.5 text-muted-ink">{qIdx + 1}.</span>

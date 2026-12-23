@@ -139,6 +139,38 @@ select option {
   font-family: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
 }
 
+@font-face {
+  font-family: "Dx Lactos Expanded";
+  src: url("/fonts/DxLactos-Expanded.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Numerals use Dx Lactos Expanded everywhere Bricolage used to render them. */
+.font-numeric,
+.font-display.tabular-nums {
+  font-family: "Dx Lactos Expanded", var(--font-bricolage), ui-sans-serif,
+    system-ui, sans-serif;
+  font-synthesis: none;
+}
+
+/* iOS continuous corners (applied by SquircleEngine via figma-squircle). */
+[data-sq-ready] {
+  border-radius: 0 !important;
+  border-color: transparent !important;
+  clip-path: var(--sq-clip);
+}
+
+[data-sq-ready]::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--sq-bw, 0px));
+  z-index: 20;
+  pointer-events: none;
+  background: var(--sq-ring, none) no-repeat center / 100% 100%;
+}
+
 .glass-light {
   background: var(--glass-bg);
   backdrop-filter: blur(22px) saturate(160%);

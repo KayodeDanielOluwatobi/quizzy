@@ -231,7 +231,7 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
           initial={reduceMotion ? false : { y: 10, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ type: "spring", stiffness: 320, damping: 24 }}
-          className="rounded-[20px] bg-accent p-4 text-on-accent"
+          data-squircle className="rounded-[20px] bg-accent p-4 text-on-accent"
         >
           <h2 className="font-display text-lg leading-tight font-extrabold">
             Claim your @handle to join in
@@ -285,7 +285,7 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
       {status === "error" && (
         <div
           role="alert"
-          className="rounded-[18px] border border-hairline bg-surface-raised p-5 text-center"
+          data-squircle className="rounded-[18px] border border-hairline bg-surface-raised p-5 text-center"
         >
           <p className="text-sm font-bold text-ink">Rooms did not load. Check your data.</p>
           <button
@@ -322,7 +322,7 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
               <button
                 type="button"
                 onClick={() => openRoom(room)}
-                className="flex w-full items-center gap-3.5 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left shadow-xs transition-colors hover:border-ink/25 active:scale-[0.98]"
+                data-squircle className="flex w-full items-center gap-3.5 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left shadow-xs transition-colors hover:border-ink/25 active:scale-[0.98]"
               >
                 <CourseIcon
                   icon={visual?.icon}
@@ -374,7 +374,7 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
         })}
       </ul>
 
-      <div className="flex items-center justify-between gap-3 rounded-[18px] border border-hairline bg-surface px-4 py-3 text-xs">
+      <div data-squircle className="flex items-center justify-between gap-3 rounded-[18px] border border-hairline bg-surface px-4 py-3 text-xs">
         <span className="flex items-center gap-2 font-semibold text-muted-ink">
           <HugeiconsIcon icon={UserGroupIcon} size={18} />
           Want a room for your course?

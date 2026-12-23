@@ -14,7 +14,7 @@ function VideoCard({ video }: { video: StudyYouTubeVideo }) {
       href={video.url}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex w-[224px] shrink-0 flex-col overflow-hidden rounded-[18px] border border-hairline bg-surface-raised transition-transform active:scale-[0.98]"
+      data-squircle className="group flex w-[224px] shrink-0 flex-col overflow-hidden rounded-[18px] border border-hairline bg-surface-raised transition-transform active:scale-[0.98]"
     >
       <div className="relative aspect-video w-full overflow-hidden bg-chip">
         {/* eslint-disable-next-line @next/next/no-img-element */}

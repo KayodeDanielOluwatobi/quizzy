@@ -93,7 +93,7 @@ export function StreakCelebrationModal({
           role="dialog"
           aria-modal="true"
           aria-label="Streak celebration"
-          className="relative w-full max-w-xs overflow-hidden rounded-[28px] border border-hairline bg-surface-raised p-6 text-center text-ink shadow-2xl"
+          data-squircle className="relative w-full max-w-xs overflow-hidden rounded-[28px] border border-hairline bg-surface-raised p-6 text-center text-ink shadow-2xl"
         >
           <div
             aria-hidden="true"

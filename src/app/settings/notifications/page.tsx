@@ -223,14 +223,14 @@ export default function NotificationPreferencesPage() {
         </header>
 
         {killSwitchOff && (
-          <div className="rounded-[18px] border border-hairline bg-chip/70 px-4 py-3 text-xs font-semibold text-ink">
+          <div data-squircle className="rounded-[18px] border border-hairline bg-chip/70 px-4 py-3 text-xs font-semibold text-ink">
             Push alerts are temporarily paused across the app. Your choices are
             still saved here.
           </div>
         )}
 
         {permission === "denied" && (
-          <div className="rounded-[18px] border border-hairline bg-surface-raised px-4 py-3 text-xs leading-relaxed text-muted-ink">
+          <div data-squircle className="rounded-[18px] border border-hairline bg-surface-raised px-4 py-3 text-xs leading-relaxed text-muted-ink">
             {pidgin
               ? "Your phone or browser block notifications. Open system settings if you wan turn am on later. In-app inbox still dey work."
               : "Notifications are blocked in your browser or device settings. You can re-enable them there anytime; your in-app inbox still works."}
@@ -238,13 +238,13 @@ export default function NotificationPreferencesPage() {
         )}
 
         {statusNote && permission !== "denied" && (
-          <div className="rounded-[18px] border border-hairline bg-surface-raised px-4 py-3 text-xs text-muted-ink">
+          <div data-squircle className="rounded-[18px] border border-hairline bg-surface-raised px-4 py-3 text-xs text-muted-ink">
             {statusNote}
           </div>
         )}
 
         {/* Master switch */}
-        <section className="overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+        <section data-squircle className="overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
           <ToggleRow
             label={pidgin ? "All reminders" : "Allow reminders"}
             description={
@@ -258,7 +258,7 @@ export default function NotificationPreferencesPage() {
         </section>
 
         {/* Per-type toggles */}
-        <section className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+        <section data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
           <ToggleRow
             label="Streak reminders"
             description={
@@ -345,7 +345,7 @@ export default function NotificationPreferencesPage() {
         </section>
 
         {/* Quiet hours & Daily cap */}
-        <section className="space-y-4 rounded-[20px] border border-hairline bg-surface-raised p-4">
+        <section data-squircle className="space-y-4 rounded-[20px] border border-hairline bg-surface-raised p-4">
           <div className="space-y-2">
             <p className="text-sm font-bold text-ink">Quiet hours</p>
             <p className="text-xs text-muted-ink">

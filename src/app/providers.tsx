@@ -3,7 +3,9 @@
 import { MotionConfig } from "framer-motion";
 import { AuthProvider } from "@/components/AuthProvider";
 import { PwaRegistrar } from "@/components/PwaRegistrar";
-import { DisplayFontSwitcher } from "@/components/dev/DisplayFontSwitcher";
+import { SquircleEngine } from "@/components/SquircleEngine";
+// Temporary font lab (disabled): re-enable to compare display fonts again.
+// import { DisplayFontSwitcher } from "@/components/dev/DisplayFontSwitcher";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -11,7 +13,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <PwaRegistrar />
       <AuthProvider>
         {children}
-        <DisplayFontSwitcher />
+        <SquircleEngine />
+        {/* <DisplayFontSwitcher /> */}
       </AuthProvider>
     </MotionConfig>
   );

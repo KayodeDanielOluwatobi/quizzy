@@ -161,7 +161,7 @@ export function StudyHeatmapCard({
   const selectedCount = dailyCounts[selectedKey] || 0;
 
   return (
-    <section className="space-y-3.5 rounded-[18px] border border-hairline bg-surface p-4">
+    <section data-squircle className="space-y-3.5 rounded-[18px] border border-hairline bg-surface p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-xs font-bold uppercase tracking-wider text-muted-ink">

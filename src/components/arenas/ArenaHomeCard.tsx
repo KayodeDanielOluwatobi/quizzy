@@ -118,7 +118,7 @@ export function ArenaHomeCard({
       whileTap={reduceMotion ? undefined : { scale: 0.975 }}
       transition={{ type: "spring", stiffness: 320, damping: 24 }}
       aria-label="Play Quiz Arenas. Race other students to answer first and win 10 points and XP."
-      className="accent-transition relative block w-full overflow-hidden rounded-[26px] bg-accent p-4 text-left text-on-accent"
+      data-squircle className="accent-transition relative block w-full overflow-hidden rounded-[26px] bg-accent p-4 text-left text-on-accent"
     >
       <span className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 rounded-full bg-paper px-3 py-1 text-[11px] font-extrabold text-ink">
