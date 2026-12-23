@@ -98,6 +98,20 @@ export function SourceDetailSheet({
                   </div>
                 </div>
               )}
+
+              {src.url && (
+                <div>
+                  <a
+                    href={src.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 py-2 text-xs font-bold text-ink transition-transform hover:border-ink/35 active:scale-95"
+                  >
+                    <span>Open reference note</span>
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                </div>
+              )}
             </div>
           ))}
         </div>

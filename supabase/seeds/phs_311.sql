@@ -30,7 +30,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 1.1 (Page 2)",
-          "excerpt": "Vulnerable / special groups: 1) Children = Growth & Development; 2) People with disability; 3) Elderly people."
+          "excerpt": "Vulnerable / special groups: 1) Children = Growth & Development; 2) People with disability; 3) Elderly people.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -52,7 +53,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 1.2 (Page 2)",
-          "excerpt": "Social needs enable people to live safely, comfortably and participate in society, e.g. education, family love and support, respect and dignity."
+          "excerpt": "Social needs enable people to live safely, comfortably and participate in society, e.g. education, family love and support, respect and dignity.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -70,7 +72,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.1 (Page 3)",
-          "excerpt": "Child: someone less than 18 years old according to the United Nations Convention (UN)."
+          "excerpt": "Child: someone less than 18 years old according to the United Nations Convention (UN).",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -92,7 +95,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.1 (Page 3)",
-          "excerpt": "NB: If a child is not receiving education, the child is not healthy."
+          "excerpt": "NB: If a child is not receiving education, the child is not healthy.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -114,7 +118,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.2 (Page 3)",
-          "excerpt": "Neonatal period: newborn from the moment of delivery up to 28 days."
+          "excerpt": "Neonatal period: newborn from the moment of delivery up to 28 days.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -132,7 +137,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.3 (Page 4)",
-          "excerpt": "NB: Macrosomia is when a newborn weighs more than 4 kg at birth."
+          "excerpt": "NB: Macrosomia is when a newborn weighs more than 4 kg at birth.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -154,7 +160,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.3 (Page 4)",
-          "excerpt": "Normal baby birth weight: 2.5 to 4 kg. Average weight: 3.2 to 3.5 kg."
+          "excerpt": "Normal baby birth weight: 2.5 to 4 kg. Average weight: 3.2 to 3.5 kg.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -172,7 +179,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.3 (Page 4)",
-          "excerpt": "Weight of a baby < 1 yr = (n + 9) / 2, where n = age in months."
+          "excerpt": "Weight of a baby < 1 yr = (n + 9) / 2, where n = age in months.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -194,7 +202,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.3 (Page 4)",
-          "excerpt": "Weight of a baby > 1 yr till 12 yrs = 2n + 8, where n = age in years."
+          "excerpt": "Weight of a baby > 1 yr till 12 yrs = 2n + 8, where n = age in years.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -212,7 +221,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.3 (Page 4)",
-          "excerpt": "Head circumference at birth = 34 to 35 cm. Formula: (Length of the baby / 2) + 10."
+          "excerpt": "Head circumference at birth = 34 to 35 cm. Formula: (Length of the baby / 2) + 10.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -234,7 +244,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 2.3 (Page 4)",
-          "excerpt": "Head circumference at birth = 34 to 35 cm; at 1 yr = 45 to 46 cm."
+          "excerpt": "Head circumference at birth = 34 to 35 cm; at 1 yr = 45 to 46 cm.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -256,7 +267,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 3.1 (Page 4)",
-          "excerpt": "At 6-7 months, the baby sits without support. At 7 months, the baby starts crawling."
+          "excerpt": "At 6-7 months, the baby sits without support. At 7 months, the baby starts crawling.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -278,7 +290,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 3.2 (Page 5)",
-          "excerpt": "Growth: increase in size measured in kg or cm. Development: acquisition of skills assessed through developmental milestones."
+          "excerpt": "Growth: increase in size measured in kg or cm. Development: acquisition of skills assessed through developmental milestones.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -296,7 +309,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 3.3 (Page 5)",
-          "excerpt": "BCG -> Bacillus Calmette-Guerin, to prevent bacterial infection (tuberculosis)."
+          "excerpt": "BCG -> Bacillus Calmette-Guerin, to prevent bacterial infection (tuberculosis).",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -318,7 +332,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 3.1 Margin Sketch (Page 5)",
-          "excerpt": "Margin sketch: bbb basal ganglia, blood brain barrier, bilirubin jaundice, cerebral palsy -> brain is damaged."
+          "excerpt": "Margin sketch: bbb basal ganglia, blood brain barrier, bilirubin jaundice, cerebral palsy -> brain is damaged.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     }
@@ -351,7 +366,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 4.1 (Page 6)",
-          "excerpt": "Malnutrition: abnormality of nutrition -> Overnutrition (obesity), Undernutrition, Micronutrient deficiency."
+          "excerpt": "Malnutrition: abnormality of nutrition -> Overnutrition (obesity), Undernutrition, Micronutrient deficiency.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -369,7 +385,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 4 Margin Hint (Page 6)",
-          "excerpt": "Vitamin D -> rickets."
+          "excerpt": "Vitamin D -> rickets.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -391,7 +408,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 4 Margin Hint (Page 6)",
-          "excerpt": "Avoid getting open salt because of iodine -> check it out."
+          "excerpt": "Avoid getting open salt because of iodine -> check it out.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -409,7 +427,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 4.2 (Page 6)",
-          "excerpt": "Kwashiorkor: protein energy deficiency. Symptoms: swollen face, hair appears brownish."
+          "excerpt": "Kwashiorkor: protein energy deficiency. Symptoms: swollen face, hair appears brownish.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -431,7 +450,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 4.2 (Page 6)",
-          "excerpt": "Marasmus: deficiency of carbohydrate, protein and more. The child appears wasted."
+          "excerpt": "Marasmus: deficiency of carbohydrate, protein and more. The child appears wasted.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -453,7 +473,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 5 Margin Hint (Page 7)",
-          "excerpt": "Familial hypercholesterolemia -> family where cholesterol runs in genes."
+          "excerpt": "Familial hypercholesterolemia -> family where cholesterol runs in genes.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -471,7 +492,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 5.1 (Page 7)",
-          "excerpt": "Diarrhoea -> 3 or more watery stool, die from dehydration. Mild: ORS, SSS."
+          "excerpt": "Diarrhoea -> 3 or more watery stool, die from dehydration. Mild: ORS, SSS.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -493,7 +515,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 5.1 (Page 7)",
-          "excerpt": "Die from dehydration. Mild (ORS), SSS (salt, sugar solution)."
+          "excerpt": "Die from dehydration. Mild (ORS), SSS (salt, sugar solution).",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -511,7 +534,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 5.1 (Page 7)",
-          "excerpt": "Malaria = Plasmodium falciparum. Cerebral malaria: severer form of malaria."
+          "excerpt": "Malaria = Plasmodium falciparum. Cerebral malaria: severer form of malaria.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -533,7 +557,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 5.1 & Margin Hints (Page 7)",
-          "excerpt": "Meningitis: inflammation of the covering of the head. Common bacteria e.g. Streptococcus, E. coli. Boxed: Cerebral epilepsy, Immunocompromised."
+          "excerpt": "Meningitis: inflammation of the covering of the head. Common bacteria e.g. Streptococcus, E. coli. Boxed: Cerebral epilepsy, Immunocompromised.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -555,7 +580,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 5.2 (Page 7)",
-          "excerpt": "Immunization barriers: lack of access, poverty (transportation), poor awareness, vaccine hesitancy, conflict and displacement, poor health information."
+          "excerpt": "Immunization barriers: lack of access, poverty (transportation), poor awareness, vaccine hesitancy, conflict and displacement, poor health information.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -577,7 +603,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 6.1 (Page 8)",
-          "excerpt": "Autism / Autistic spectrum disorder: lacks eye contact, repetitive behaviour, withdrawn communication."
+          "excerpt": "Autism / Autistic spectrum disorder: lacks eye contact, repetitive behaviour, withdrawn communication.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -599,7 +626,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 6.2 (Page 8)",
-          "excerpt": "Childhood injuries and accidents: 1) Road traffic accident, 2) drowning, 3) falling of child, 4) poisoning."
+          "excerpt": "Childhood injuries and accidents: 1) Road traffic accident, 2) drowning, 3) falling of child, 4) poisoning.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -617,7 +645,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 6.3 (Page 8)",
-          "excerpt": "Exclusive breastfeeding for 6 months; first milk contains protective factors. WHO: breastfeeding for at least 2 years."
+          "excerpt": "Exclusive breastfeeding for 6 months; first milk contains protective factors. WHO: breastfeeding for at least 2 years.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -639,7 +668,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 6.3 & Exam Hint #1 (Pages 8-9)",
-          "excerpt": "Identify 5 major causes of childhood illnesses in Nigeria and suggest public health interventions."
+          "excerpt": "Identify 5 major causes of childhood illnesses in Nigeria and suggest public health interventions.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -657,7 +687,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 5 Margin Hint (Page 7)",
-          "excerpt": "Boxed hint: Stress induced heart attack -> check it out."
+          "excerpt": "Boxed hint: Stress induced heart attack -> check it out.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     }
@@ -690,7 +721,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.1 (Page 9)",
-          "excerpt": "According to WHO, adolescence is the period between 10 and 19 years."
+          "excerpt": "According to WHO, adolescence is the period between 10 and 19 years.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -712,7 +744,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.1 (Page 9)",
-          "excerpt": "Middle adolescence: 14-16 yrs; peer influence happens during this stage."
+          "excerpt": "Middle adolescence: 14-16 yrs; peer influence happens during this stage.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -730,7 +763,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.1 (Page 9)",
-          "excerpt": "Menarche: between 9-15 years; ladies seeing menstruation for the first time."
+          "excerpt": "Menarche: between 9-15 years; ladies seeing menstruation for the first time.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -748,7 +782,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.1 (Page 9)",
-          "excerpt": "Thelarche: first breast development."
+          "excerpt": "Thelarche: first breast development.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -770,7 +805,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.2 (Page 10)",
-          "excerpt": "25 yrs = 65,000 ovum; apoptosis = programmed cell death; 50-55 yrs = menopause."
+          "excerpt": "25 yrs = 65,000 ovum; apoptosis = programmed cell death; 50-55 yrs = menopause.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -792,7 +828,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.1 Clinical Trap (Page 9)",
-          "excerpt": "Breast cancer goes with early menarche. Oestrogen drives early cancer."
+          "excerpt": "Breast cancer goes with early menarche. Oestrogen drives early cancer.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -810,7 +847,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.2 Margin Gem (Page 10)",
-          "excerpt": "Coitarche: first time of sexual contact."
+          "excerpt": "Coitarche: first time of sexual contact.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -832,7 +870,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.2 Margin Gem (Page 10)",
-          "excerpt": "Anybody that gives you gonorrhoea would equally give you HIV."
+          "excerpt": "Anybody that gives you gonorrhoea would equally give you HIV.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -850,7 +889,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.3 (Page 10)",
-          "excerpt": "Boxed hint: TLD -> drug for HIV."
+          "excerpt": "Boxed hint: TLD -> drug for HIV.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -872,7 +912,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.4 (Page 10)",
-          "excerpt": "Induced abortion: done by oneself. Spontaneous abortion: through miscarriage."
+          "excerpt": "Induced abortion: done by oneself. Spontaneous abortion: through miscarriage.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -890,7 +931,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.4 (Page 10)",
-          "excerpt": "Cervical incompetence: damage of cervix by quack or D&C. Cervical cerclage is done for cervical incompetence."
+          "excerpt": "Cervical incompetence: damage of cervix by quack or D&C. Cervical cerclage is done for cervical incompetence.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -912,7 +954,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 7.2 & 7.4 (Page 10)",
-          "excerpt": "Widening of the hip bones preparing for childbirth. D&C -> opening; cervical incompetence -> damage of cervix by quack or D&C."
+          "excerpt": "Widening of the hip bones preparing for childbirth. D&C -> opening; cervical incompetence -> damage of cervix by quack or D&C.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -934,7 +977,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 8.2 (Page 11)",
-          "excerpt": "Men < 13 g/dL; women < 11 g/dL (notebook slip: mg/dl). Anaemia is more dangerous in pregnant women."
+          "excerpt": "Men < 13 g/dL; women < 11 g/dL (notebook slip: mg/dl). Anaemia is more dangerous in pregnant women.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -956,7 +1000,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 8.1, 8.3 & Exam Hint #2 (Pages 10-11)",
-          "excerpt": "Social changes: unemployment, school dropout. Issues: depression, low self-esteem, suicidal thoughts, anxiety, substance use, anaemia."
+          "excerpt": "Social changes: unemployment, school dropout. Issues: depression, low self-esteem, suicidal thoughts, anxiety, substance use, anaemia.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     },
@@ -978,7 +1023,8 @@ VALUES (
           "type": "lecture_note",
           "title": "PHS 311 Reference Lecture Note: Health Problems of Special Groups",
           "page": "Module 8.4 (Page 11)",
-          "excerpt": "1) Comprehensive sexual education appropriate to their age, 2) Mental health awareness, 3) Counselling services, 4) Career guidance."
+          "excerpt": "1) Comprehensive sexual education appropriate to their age, 2) Mental health awareness, 3) Counselling services, 4) Career guidance.",
+          "url": "https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view"
         }
       ]
     }
@@ -996,7 +1042,7 @@ VALUES
     'PHS 311',
     NULL,
     'PHS 311 Reconstructed Reference Lecture Note (Text-Only PDF)',
-    '/notes/PHS-311-Health-Problems-of-Special-Groups-Reference-Note.pdf',
+    'https://drive.google.com/file/d/17AypNh41xVfd1A1Bfy_5VUB-q43rW5bE/view',
     'lecture_note',
     'Ordered, text-only reconstruction of all 11 unique handwritten PHS 311 lecture pages with decoded margin hints, clinical pearls, notebook-slip corrections, and both explicit exam questions.'
   ),

@@ -356,6 +356,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Health Problems of Special Groups",
     format: "cbt",
     deptBadge: "PHS",
+    icon: "/icons/courses/phs-311.webp",
     eligibility: {
       studyTracks: ["university"],
       schoolContains: "FUTA",
