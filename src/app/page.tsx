@@ -1771,7 +1771,7 @@ export default function HomePage() {
                 {profile.plan === "premium" ? (
                   <p className="mt-2 text-xs text-[#F4F1EC]/75">
                     {profile.plan_renews_at
-                      ? `Renews ${formatShortDate(profile.plan_renews_at)}`
+                      ? `Valid until ${formatShortDate(profile.plan_renews_at)} · No auto-debit`
                       : "All premium features are unlocked."}
                   </p>
                 ) : (

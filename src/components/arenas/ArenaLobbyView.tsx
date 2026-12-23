@@ -128,11 +128,7 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
 
   const userTrack = profile?.study_track || "university";
   const trackRooms = rooms.filter(
-    (r) =>
-      r.track_scope === "all" ||
-      (userTrack === "secondary"
-        ? r.track_scope === "secondary"
-        : r.track_scope === "university")
+    (r) => r.track_scope === "all" || r.track_scope === userTrack
   );
   const availableCategories = [
     "All",
@@ -196,34 +192,44 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
       <div
         role="group"
         aria-label="Arena mode"
-        className="grid grid-cols-2 gap-1 rounded-full bg-chip p-1"
+        className="relative isolate grid grid-cols-2 rounded-full bg-chip p-1"
       >
-        <button
-          type="button"
-          aria-pressed={arenaMode === "oga"}
-          onClick={() => {
-            triggerHaptic("tap", haptics);
-            setArenaMode("oga");
-          }}
-          className={`min-h-10 rounded-full px-3 text-xs font-extrabold transition-colors ${
-            arenaMode === "oga" ? "bg-surface-raised text-ink shadow-xs" : "text-muted-ink"
-          }`}
-        >
-          Oga Pass Oga
-        </button>
-        <button
-          type="button"
-          aria-pressed={arenaMode === "race"}
-          onClick={() => {
-            triggerHaptic("tap", haptics);
-            setArenaMode("race");
-          }}
-          className={`min-h-10 rounded-full px-3 text-xs font-extrabold transition-colors ${
-            arenaMode === "race" ? "bg-surface-raised text-ink shadow-xs" : "text-muted-ink"
-          }`}
-        >
-          Speed Race
-        </button>
+        {(
+          [
+            { id: "oga", label: "Oga Pass Oga" },
+            { id: "race", label: "Speed Race" },
+          ] as const
+        ).map((tab) => {
+          const active = arenaMode === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                if (active) return;
+                triggerHaptic("tap", haptics);
+                setArenaMode(tab.id);
+              }}
+              className={`relative z-10 min-h-10 rounded-full px-3 text-xs font-extrabold transition-colors duration-200 ${
+                active ? "text-paper" : "text-muted-ink hover:text-ink"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="arena-mode-pill"
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 460, damping: 36, mass: 0.75 }
+                  }
+                  className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-ink shadow-xs"
+                />
+              )}
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {!username && (

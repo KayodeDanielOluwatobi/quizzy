@@ -117,6 +117,13 @@ async function runDispatch(req: Request) {
   const nowIso = now.toISOString();
   const dayAgoIso = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
 
+  await adminClient
+    .from("profiles")
+    .update({ plan: "free" })
+    .eq("plan", "premium")
+    .not("plan_renews_at", "is", null)
+    .lte("plan_renews_at", nowIso);
+
   // Evening danger-window check (19:00 to 22:59 Africa/Lagos) for active streaks not yet lit today
   const url = new URL(req.url);
   const forceStreakCheck = url.searchParams.get("includeStreakCheck") === "1";

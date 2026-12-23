@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Copy01Icon,
@@ -78,38 +79,131 @@ export function CampusStreakHub({
   const optedIn = Boolean(profile.leaderboard_opt_in);
   const haptics = Boolean(profile.haptics_enabled);
   const schoolShort = abbreviateSchoolName(profile.school);
+  const prefersReducedMotion = Boolean(useReducedMotion());
 
-  const loadLeaderboard = useCallback(async () => {
-    setLoadingLb(true);
-    const { data } = await supabase.rpc("get_campus_streak_leaderboard", {
-      p_school: profile.school,
-      p_limit: 10,
-    });
-    if (Array.isArray(data)) {
-      setLeaderboard(data as LeaderboardEntry[]);
+  const hasLoadedLbRef = useRef(false);
+  const loadedSchoolRef = useRef(profile.school);
+  const hasLoadedSquadsRef = useRef(false);
+
+  const pillTrackRef = useRef<HTMLDivElement | null>(null);
+  const campusBtnRef = useRef<HTMLButtonElement | null>(null);
+  const squadsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [pillRect, setPillRect] = useState<{
+    x: number;
+    width: number;
+    ready: boolean;
+  }>({ x: 0, width: 0, ready: false });
+
+  const bodyInnerRef = useRef<HTMLDivElement | null>(null);
+  const [bodyHeight, setBodyHeight] = useState<number | null>(null);
+
+  const loadLeaderboard = useCallback(
+    async (silent = false) => {
+      if (loadedSchoolRef.current !== profile.school) {
+        loadedSchoolRef.current = profile.school;
+        hasLoadedLbRef.current = false;
+      }
+      if (!silent && !hasLoadedLbRef.current) {
+        setLoadingLb(true);
+      }
+      const { data } = await supabase.rpc("get_campus_streak_leaderboard", {
+        p_school: profile.school,
+        p_limit: 10,
+      });
+      if (Array.isArray(data)) {
+        setLeaderboard(data as LeaderboardEntry[]);
+      }
+      hasLoadedLbRef.current = true;
+      setLoadingLb(false);
+    },
+    [profile.school]
+  );
+
+  const loadSquads = useCallback(async (silent = false) => {
+    if (!silent && !hasLoadedSquadsRef.current) {
+      setLoadingSquads(true);
     }
-    setLoadingLb(false);
-  }, [profile.school]);
-
-  const loadSquads = useCallback(async () => {
-    setLoadingSquads(true);
     const { data } = await supabase.rpc("get_my_streak_squads");
     if (Array.isArray(data)) {
       setSquads(data as StreakSquad[]);
     }
+    hasLoadedSquadsRef.current = true;
     setLoadingSquads(false);
   }, []);
 
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
+      void loadLeaderboard();
+      void loadSquads();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [loadLeaderboard, loadSquads]);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
       if (activeTab === "campus") {
-        void loadLeaderboard();
+        void loadLeaderboard(true);
       } else {
-        void loadSquads();
+        void loadSquads(true);
       }
     });
     return () => window.cancelAnimationFrame(raf);
   }, [activeTab, loadLeaderboard, loadSquads]);
+
+  useLayoutEffect(() => {
+    const track = pillTrackRef.current;
+    const campusBtn = campusBtnRef.current;
+    const squadsBtn = squadsBtnRef.current;
+    if (!track || !campusBtn || !squadsBtn) return;
+
+    const measure = () => {
+      const btn =
+        activeTab === "campus" ? campusBtnRef.current : squadsBtnRef.current;
+      if (!btn) return;
+      const x = btn.offsetLeft;
+      const width = btn.offsetWidth;
+      if (width <= 0) return;
+      setPillRect((prev) =>
+        prev.ready && prev.x === x && prev.width === width
+          ? prev
+          : { x, width, ready: true }
+      );
+    };
+
+    const raf = window.requestAnimationFrame(measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(track);
+    ro.observe(campusBtn);
+    ro.observe(squadsBtn);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [activeTab, schoolShort]);
+
+  useLayoutEffect(() => {
+    const el = bodyInnerRef.current;
+    if (!el) return;
+
+    const sync = (nextH: number) => {
+      if (nextH <= 0) return;
+      setBodyHeight((prev) =>
+        prev !== null && Math.abs(prev - nextH) < 0.5 ? prev : nextH
+      );
+    };
+
+    const raf = window.requestAnimationFrame(() => sync(el.offsetHeight));
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const nextH = entry?.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight;
+      sync(nextH);
+    });
+    ro.observe(el);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, []);
 
   const handleToggleOptIn = async () => {
     triggerHaptic("tap", haptics);
@@ -204,32 +298,56 @@ export function CampusStreakHub({
             Streaks with friends
           </h3>
         </div>
-        <div className="flex rounded-full bg-chip p-0.5 text-[11px] font-bold">
+        <div
+          ref={pillTrackRef}
+          className="relative isolate flex rounded-full bg-chip p-0.5 text-[11px] font-bold"
+        >
+          {pillRect.ready && (
+            <motion.span
+              aria-hidden="true"
+              initial={false}
+              animate={{ x: pillRect.x, width: pillRect.width }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0 }
+                  : { type: "spring", stiffness: 460, damping: 36, mass: 0.75 }
+              }
+              className="pointer-events-none absolute inset-y-0.5 left-0 z-0 rounded-full bg-ink shadow-xs"
+            />
+          )}
           <button
+            ref={campusBtnRef}
             type="button"
             onClick={() => {
+              if (activeTab === "campus") return;
               triggerHaptic("tap", haptics);
               setFeedback(null);
               setActiveTab("campus");
             }}
-            className={`rounded-full px-3 py-1 transition-colors ${
+            className={`relative z-10 flex items-center justify-center rounded-full px-3 py-1 text-center leading-tight transition-colors duration-200 ${
               activeTab === "campus"
-                ? "bg-ink text-paper"
+                ? pillRect.ready
+                  ? "text-paper"
+                  : "bg-ink text-paper"
                 : "text-muted-ink hover:text-ink"
             }`}
           >
             {schoolShort} Top 10
           </button>
           <button
+            ref={squadsBtnRef}
             type="button"
             onClick={() => {
+              if (activeTab === "squads") return;
               triggerHaptic("tap", haptics);
               setFeedback(null);
               setActiveTab("squads");
             }}
-            className={`rounded-full px-3 py-1 transition-colors ${
+            className={`relative z-10 flex items-center justify-center rounded-full px-3 py-1 text-center leading-tight transition-colors duration-200 ${
               activeTab === "squads"
-                ? "bg-ink text-paper"
+                ? pillRect.ready
+                  ? "text-paper"
+                  : "bg-ink text-paper"
                 : "text-muted-ink hover:text-ink"
             }`}
           >
@@ -238,7 +356,33 @@ export function CampusStreakHub({
         </div>
       </div>
 
-      {activeTab === "campus" ? (
+      <motion.div
+        initial={false}
+        animate={
+          bodyHeight !== null && !prefersReducedMotion
+            ? { height: bodyHeight }
+            : { height: "auto" }
+        }
+        transition={{
+          height: {
+            type: "spring",
+            stiffness: 380,
+            damping: 36,
+            mass: 0.8,
+          },
+        }}
+        className="overflow-hidden"
+      >
+        <div ref={bodyInnerRef} className="relative">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div
+              key={activeTab}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {activeTab === "campus" ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3 rounded-[14px] border border-hairline bg-paper px-3.5 py-2.5">
             <div className="min-w-0">
@@ -262,8 +406,8 @@ export function CampusStreakHub({
               }`}
             >
               <span
-                className={`absolute top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full shadow-xs transition-all ${
-                  optedIn ? "left-[21px] bg-on-accent" : "left-[3px] bg-white"
+                className={`absolute top-1/2 left-[3px] h-[18px] w-[18px] -translate-y-1/2 rounded-full shadow-xs transition-transform duration-200 ease-out ${
+                  optedIn ? "translate-x-[18px] bg-on-accent" : "translate-x-0 bg-white"
                 }`}
               />
             </button>
@@ -467,7 +611,11 @@ export function CampusStreakHub({
             </div>
           )}
         </div>
-      )}
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </motion.div>
     </section>
   );
 }

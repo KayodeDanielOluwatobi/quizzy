@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { formatArenaAnswer, pickRandomArenaQuestion } from "@/lib/arenaQuestions";
+import { isPremiumActive } from "@/lib/billing";
 import { normalizeHandle, validateHandle } from "@/lib/arenaHandle";
 
 function getClients() {
@@ -61,7 +62,7 @@ export async function GET(req: Request) {
         .maybeSingle(),
       adminClient
         .from("profiles")
-        .select("study_track, plan")
+        .select("study_track, plan, plan_renews_at")
         .eq("id", user.id)
         .maybeSingle(),
     ]);
@@ -71,19 +72,22 @@ export async function GET(req: Request) {
     }
 
     const userTrack = profileRow?.study_track || "university";
-    if (room.track_scope === "secondary" && userTrack !== "secondary") {
-      return NextResponse.json(
-        { error: "This arena room is only available to secondary school students." },
-        { status: 403 }
-      );
+    if (
+      room.track_scope &&
+      room.track_scope !== "all" &&
+      room.track_scope !== userTrack
+    ) {
+      const error =
+        room.track_scope === "secondary"
+          ? "This arena room is only available to secondary school students."
+          : room.track_scope === "university"
+            ? "This arena room is only available to university students."
+            : room.track_scope === "scholarship"
+              ? "This arena room is only available to aptitude and scholarship candidates."
+              : "This arena room is not available for your study track.";
+      return NextResponse.json({ error }, { status: 403 });
     }
-    if (room.track_scope === "university" && userTrack === "secondary") {
-      return NextResponse.json(
-        { error: "This arena room is only available to university students." },
-        { status: 403 }
-      );
-    }
-    if (room.is_pro_only && profileRow?.plan !== "premium") {
+    if (room.is_pro_only && !isPremiumActive(profileRow)) {
       return NextResponse.json(
         { error: "This arena room requires Sability Pro." },
         { status: 403 }

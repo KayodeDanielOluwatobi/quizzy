@@ -37,6 +37,7 @@ import {
   isCourseEligibleForProfile,
 } from "@/lib/brand";
 import { getDepartmentsForSchool } from "@/lib/universities";
+import { BILLING_PLANS, formatNgn } from "@/lib/billing";
 import { triggerHaptic } from "@/lib/haptics";
 import type { StudyTrack, TrackProfiles } from "@/types/quiz";
 
@@ -53,7 +54,6 @@ export default function OnboardingPage() {
     loading,
     firstName,
     googleName,
-    usdNgnRate,
     updateProfile,
     applyAccentPreview,
   } = useAuth();
@@ -435,7 +435,7 @@ export default function OnboardingPage() {
       setStep(4);
       return;
     }
-    await saveOnboardingAndRedirect("/subscription");
+    await saveOnboardingAndRedirect(`/subscription?plan=${selectedOnboardingPlan}`);
   };
 
   const showSharedFinishFields =
@@ -1345,12 +1345,8 @@ export default function OnboardingPage() {
               </div>
 
               {(() => {
-                const quarterNaira = (
-                  Math.round((2.5 * usdNgnRate) / 50) * 50
-                ).toLocaleString("en-NG");
-                const monthNaira = (
-                  Math.round((1 * usdNgnRate) / 50) * 50
-                ).toLocaleString("en-NG");
+                const quarterly = BILLING_PLANS.quarterly;
+                const monthly = BILLING_PLANS.monthly;
                 const isQuarter = selectedOnboardingPlan === "quarterly";
                 return (
                   <>
@@ -1370,15 +1366,15 @@ export default function OnboardingPage() {
                               3-Month Pass · Best Value
                             </span>
                             <p className="mt-1.5 font-display font-numeric text-2xl font-extrabold leading-none text-ink">
-                              $2.50
+                              {formatNgn(quarterly.amountNgn)}
                             </p>
                           </div>
                           <div className="text-right tabular-nums">
                             <p className="font-display text-base font-extrabold text-ink">
-                              ~₦{quarterNaira}
+                              {formatNgn(Math.round(quarterly.amountNgn / 3))}/mo
                             </p>
                             <p className="text-[11px] font-semibold text-muted-ink">
-                              Save 17%
+                              Save 16%
                             </p>
                           </div>
                         </div>
@@ -1399,15 +1395,15 @@ export default function OnboardingPage() {
                               1-Month Pass
                             </span>
                             <p className="mt-1.5 font-display font-numeric text-2xl font-extrabold leading-none text-ink">
-                              $1
+                              {formatNgn(monthly.amountNgn)}
                             </p>
                           </div>
                           <div className="text-right tabular-nums">
                             <p className="font-display text-base font-extrabold text-ink">
-                              ~₦{monthNaira}
+                              30 days
                             </p>
                             <p className="text-[11px] font-semibold text-muted-ink">
-                              per month
+                              One-time pass
                             </p>
                           </div>
                         </div>
@@ -1420,13 +1416,15 @@ export default function OnboardingPage() {
                         trackLabel:
                           studyTrack === "secondary"
                             ? "JAMB / WAEC"
-                            : `${school} exams`,
+                            : studyTrack === "scholarship"
+                              ? "aptitude test prep"
+                              : `${school} exams`,
                         planLabel: isQuarter
                           ? "the 3-month Sability Pro pass"
                           : "the 1-month Sability Pro pass",
                         priceText: isQuarter
-                          ? `$2.50 / ~₦${quarterNaira}`
-                          : `$1 / ~₦${monthNaira}`,
+                          ? `${formatNgn(quarterly.amountNgn)} (90 days)`
+                          : `${formatNgn(monthly.amountNgn)} (30 days)`,
                       })}
                       target="_blank"
                       rel="noopener noreferrer"

@@ -63,6 +63,17 @@ const CAMPUS_GENERAL_PRESET: ArenaCardPreset = {
   ],
 };
 
+const APTITUDE_PRESET: ArenaCardPreset = {
+  badge: "Live aptitude race",
+  headline: "Think you're sharp? Prove it.",
+  subline: "First right answer takes the round.",
+  teasers: [
+    { question: "Next number: 2, 6, 18, 54, ...?", options: ["108", "144", "162", "180"], answer: 2 },
+    { question: "Odd one out?", options: ["Cube", "Sphere", "Circle", "Cylinder"], answer: 2 },
+    { question: "Nigeria's central banking body?", options: ["SEC", "CBN", "NDIC", "FIRS"], answer: 1 },
+  ],
+};
+
 const MED_BIO_RE = /med|nurs|anat|physio|biochem|pharm|microbio|bio|dent|optom|radio|health|vet|botan|zool/i;
 const ENG_TECH_RE = /eng|comp|soft|cyber|data|info|elec|mech|civil|petrol|metal|phys|math|stat|arch|surv|geol|min|indus|tech|chem/i;
 
@@ -71,6 +82,7 @@ function getArenaCardPreset(
   department?: string | null
 ): ArenaCardPreset {
   if (studyTrack === "secondary") return SECONDARY_PRESET;
+  if (studyTrack === "scholarship") return APTITUDE_PRESET;
   const dept = (department || "").trim();
   if (MED_BIO_RE.test(dept)) return MED_BIO_PRESET;
   if (ENG_TECH_RE.test(dept)) return ENG_TECH_PRESET;

@@ -499,7 +499,7 @@ export function StreakHeroCard({
       </div>
 
       {/* Numeral + right-aligned daily count + progress bar + locked weekday tiles */}
-      <div className="space-y-3">
+      <div className="space-y-4.5 pb-1">
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between gap-2">
             <p className="flex items-baseline gap-2 font-display leading-none tracking-tight text-white">
@@ -621,22 +621,28 @@ export function StreakHeroCard({
                   delay: litOrder >= 0 ? litOrder * 0.055 : 0,
                   ease: [0.22, 1, 0.36, 1],
                 }}
+                data-squircle="0.78"
                 aria-label={`${day.shortName}: ${day.done ? "studied" : "no study recorded"}`}
                 aria-pressed={isInspected}
-                className={`flex aspect-square w-full items-center justify-center rounded-[10px] text-[13px] font-extrabold transition-colors ${day.done
-                  ? ""
-                  : day.isToday
-                    ? "border border-white/35 bg-white/[0.08] text-white"
-                    : "border border-white/14 bg-white/[0.05] text-white/65"
-                  } ${isInspected ? "ring-1 ring-white/55" : ""}`}
+                className={`flex aspect-square w-full items-center justify-center rounded-[29%] text-[13px] font-extrabold transition-colors ${
+                  day.done
+                    ? isInspected
+                      ? "border-[1.5px] border-white/85"
+                      : "border border-white/20"
+                    : day.isToday
+                      ? isInspected
+                        ? "border-[1.5px] border-white/85 bg-white/[0.08] text-white"
+                        : "border border-white/35 bg-white/[0.08] text-white"
+                      : isInspected
+                        ? "border-[1.5px] border-white/75 bg-white/[0.05] text-white/65"
+                        : "border border-white/14 bg-white/[0.05] text-white/65"
+                }`}
                 style={
                   day.done
                     ? {
-                      backgroundColor: "var(--accent-on-dark)",
-                      color: "var(--on-accent-dark)",
-                      border:
-                        "1px solid color-mix(in srgb, var(--accent-on-dark) 75%, rgba(255,255,255,0.28))",
-                    }
+                        backgroundColor: "var(--accent-on-dark)",
+                        color: "var(--on-accent-dark)",
+                      }
                     : undefined
                 }
               >
@@ -1645,11 +1651,15 @@ export function ReadinessIndexCard({
               );
             })}
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-display font-numeric text-[28px] leading-none font-extrabold text-white">
+          <div className="pointer-events-none absolute inset-0 flex translate-y-[1px] flex-col items-center justify-center text-center">
+            <span
+              className={`block h-[0.75em] font-display font-numeric leading-none font-bold tracking-normal text-white ${
+                score >= 100 ? "text-[20px]" : "text-[26px]"
+              }`}
+            >
               <AnimatedNumber value={score} />
             </span>
-            <span className="-mt-0.5 text-[9.5px] font-medium leading-tight tracking-normal text-white/55">
+            <span className="mt-[3px] block text-[7.5px] leading-none font-semibold tracking-normal text-white/50">
               of 100
             </span>
           </div>

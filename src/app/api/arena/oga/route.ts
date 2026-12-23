@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { pickOgaQuestion } from "@/lib/arenaQuestions";
+import { isPremiumActive } from "@/lib/billing";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
 const MAX_QUESTIONS = 20;
@@ -40,16 +41,30 @@ async function resolveUserId(req: Request, supabaseUrl: string, anonKey: string)
 
 function checkRoomAccess(
   room: { track_scope?: string | null; is_pro_only?: boolean | null },
-  profile: { study_track?: string | null; plan?: string | null } | null
+  profile: {
+    study_track?: string | null;
+    plan?: string | null;
+    plan_renews_at?: string | null;
+  } | null
 ): string | null {
   const userTrack = profile?.study_track || "university";
-  if (room.track_scope === "secondary" && userTrack !== "secondary") {
-    return "This arena room is only available to secondary school students.";
+  if (
+    room.track_scope &&
+    room.track_scope !== "all" &&
+    room.track_scope !== userTrack
+  ) {
+    if (room.track_scope === "secondary") {
+      return "This arena room is only available to secondary school students.";
+    }
+    if (room.track_scope === "university") {
+      return "This arena room is only available to university students.";
+    }
+    if (room.track_scope === "scholarship") {
+      return "This arena room is only available to aptitude and scholarship candidates.";
+    }
+    return "This arena room is not available for your study track.";
   }
-  if (room.track_scope === "university" && userTrack === "secondary") {
-    return "This arena room is only available to university students.";
-  }
-  if (room.is_pro_only && profile?.plan !== "premium") {
+  if (room.is_pro_only && !isPremiumActive(profile)) {
     return "This arena room requires Sability Pro.";
   }
   return null;
@@ -419,7 +434,7 @@ export async function GET(req: Request) {
         .maybeSingle(),
       admin
         .from("profiles")
-        .select("study_track, plan")
+        .select("study_track, plan, plan_renews_at")
         .eq("id", userId)
         .maybeSingle(),
     ]);
@@ -476,7 +491,7 @@ export async function POST(req: Request) {
         .maybeSingle(),
       admin
         .from("profiles")
-        .select("username, preferred_name, study_track, plan")
+        .select("username, preferred_name, study_track, plan, plan_renews_at")
         .eq("id", userId)
         .maybeSingle(),
     ]);

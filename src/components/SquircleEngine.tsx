@@ -7,10 +7,14 @@ const SMOOTHING = 0.6;
 const READY_ATTR = "data-sq-ready";
 
 interface SquircleState {
-  radius: number;
+  radiusValue: number;
+  radiusIsPercent: boolean;
+  smoothing: number;
   borderWidth: number;
   borderColor: string;
   borderStyle: string;
+  lastWidth?: number;
+  lastHeight?: number;
 }
 
 const stateMap = new WeakMap<HTMLElement, SquircleState>();
@@ -27,13 +31,26 @@ function readState(
     el.removeAttribute(READY_ATTR);
   }
   const cs = getComputedStyle(el);
-  const radius = parseFloat(cs.borderTopLeftRadius) || 0;
-  if (radius < 4) {
+  if (cs.position === "static") {
+    el.style.position = "relative";
+  }
+  const rawRadius = cs.borderTopLeftRadius.trim();
+  const radiusIsPercent = rawRadius.endsWith("%");
+  const radiusValue = parseFloat(rawRadius) || 0;
+  if (radiusIsPercent ? radiusValue <= 0 : radiusValue < 4) {
     stateMap.delete(el);
     return null;
   }
+  const rawSmooth = el.getAttribute("data-squircle");
+  const parsedSmooth = rawSmooth ? parseFloat(rawSmooth) : NaN;
+  const smoothing =
+    Number.isFinite(parsedSmooth) && parsedSmooth > 0 && parsedSmooth <= 1
+      ? parsedSmooth
+      : SMOOTHING;
   const state: SquircleState = {
-    radius,
+    radiusValue,
+    radiusIsPercent,
+    smoothing,
     borderWidth: parseFloat(cs.borderTopWidth) || 0,
     borderColor: cs.borderTopColor,
     borderStyle: cs.borderTopStyle,
@@ -57,34 +74,56 @@ function ringDataUri(
   return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
 }
 
-function applySquircle(el: HTMLElement, forceStyleRead = false) {
+function applySquircle(
+  el: HTMLElement,
+  forceStyleRead = false,
+  knownSize?: { width: number; height: number }
+) {
   const state = readState(el, forceStyleRead);
   if (!state) return;
 
-  const cs = getComputedStyle(el);
-  const parsedW = parseFloat(cs.width);
-  const parsedH = parseFloat(cs.height);
-  const rawW =
-    cs.boxSizing === "border-box" && parsedW > 0 ? parsedW : el.offsetWidth;
-  const rawH =
-    cs.boxSizing === "border-box" && parsedH > 0 ? parsedH : el.offsetHeight;
+  let rawW: number;
+  let rawH: number;
+  if (knownSize && knownSize.width > 0 && knownSize.height > 0) {
+    rawW = knownSize.width;
+    rawH = knownSize.height;
+  } else {
+    const cs = getComputedStyle(el);
+    const parsedW = parseFloat(cs.width);
+    const parsedH = parseFloat(cs.height);
+    rawW =
+      cs.boxSizing === "border-box" && parsedW > 0 ? parsedW : el.offsetWidth;
+    rawH =
+      cs.boxSizing === "border-box" && parsedH > 0 ? parsedH : el.offsetHeight;
+  }
   const width = Math.round(rawW * 100) / 100;
   const height = Math.round(rawH * 100) / 100;
   if (width < 8 || height < 8) return;
 
-  const radius = Math.min(state.radius, width / 2, height / 2);
+  if (
+    !forceStyleRead &&
+    state.lastWidth === width &&
+    state.lastHeight === height &&
+    el.hasAttribute(READY_ATTR)
+  ) {
+    return;
+  }
+  state.lastWidth = width;
+  state.lastHeight = height;
+
+  const resolvedRadius = state.radiusIsPercent
+    ? (state.radiusValue / 100) * Math.min(width, height)
+    : state.radiusValue;
+  const radius = Math.min(resolvedRadius, width / 2, height / 2);
   const clip = getSvgPath({
     width,
     height,
     cornerRadius: radius,
-    cornerSmoothing: SMOOTHING,
+    cornerSmoothing: state.smoothing,
   })
     .replace(/\s+/g, " ")
     .trim();
 
-  if (cs.position === "static") {
-    el.style.position = "relative";
-  }
   el.style.setProperty("--sq-bw", `${state.borderWidth}px`);
   el.style.setProperty("--sq-clip", `path('${clip}')`);
   el.style.setProperty(
@@ -100,7 +139,9 @@ function applySquircle(el: HTMLElement, forceStyleRead = false) {
         )
       : "none"
   );
-  el.setAttribute(READY_ATTR, "");
+  if (!el.hasAttribute(READY_ATTR)) {
+    el.setAttribute(READY_ATTR, "");
+  }
 }
 
 function refreshColors(els: Iterable<HTMLElement>) {
@@ -121,7 +162,12 @@ export function SquircleEngine() {
 
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        applySquircle(entry.target as HTMLElement);
+        const box = entry.borderBoxSize?.[0];
+        const knownSize =
+          box && box.inlineSize > 0 && box.blockSize > 0
+            ? { width: box.inlineSize, height: box.blockSize }
+            : undefined;
+        applySquircle(entry.target as HTMLElement, false, knownSize);
       }
     });
 

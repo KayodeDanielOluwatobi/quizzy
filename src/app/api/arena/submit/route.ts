@@ -5,6 +5,7 @@ import {
   isArenaGuessCorrect,
   pickRandomArenaQuestion,
 } from "@/lib/arenaQuestions";
+import { isPremiumActive } from "@/lib/billing";
 
 const cooldownMap = new Map<string, number>();
 const roomCache = new Map<
@@ -112,7 +113,7 @@ export async function POST(req: Request) {
       roomPromise,
       adminClient
         .from("profiles")
-        .select("username, preferred_name, xp, study_track, plan")
+        .select("username, preferred_name, xp, study_track, plan, plan_renews_at")
         .eq("id", userId)
         .maybeSingle(),
       roundId
@@ -143,21 +144,24 @@ export async function POST(req: Request) {
 
     const profile = profileRes.data;
     const userTrack = profile?.study_track || "university";
-    if (room.track_scope === "secondary" && userTrack !== "secondary") {
-      return NextResponse.json(
-        { error: "This arena room is only available to secondary school students." },
-        { status: 403 }
-      );
+    if (
+      room.track_scope &&
+      room.track_scope !== "all" &&
+      room.track_scope !== userTrack
+    ) {
+      const error =
+        room.track_scope === "secondary"
+          ? "This arena room is only available to secondary school students."
+          : room.track_scope === "university"
+            ? "This arena room is only available to university students."
+            : room.track_scope === "scholarship"
+              ? "This arena room is only available to aptitude and scholarship candidates."
+              : "This arena room is not available for your study track.";
+      return NextResponse.json({ error }, { status: 403 });
     }
-    if (room.track_scope === "university" && userTrack === "secondary") {
+    if (room.is_pro_only && !isPremiumActive(profile)) {
       return NextResponse.json(
-        { error: "This arena room is only available to university students." },
-        { status: 403 }
-      );
-    }
-    if (room.is_pro_only && profile?.plan !== "premium") {
-      return NextResponse.json(
-        { error: "This arena room requires Sability Pro." },
+        { error: "This arena room is only available to Sability Pro." },
         { status: 403 }
       );
     }

@@ -1,11 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  Cancel01Icon,
+  Loading03Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
+import {
+  BILLING_PLANS,
+  formatNgn,
+  isBillingPlanId,
+  type BillingPlanId,
+} from "@/lib/billing";
 import { buildWhatsAppParentPayUrl } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
 
@@ -16,44 +26,250 @@ const PREMIUM_FEATURES = [
   "Unlimited mock exams",
 ];
 
-function formatRoughNaira(usd: number, rate: number): string {
-  const rawNgn = usd * rate;
-  const rounded = Math.round(rawNgn / 50) * 50;
-  return `Roughly \u20A6${rounded.toLocaleString("en-NG")}`;
+function formatPassDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 export default function SubscriptionPage() {
   const router = useRouter();
-  const { profile, usdNgnRate } = useAuth();
-  const [selectedPlan, setSelectedPlan] = useState<
-    "monthly" | "quarterly" | "yearly"
-  >("quarterly");
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const { session, profile, refreshProfile } = useAuth();
+  const [selectedPlan, setSelectedPlan] = useState<BillingPlanId>("quarterly");
+  const [statusMessage, setStatusMessage] = useState<{
+    tone: "info" | "success" | "error";
+    text: string;
+  } | null>(null);
+  const [checkingOut, setCheckingOut] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const verifiedRef = useRef<string | null>(null);
 
   const isPremium = profile?.plan === "premium";
   const hapticsOn = profile?.haptics_enabled ?? true;
 
-  const handleStartPremium = () => {
+  const verifyReference = useCallback(
+    async (reference: string, accessToken: string) => {
+      if (verifiedRef.current === reference) return;
+      verifiedRef.current = reference;
+      setVerifying(true);
+      setStatusMessage({
+        tone: "info",
+        text: "Confirming your payment with Paystack...",
+      });
+
+      try {
+        const res = await fetch(
+          `/api/payments/verify?reference=${encodeURIComponent(reference)}`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+            cache: "no-store",
+          }
+        );
+
+        const data = (await res.json().catch(() => ({}))) as {
+          status?: string;
+          grantedUntil?: string | null;
+          message?: string;
+          error?: string;
+        };
+
+        if (data.status === "success") {
+          await refreshProfile();
+          const until = formatPassDate(data.grantedUntil);
+          setStatusMessage({
+            tone: "success",
+            text: until
+              ? `Payment confirmed! Sability Pro is active until ${until}.`
+              : "Payment confirmed! Sability Pro is now active on your account.",
+          });
+          router.replace("/subscription");
+          return;
+        }
+
+        if (data.status === "failed") {
+          setStatusMessage({
+            tone: "error",
+            text: data.message || "Payment was not completed. No pass was added.",
+          });
+          router.replace("/subscription");
+          return;
+        }
+
+        if (!res.ok) {
+          setStatusMessage({
+            tone: "error",
+            text: data.error || "Could not verify payment right now.",
+          });
+          return;
+        }
+
+        setStatusMessage({
+          tone: "info",
+          text:
+            data.message ||
+            "Still confirming with Paystack. Tap Restore in a moment.",
+        });
+      } catch {
+        setStatusMessage({
+          tone: "error",
+          text: "Network error while confirming payment. Tap Restore to retry.",
+        });
+      } finally {
+        setVerifying(false);
+      }
+    },
+    [refreshProfile, router]
+  );
+
+  // Preselect plan passed from Onboarding (?plan=monthly|quarterly|yearly)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const planParam = new URLSearchParams(window.location.search).get("plan");
+    if (!isBillingPlanId(planParam)) return;
+    const raf = requestAnimationFrame(() => {
+      setSelectedPlan(planParam);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Automatically verify Paystack redirect callbacks (?reference=... or ?trxref=...)
+  useEffect(() => {
+    if (typeof window === "undefined" || !session?.access_token) return;
+    const params = new URLSearchParams(window.location.search);
+    const reference =
+      params.get("reference")?.trim() || params.get("trxref")?.trim() || "";
+    if (!reference) return;
+    void verifyReference(reference, session.access_token);
+  }, [session?.access_token, verifyReference]);
+
+  const handleStartPremium = async () => {
     triggerHaptic("tap", hapticsOn);
-    const priceLabel =
-      selectedPlan === "quarterly"
-        ? "$2.50/3 months"
-        : selectedPlan === "yearly"
-          ? "$8/year"
-          : "$1/month";
-    setStatusMessage(
-      `Premium checkout (${priceLabel}) is coming soon. Core practice remains free.`
-    );
+    if (checkingOut || verifying) return;
+
+    if (!session?.access_token) {
+      setStatusMessage({
+        tone: "error",
+        text: "Please sign in first to purchase a pass.",
+      });
+      return;
+    }
+
+    setCheckingOut(true);
+    setStatusMessage(null);
+
+    try {
+      const res = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ planId: selectedPlan }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        authorizationUrl?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.authorizationUrl) {
+        setStatusMessage({
+          tone: "error",
+          text:
+            data.error ||
+            "Unable to start checkout right now. Please try again.",
+        });
+        setCheckingOut(false);
+        return;
+      }
+
+      window.location.assign(data.authorizationUrl);
+    } catch {
+      setStatusMessage({
+        tone: "error",
+        text: "Network error while starting checkout. Check your connection.",
+      });
+      setCheckingOut(false);
+    }
   };
 
-  const handleRestore = () => {
+  const handleRestore = async () => {
     triggerHaptic("tap", hapticsOn);
-    setStatusMessage(
-      isPremium
-        ? "Your Premium plan is active on this account."
-        : "No active Premium purchase was found for this account."
-    );
+    if (verifying) return;
+    setVerifying(true);
+    try {
+      if (session?.access_token) {
+        const res = await fetch("/api/payments/restore", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          cache: "no-store",
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          restored?: boolean;
+          active?: boolean;
+          grantedUntil?: string | null;
+        };
+        await refreshProfile();
+        if (data.restored) {
+          const until = formatPassDate(data.grantedUntil);
+          setStatusMessage({
+            tone: "success",
+            text: until
+              ? `Pending payment confirmed! Sability Pro is active until ${until}.`
+              : "Pending payment confirmed! Sability Pro is now active.",
+          });
+          return;
+        }
+        if (data.active) {
+          const until = formatPassDate(data.grantedUntil);
+          setStatusMessage({
+            tone: "success",
+            text: until
+              ? `Your Sability Pro pass is active until ${until}.`
+              : "Your Sability Pro pass is active on this account.",
+          });
+          return;
+        }
+        setStatusMessage({
+          tone: "info",
+          text: "No active Pro pass or confirmed payment was found yet.",
+        });
+        return;
+      }
+
+      await refreshProfile();
+      setStatusMessage(
+        isPremium
+          ? {
+              tone: "success",
+              text: profile?.plan_renews_at
+                ? `Your Sability Pro pass is active until ${formatPassDate(profile.plan_renews_at)}.`
+                : "Your Sability Pro pass is active on this account.",
+            }
+          : {
+              tone: "info",
+              text: "No active Pro pass was found on this account yet.",
+            }
+      );
+    } catch {
+      setStatusMessage({
+        tone: "error",
+        text: "Could not check pending payments right now. Try again shortly.",
+      });
+    } finally {
+      setVerifying(false);
+    }
   };
 
   const handleClose = () => {
@@ -75,6 +291,11 @@ export default function SubscriptionPage() {
       }
     }, 130);
   };
+
+  const quarterly = BILLING_PLANS.quarterly;
+  const monthly = BILLING_PLANS.monthly;
+  const yearly = BILLING_PLANS.yearly;
+  const activePlan = BILLING_PLANS[selectedPlan];
 
   return (
     <motion.div
@@ -107,8 +328,9 @@ export default function SubscriptionPage() {
 
           <button
             type="button"
-            onClick={handleRestore}
-            className="px-2 py-1 text-xs font-bold text-ink hover:opacity-75"
+            onClick={() => void handleRestore()}
+            disabled={verifying}
+            className="px-2 py-1 text-xs font-bold text-ink hover:opacity-75 disabled:opacity-50"
           >
             Restore
           </button>
@@ -116,17 +338,20 @@ export default function SubscriptionPage() {
 
         <div className="mt-6">
           <h1 className="font-display text-[32px] font-extrabold tracking-tight text-ink">
-            {isPremium ? "Premium active" : "Go Premium"}
+            {isPremium ? "Pro pass active" : "Go Premium"}
           </h1>
           <p className="mt-1 text-sm text-muted-ink">
             {isPremium && profile?.plan_renews_at
-              ? `Renews ${new Date(profile.plan_renews_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
-              : "More ways to practice, one small price."}
+              ? `Valid until ${formatPassDate(profile.plan_renews_at)}. Buy another pass to extend.`
+              : "One-time pass with no auto-debit. Pay via card, transfer, or USSD."}
           </p>
         </div>
 
         {/* Features Card */}
-        <div data-squircle className="mt-6 divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
+        <div
+          data-squircle
+          className="mt-6 divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised"
+        >
           {PREMIUM_FEATURES.map((feat) => (
             <div key={feat} className="flex items-center gap-3 px-4 py-3.5">
               <span className="accent-transition flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent">
@@ -141,7 +366,7 @@ export default function SubscriptionPage() {
         <div className="mt-6 space-y-3">
           <div className="relative">
             <span className="accent-transition pointer-events-none absolute -top-2.5 right-4 z-30 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
-              Recommended
+              {quarterly.badge}
             </span>
             <button
               type="button"
@@ -150,7 +375,8 @@ export default function SubscriptionPage() {
                 setSelectedPlan("quarterly");
                 setStatusMessage(null);
               }}
-              data-squircle className={`relative w-full rounded-[18px] border p-4 text-left transition-colors ${
+              data-squircle
+              className={`relative w-full rounded-[18px] border p-4 text-left transition-colors ${
                 selectedPlan === "quarterly"
                   ? "border-ink bg-accent-tint"
                   : "border-hairline bg-surface-raised"
@@ -158,17 +384,19 @@ export default function SubscriptionPage() {
             >
               <div className="flex items-end justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold text-muted-ink">3 Months</p>
+                  <p className="text-xs font-semibold text-muted-ink">
+                    {quarterly.shortLabel}
+                  </p>
                   <p className="mt-1 font-display font-numeric text-[24px] font-extrabold leading-none tracking-tight text-ink">
-                    $2.50
+                    {formatNgn(quarterly.amountNgn)}
                   </p>
                   <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
-                    for 3 months · Save 17%
+                    {quarterly.caption}
                   </p>
                 </div>
                 <div className="text-right">
                   <p className="font-display text-sm font-extrabold text-ink tabular-nums">
-                    {formatRoughNaira(2.5, usdNgnRate)}
+                    {formatNgn(Math.round(quarterly.amountNgn / 3))}/mo
                   </p>
                   <p className="mt-1 text-[11px] font-semibold text-muted-ink">
                     Best for a semester
@@ -186,27 +414,27 @@ export default function SubscriptionPage() {
                 setSelectedPlan("monthly");
                 setStatusMessage(null);
               }}
-              data-squircle className={`rounded-[18px] border p-4 text-left transition-colors ${
+              data-squircle
+              className={`rounded-[18px] border p-4 text-left transition-colors ${
                 selectedPlan === "monthly"
                   ? "border-ink bg-accent-tint"
                   : "border-hairline bg-surface-raised"
               }`}
             >
-              <p className="text-xs font-semibold text-muted-ink">Monthly</p>
+              <p className="text-xs font-semibold text-muted-ink">
+                {monthly.shortLabel}
+              </p>
               <p className="mt-1 font-display font-numeric text-[24px] font-extrabold leading-none tracking-tight text-ink">
-                $1
+                {formatNgn(monthly.amountNgn)}
               </p>
               <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
-                per month
-              </p>
-              <p className="mt-1.5 font-display text-sm font-extrabold text-ink tabular-nums">
-                {formatRoughNaira(1, usdNgnRate)}
+                {monthly.caption}
               </p>
             </button>
 
             <div className="relative">
               <span className="accent-transition pointer-events-none absolute -top-2.5 right-3 z-30 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-extrabold text-on-accent">
-                Save 33%
+                {yearly.badge}
               </span>
               <button
                 type="button"
@@ -215,21 +443,21 @@ export default function SubscriptionPage() {
                   setSelectedPlan("yearly");
                   setStatusMessage(null);
                 }}
-                data-squircle className={`relative w-full rounded-[18px] border p-4 text-left transition-colors ${
+                data-squircle
+                className={`relative w-full rounded-[18px] border p-4 text-left transition-colors ${
                   selectedPlan === "yearly"
                     ? "border-ink bg-accent-tint"
                     : "border-hairline bg-surface-raised"
                 }`}
               >
-                <p className="text-xs font-semibold text-muted-ink">Yearly</p>
+                <p className="text-xs font-semibold text-muted-ink">
+                  {yearly.shortLabel}
+                </p>
                 <p className="mt-1 font-display font-numeric text-[24px] font-extrabold leading-none tracking-tight text-ink">
-                  $8
+                  {formatNgn(yearly.amountNgn)}
                 </p>
                 <p className="mt-1.5 text-[11px] font-medium text-muted-ink">
-                  per year
-                </p>
-                <p className="mt-1.5 font-display text-sm font-extrabold text-ink tabular-nums">
-                  {formatRoughNaira(8, usdNgnRate)}
+                  {yearly.caption}
                 </p>
               </button>
             </div>
@@ -237,7 +465,8 @@ export default function SubscriptionPage() {
         </div>
 
         <p className="mt-4 text-center text-[11px] text-muted-ink">
-          Cancel anytime. The free plan keeps core practice.
+          One-time payment via Paystack. Never auto-renews. Core practice stays
+          free.
         </p>
 
         <a
@@ -246,19 +475,11 @@ export default function SubscriptionPage() {
             trackLabel:
               profile?.study_track === "secondary"
                 ? "JAMB / WAEC prep"
-                : profile?.school || "my university exams",
-            planLabel:
-              selectedPlan === "quarterly"
-                ? "the 3-month Sability Pro pass"
-                : selectedPlan === "yearly"
-                  ? "the 1-year Sability Pro pass"
-                  : "a 1-month Sability Pro pass",
-            priceText:
-              selectedPlan === "quarterly"
-                ? `$2.50 / ~${formatRoughNaira(2.5, usdNgnRate).replace("Roughly ", "")}`
-                : selectedPlan === "yearly"
-                  ? `$8 / ~${formatRoughNaira(8, usdNgnRate).replace("Roughly ", "")}`
-                  : `$1 / ~${formatRoughNaira(1, usdNgnRate).replace("Roughly ", "")}`,
+                : profile?.study_track === "scholarship"
+                  ? "aptitude test prep"
+                  : profile?.school || "my university exams",
+            planLabel: `the ${activePlan.label} for Sability Pro`,
+            priceText: `${formatNgn(activePlan.amountNgn)} (${activePlan.durationDays} days)`,
           })}
           target="_blank"
           rel="noopener noreferrer"
@@ -268,8 +489,24 @@ export default function SubscriptionPage() {
         </a>
 
         {statusMessage && (
-          <div className="mt-4 rounded-[14px] border border-hairline bg-surface-raised px-4 py-3 text-center text-xs font-semibold text-ink">
-            {statusMessage}
+          <div
+            role={statusMessage.tone === "error" ? "alert" : "status"}
+            className={`mt-4 flex items-center justify-center gap-2 rounded-[14px] border px-4 py-3 text-center text-xs font-semibold ${
+              statusMessage.tone === "error"
+                ? "border-danger/35 bg-danger-tint text-danger"
+                : statusMessage.tone === "success"
+                  ? "border-accent/45 bg-accent-tint text-ink"
+                  : "border-hairline bg-surface-raised text-ink"
+            }`}
+          >
+            {verifying && (
+              <HugeiconsIcon
+                icon={Loading03Icon}
+                size={15}
+                className="shrink-0 animate-spin"
+              />
+            )}
+            <span>{statusMessage.text}</span>
           </div>
         )}
       </main>
@@ -279,10 +516,26 @@ export default function SubscriptionPage() {
         <div className="glass-light rounded-full p-1.5">
           <button
             type="button"
-            onClick={handleStartPremium}
-            className="accent-transition w-full rounded-full bg-accent py-4 text-sm font-extrabold text-on-accent shadow-sm transition-opacity active:opacity-90"
+            disabled={checkingOut || verifying}
+            onClick={() => void handleStartPremium()}
+            className="accent-transition flex w-full items-center justify-center gap-2 rounded-full bg-accent py-4 text-sm font-extrabold text-on-accent shadow-sm transition-opacity active:opacity-90 disabled:opacity-65"
           >
-            {isPremium ? "Premium active" : "Start Premium"}
+            {(checkingOut || verifying) && (
+              <HugeiconsIcon
+                icon={Loading03Icon}
+                size={17}
+                className="animate-spin"
+              />
+            )}
+            <span>
+              {verifying
+                ? "Confirming payment..."
+                : checkingOut
+                  ? "Opening Paystack..."
+                  : isPremium
+                    ? `Extend pass · ${formatNgn(activePlan.amountNgn)}`
+                    : `Pay ${formatNgn(activePlan.amountNgn)}`}
+            </span>
           </button>
         </div>
       </footer>

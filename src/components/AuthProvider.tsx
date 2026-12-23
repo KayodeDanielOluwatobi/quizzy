@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { isPremiumActive } from "@/lib/billing";
 import { getAccentSwatch } from "@/lib/brand";
 import { enqueueOfflineWrite, flushOfflineSyncQueue } from "@/lib/offlineCache";
 import { identifyTelemetryUser, track } from "@/lib/telemetry";
@@ -275,7 +276,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const normalized: UserProfile = {
           ...p,
           theme: p.theme || "light",
-          plan: p.plan || "free",
+          plan: isPremiumActive(p) ? "premium" : "free",
           notifications_enabled: Boolean(p.notifications_enabled),
           preferred_name: p.preferred_name ?? (defaultFirst || null),
           google_name: p.google_name ?? (defaultFull || null),

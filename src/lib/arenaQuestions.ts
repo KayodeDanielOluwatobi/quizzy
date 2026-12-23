@@ -255,11 +255,11 @@ const BIOLOGY_SPRINT_BANK: ArenaSeedQuestion[] = [
 ];
 
 const FUTA_BIOCHEM_BANK: ArenaSeedQuestion[] = [
-  // Fast-Type (20 crisp BCH 301/303/307 + Physiology answers)
+  // Fast-Type (20 crisp BCH 301/303/307 answers)
   { text: "Rate-limiting enzyme of glycolysis?", mode: "type", acceptedAnswers: ["pfk-1", "pfk1", "phosphofructokinase-1", "phosphofructokinase"], explanation: "PFK-1 converts F6P to F1,6BP.", durationSec: 20 },
   { text: "End product of aerobic glycolysis?", mode: "type", acceptedAnswers: ["pyruvate", "pyruvic acid"], explanation: "Two pyruvate molecules per glucose.", durationSec: 18 },
   { text: "Organelle where urea cycle starts?", mode: "type", acceptedAnswers: ["mitochondria", "mitochondrion"], explanation: "CPS-I acts in the mitochondrial matrix.", durationSec: 20 },
-  { text: "Primary pacemaker of the heart?", mode: "type", acceptedAnswers: ["sa node", "sinoatrial node", "san"], explanation: "Located in the right atrium.", durationSec: 18 },
+  { text: "Rate-limiting enzyme of gluconeogenesis?", mode: "type", acceptedAnswers: ["fructose-1,6-bisphosphatase", "fbpase-1", "fbpase"], explanation: "FBPase-1 bypasses PFK-1 to regenerate F6P.", durationSec: 22 },
   { text: "Enzyme deficient in classical PKU?", mode: "type", acceptedAnswers: ["phenylalanine hydroxylase", "pah"], explanation: "Blocks phenylalanine -> tyrosine.", durationSec: 22 },
   { text: "Main muscle-to-liver nitrogen carrier?", mode: "type", acceptedAnswers: ["alanine"], explanation: "Key amino acid in glucose-alanine cycle.", durationSec: 20 },
   { text: "Carrier moving acyl-CoA into mitochondria?", mode: "type", acceptedAnswers: ["carnitine"], explanation: "Required for long-chain fatty acid entry.", durationSec: 20 },
@@ -277,11 +277,11 @@ const FUTA_BIOCHEM_BANK: ArenaSeedQuestion[] = [
   { text: "Enzyme converting glucose to G6P in liver?", mode: "type", acceptedAnswers: ["glucokinase", "hexokinase iv"], explanation: "High Km, high Vmax liver enzyme.", durationSec: 22 },
   { text: "Rate-limiting enzyme of urea cycle?", mode: "type", acceptedAnswers: ["cps-1", "cps-i", "cps1", "carbamoyl phosphate synthetase i"], explanation: "Activated by N-acetylglutamate.", durationSec: 22 },
 
-  // Graded MCQ (20 crisp BCH / Physiology questions, 1-2 word options)
+  // Graded MCQ (20 crisp Biochemistry questions, 1-2 word options)
   { text: "Where does glycolysis occur?", mode: "mcq", difficulty: 1, options: ["Cytosol", "Matrix", "Nucleus", "Lysosome"], acceptedAnswers: ["A", "cytosol"], explanation: "All 10 enzymes sit in the cytosol.", durationSec: 20 },
   { text: "Final product of urea cycle?", mode: "mcq", difficulty: 1, options: ["Ammonia", "Urea", "Uric acid", "Creatinine"], acceptedAnswers: ["B", "urea"], explanation: "Non-toxic water-soluble nitrogen waste.", durationSec: 20 },
   { text: "Primary ketone body exhaled?", mode: "mcq", difficulty: 1, options: ["Acetoacetate", "Acetone", "Palmitate", "Citrate"], acceptedAnswers: ["B", "acetone"], explanation: "Not reused as extrahepatic fuel.", durationSec: 20 },
-  { text: "Heart's natural pacemaker?", mode: "mcq", difficulty: 1, options: ["AV node", "SA node", "Purkinje", "His bundle"], acceptedAnswers: ["B", "sa node"], explanation: "Fires spontaneously at ~70 bpm.", durationSec: 20 },
+  { text: "Storage form of glucose in animals?", mode: "mcq", difficulty: 1, options: ["Starch", "Glycogen", "Cellulose", "Maltose"], acceptedAnswers: ["B", "glycogen"], explanation: "Stored mainly in liver and skeletal muscle.", durationSec: 20 },
   { text: "Energy currency of cells?", mode: "mcq", difficulty: 1, options: ["DNA", "ATP", "Urea", "FAD"], acceptedAnswers: ["B", "atp"], explanation: "Hydrolysis drives cellular work.", durationSec: 20 },
 
   { text: "Hormone lowering blood glucose?", mode: "mcq", difficulty: 2, options: ["Glucagon", "Cortisol", "Insulin", "Epinephrine"], acceptedAnswers: ["C", "insulin"], explanation: "Promotes GLUT4 uptake in muscle.", durationSec: 20 },
