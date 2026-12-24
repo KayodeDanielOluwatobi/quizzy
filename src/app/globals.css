@@ -777,13 +777,17 @@ sup {
   pointer-events: none;
   z-index: 0;
   background-color: var(--ink);
-  opacity: 0.055;
+  opacity: 0.068;
   -webkit-mask-image: url("/arena-doodle.svg");
   mask-image: url("/arena-doodle.svg");
   -webkit-mask-repeat: repeat;
   mask-repeat: repeat;
-  -webkit-mask-size: 320px 320px;
-  mask-size: 320px 320px;
+  -webkit-mask-size: 232px 232px;
+  mask-size: 232px 232px;
+}
+
+.dark .arena-whatsapp-bg::before {
+  opacity: 0.078;
 }
 
 .arena-whatsapp-bg > * {

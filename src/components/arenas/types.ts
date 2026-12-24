@@ -27,8 +27,12 @@ export interface ArenaMessage {
   body: string;
   kind: string;
   meta?: {
+    round_id?: string;
     mode?: "type" | "mcq";
     options?: string[] | null;
+    starts_at?: string;
+    ends_at?: string;
+    round_number?: number;
     answer?: string;
     explanation?: string;
     winner_handle?: string;
@@ -38,6 +42,8 @@ export interface ArenaMessage {
   } | null;
   created_at: string;
   pending?: boolean;
+  status?: "checking" | "sent" | "failed";
+  retryText?: string;
 }
 
 export interface ArenaScore {

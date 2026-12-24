@@ -72,10 +72,12 @@ export function ChatFeed({
   messages,
   myId,
   myHandle,
+  onRetry,
 }: {
   messages: ArenaMessage[];
   myId: string;
   myHandle: string;
+  onRetry?: (msg: ArenaMessage) => void;
 }) {
   const reduceMotion = useReducedMotion();
   const bubbleAnim = reduceMotion
@@ -230,30 +232,51 @@ export function ChatFeed({
 
         // 4. Current user's message (ONLY bubble on the right side)
         if (msg.user_id === myId) {
+          const isFailed = msg.status === "failed";
+          const isChecking = msg.status === "checking" || Boolean(msg.pending);
           return (
             <motion.li
               key={msg.clientKey ?? msg.id}
               {...bubbleAnim}
-              className={`${spacingClass} flex justify-end`}
+              className={`${spacingClass} flex flex-col items-end`}
             >
               <div
                 className={`max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
                   sameSender ? "" : "rounded-tr-[2px]"
-                } bg-accent px-2.5 py-1.5 text-on-accent shadow-xs`}
+                } ${
+                  isFailed
+                    ? "border border-danger/50 bg-danger-tint text-danger"
+                    : "bg-accent text-on-accent"
+                } px-2.5 py-1.5 shadow-xs`}
               >
                 <p className="text-[14px] leading-snug font-medium break-words">
                   <span>{msg.body}</span>
-                  <span className="ml-2 inline-flex items-center gap-0.5 align-bottom text-[10px] leading-none opacity-75 tabular-nums">
-                    {time}
-                    <span
-                      aria-label={msg.pending ? "Sending" : "Sent"}
-                      className={msg.pending ? "opacity-65" : "tracking-[-0.18em]"}
-                    >
-                      {msg.pending ? "✓" : "✓✓"}
-                    </span>
+                  <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] leading-none opacity-80 tabular-nums">
+                    {isChecking && !isFailed ? (
+                      <span className="font-semibold">Checking...</span>
+                    ) : (
+                      <span>{time}</span>
+                    )}
+                    {!isFailed && (
+                      <span
+                        aria-label={isChecking ? "Checking" : "Sent"}
+                        className={isChecking ? "opacity-65" : "tracking-[-0.18em]"}
+                      >
+                        {isChecking ? "✓" : "✓✓"}
+                      </span>
+                    )}
                   </span>
                 </p>
               </div>
+              {isFailed && onRetry && (
+                <button
+                  type="button"
+                  onClick={() => onRetry(msg)}
+                  className="mt-0.5 rounded-full bg-danger-tint px-2 py-0.5 text-[10px] font-extrabold text-danger hover:underline"
+                >
+                  Not sent · Tap to retry
+                </button>
+              )}
             </motion.li>
           );
         }

@@ -48,6 +48,7 @@ interface OgaSession {
 }
 
 interface OgaQueueEntry {
+  id?: string;
   user_id: string;
   handle: string;
   joined_at: string;
@@ -67,6 +68,9 @@ interface OgaMessage {
   } | null;
   created_at: string;
   pending?: boolean;
+  status?: "checking" | "sent" | "failed";
+  retryChoiceIndex?: number;
+  retryText?: string;
 }
 
 function formatClock(iso: string) {
@@ -115,6 +119,7 @@ export default function OgaPassOgaPage() {
   const [accessError, setAccessError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [checkingChoice, setCheckingChoice] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const [msLeft, setMsLeft] = useState<number | null>(null);
   const [timerTotalMs, setTimerTotalMs] = useState<number>(20_000);
@@ -123,6 +128,8 @@ export default function OgaPassOgaPage() {
   const feedRef = useRef<HTMLDivElement>(null);
   const clockOffsetRef = useRef(0);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const votesByUserRef = useRef<Map<string, number>>(new Map());
+  const activeVoteKeyRef = useRef<string>("");
   const haptics = Boolean(profile?.haptics_enabled);
   const myHandle = profile?.username
     ? `@${profile.username}`
@@ -132,6 +139,18 @@ export default function OgaPassOgaPage() {
     if (!loading && !user) router.replace("/");
   }, [loading, user, router]);
 
+  const recomputeVotesFromMap = useCallback(() => {
+    const counts: [number, number, number, number] = [0, 0, 0, 0];
+    let mine: number | null = null;
+    for (const [uid, choice] of votesByUserRef.current.entries()) {
+      if (choice >= 0 && choice <= 3) counts[choice] += 1;
+      if (user?.id && uid === user.id) mine = choice;
+    }
+    setVotes(counts);
+    setTotalVotes(counts[0] + counts[1] + counts[2] + counts[3]);
+    setMyVote(mine);
+  }, [user?.id]);
+
   const applyPayload = useCallback(
     (data: {
       room?: OgaRoom;
@@ -139,6 +158,7 @@ export default function OgaPassOgaPage() {
       queue?: OgaQueueEntry[];
       messages?: OgaMessage[];
       votes?: [number, number, number, number];
+      voteRows?: { user_id: string; choice_index: number }[];
       totalVotes?: number;
       myVote?: number | null;
       serverTime?: string;
@@ -147,7 +167,18 @@ export default function OgaPassOgaPage() {
         clockOffsetRef.current = Date.parse(data.serverTime) - Date.now();
       }
       if (data.room) setRoom(data.room);
-      if ("session" in data) setOga(data.session ?? null);
+      if ("session" in data) {
+        const nextSess = data.session ?? null;
+        setOga(nextSess);
+        const nextKey =
+          nextSess?.status === "active"
+            ? `${nextSess.session_id}:${nextSess.q_index}`
+            : "";
+        if (nextKey !== activeVoteKeyRef.current) {
+          activeVoteKeyRef.current = nextKey;
+          votesByUserRef.current = new Map();
+        }
+      }
       if (data.queue) setQueue(data.queue);
       if (data.messages) {
         const incomingList = data.messages;
@@ -158,7 +189,7 @@ export default function OgaPassOgaPage() {
             if (byId) {
               const key = byId.clientKey ?? byId.id;
               matchedPrevKeys.add(byId.id);
-              return { ...srv, clientKey: key, pending: false };
+              return { ...srv, clientKey: key, pending: false, status: "sent" as const };
             }
             if ((srv.kind === "oga_chat" || srv.kind === "oga_answer") && srv.user_id) {
               const srvTime = Date.parse(srv.created_at) || Date.now();
@@ -174,21 +205,28 @@ export default function OgaPassOgaPage() {
               if (echo) {
                 const key = echo.clientKey ?? echo.id;
                 matchedPrevKeys.add(echo.id);
-                return { ...srv, clientKey: key, pending: false };
+                return { ...srv, clientKey: key, pending: false, status: "sent" as const };
               }
             }
-            return { ...srv, clientKey: srv.clientKey ?? srv.id, pending: false };
+            return { ...srv, clientKey: srv.clientKey ?? srv.id, pending: false, status: "sent" as const };
           });
 
           const stillPending = prev.filter(
             (p) =>
-              p.pending &&
+              (p.pending || p.status === "failed") &&
               p.id.startsWith("temp-") &&
               (p.kind === "oga_chat" || p.kind === "oga_answer") &&
               !matchedPrevKeys.has(p.id)
           );
           return [...reconciled, ...stillPending];
         });
+      }
+      if (Array.isArray(data.voteRows)) {
+        const map = new Map<string, number>();
+        for (const r of data.voteRows) {
+          map.set(r.user_id, r.choice_index);
+        }
+        votesByUserRef.current = map;
       }
       if (data.votes) setVotes(data.votes);
       if (typeof data.totalVotes === "number") setTotalVotes(data.totalVotes);
@@ -258,7 +296,7 @@ export default function OgaPassOgaPage() {
     return [...prev.slice(-59), { ...incoming, clientKey: incoming.clientKey ?? incoming.id }];
   }, []);
 
-  // Realtime subscriptions: turns, queue, votes, messages, broadcast, presence
+  // Delta-only Realtime subscriptions: zero full-state HTTP reloads on game actions
   useEffect(() => {
     if (!room?.id || !user?.id) return;
     const channel = supabase
@@ -296,7 +334,7 @@ export default function OgaPassOgaPage() {
         (payload) => {
           const msg = payload.new as OgaMessage;
           if (!msg.kind.startsWith("oga_")) return;
-          setMessages((prev) => mergeMessage(prev, msg));
+          setMessages((prev) => mergeMessage(prev, { ...msg, pending: false, status: "sent" }));
         }
       )
       .on(
@@ -307,8 +345,19 @@ export default function OgaPassOgaPage() {
           table: "arena_oga_sessions",
           filter: `room_id=eq.${room.id}`,
         },
-        () => {
-          void loadState();
+        (payload) => {
+          const next = payload.new as OgaSession | undefined;
+          if (!next?.room_id) return;
+          setOga(next);
+          const nextKey =
+            next.status === "active" ? `${next.session_id}:${next.q_index}` : "";
+          if (nextKey !== activeVoteKeyRef.current) {
+            activeVoteKeyRef.current = nextKey;
+            votesByUserRef.current = new Map();
+            setVotes([0, 0, 0, 0]);
+            setTotalVotes(0);
+            setMyVote(null);
+          }
         }
       )
       .on(
@@ -319,15 +368,64 @@ export default function OgaPassOgaPage() {
           table: "arena_oga_queue",
           filter: `room_id=eq.${room.id}`,
         },
-        () => {
-          void loadState();
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const oldRow = payload.old as Partial<OgaQueueEntry> | undefined;
+            if (!oldRow) return;
+            setQueue((prev) =>
+              prev.filter(
+                (q) =>
+                  (oldRow.id ? q.id !== oldRow.id : true) &&
+                  (oldRow.user_id ? q.user_id !== oldRow.user_id : true)
+              )
+            );
+            return;
+          }
+          const newRow = payload.new as OgaQueueEntry | undefined;
+          if (!newRow?.user_id) return;
+          setQueue((prev) => {
+            const next = [...prev.filter((q) => q.user_id !== newRow.user_id), newRow];
+            next.sort((a, b) => Date.parse(a.joined_at) - Date.parse(b.joined_at));
+            return next;
+          });
         }
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "arena_oga_votes" },
-        () => {
-          void loadState();
+        (payload) => {
+          const activeKey = activeVoteKeyRef.current;
+          if (!activeKey) return;
+          const [activeSessId, activeQStr] = activeKey.split(":");
+          const activeQ = Number(activeQStr);
+
+          if (payload.eventType === "DELETE") {
+            const oldRow = payload.old as {
+              session_id?: string;
+              q_index?: number;
+              user_id?: string;
+            };
+            if (oldRow?.user_id) {
+              votesByUserRef.current.delete(oldRow.user_id);
+              recomputeVotesFromMap();
+            }
+            return;
+          }
+          const row = payload.new as {
+            session_id?: string;
+            q_index?: number;
+            user_id?: string;
+            choice_index?: number;
+          };
+          if (
+            row?.user_id &&
+            row.session_id === activeSessId &&
+            Number(row.q_index) === activeQ &&
+            typeof row.choice_index === "number"
+          ) {
+            votesByUserRef.current.set(row.user_id, row.choice_index);
+            recomputeVotesFromMap();
+          }
         }
       )
       .on("presence", { event: "sync" }, () => {
@@ -344,11 +442,52 @@ export default function OgaPassOgaPage() {
       channelRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [room?.id, user?.id, myHandle, loadState, mergeMessage]);
+  }, [room?.id, user?.id, myHandle, mergeMessage, recomputeVotesFromMap]);
 
-  // Countdown timers synced to server clock (100ms tick for smooth progress bar)
+  const applyOgaDelta = useCallback(
+    (payload: {
+      session?: OgaSession | null;
+      newMessages?: OgaMessage[];
+      queue?: OgaQueueEntry[];
+      votes?: [number, number, number, number];
+      totalVotes?: number;
+      myVote?: number | null;
+      serverTime?: string;
+    }) => {
+      if (payload.serverTime) {
+        clockOffsetRef.current = Date.parse(payload.serverTime) - Date.now();
+      }
+      if ("session" in payload && payload.session) {
+        setOga(payload.session);
+        const nextKey =
+          payload.session.status === "active"
+            ? `${payload.session.session_id}:${payload.session.q_index}`
+            : "";
+        if (nextKey !== activeVoteKeyRef.current) {
+          activeVoteKeyRef.current = nextKey;
+          votesByUserRef.current = new Map();
+        }
+      }
+      if (payload.queue) setQueue(payload.queue);
+      if (Array.isArray(payload.newMessages) && payload.newMessages.length > 0) {
+        setMessages((prev) => {
+          let next = prev;
+          for (const msg of payload.newMessages!) {
+            next = mergeMessage(next, { ...msg, pending: false, status: "sent" });
+          }
+          return next;
+        });
+      }
+      if (payload.votes) setVotes(payload.votes);
+      if (typeof payload.totalVotes === "number") setTotalVotes(payload.totalVotes);
+      if ("myVote" in payload) setMyVote(payload.myVote ?? null);
+    },
+    [mergeMessage]
+  );
+
+  // Countdown timers synced to server clock; settles expired turn via 1 Postgres RPC
   useEffect(() => {
-    if (!oga || oga.status !== "active" || !oga.question_ends_at) return;
+    if (!oga || oga.status !== "active" || !oga.question_ends_at || !slug) return;
     const endMs = Date.parse(oga.question_ends_at);
     const askMs = oga.ask_ends_at ? Date.parse(oga.ask_ends_at) : 0;
     const initialRemaining = Math.max(0, endMs - (Date.now() + clockOffsetRef.current));
@@ -363,7 +502,25 @@ export default function OgaPassOgaPage() {
       setAskSecondsLeft(askMs ? Math.max(0, Math.ceil((askMs - now) / 1000)) : 0);
       if (remMs === 0 && !settledOnce) {
         settledOnce = true;
-        void loadState();
+        void (async () => {
+          const { data } = await supabase.rpc("arena_oga_act", {
+            p_slug: slug,
+            p_action: "settle_timeout",
+            p_choice_index: null,
+            p_text: null,
+          });
+          const payload = (data || {}) as {
+            ok?: boolean;
+            session?: OgaSession | null;
+            newMessages?: OgaMessage[];
+            queue?: OgaQueueEntry[];
+            votes?: [number, number, number, number];
+            totalVotes?: number;
+            myVote?: number | null;
+            serverTime?: string;
+          };
+          if (payload.ok) applyOgaDelta(payload);
+        })();
       }
     };
     const raf = window.requestAnimationFrame(tick);
@@ -372,7 +529,7 @@ export default function OgaPassOgaPage() {
       window.cancelAnimationFrame(raf);
       clearInterval(id);
     };
-  }, [oga, loadState]);
+  }, [oga, slug, applyOgaDelta]);
 
   useEffect(() => {
     const el = feedRef.current;
@@ -391,26 +548,42 @@ export default function OgaPassOgaPage() {
 
   const sendAction = async (
     action: string,
-    extra: Record<string, unknown> = {}
+    extra: { choiceIndex?: number; text?: string } = {}
   ) => {
-    if (!accessToken || busyAction) return;
+    if (!user?.id || busyAction) return;
     triggerHaptic("tap", haptics);
     setBusyAction(true);
     setErrorMsg(null);
     try {
-      const res = await fetch("/api/arena/oga", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ slug, action, ...extra }),
+      const { data, error } = await supabase.rpc("arena_oga_act", {
+        p_slug: slug,
+        p_action: action,
+        p_choice_index: extra.choiceIndex ?? null,
+        p_text: extra.text ?? null,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setErrorMsg(data.error || "Action failed.");
+      if (error) {
+        setErrorMsg("Network error. Please try again.");
+        return;
+      }
+      const payload = (data || {}) as {
+        ok?: boolean;
+        error?: string;
+        session?: OgaSession | null;
+        newMessages?: OgaMessage[];
+        queue?: OgaQueueEntry[];
+        votes?: [number, number, number, number];
+        totalVotes?: number;
+        myVote?: number | null;
+        serverTime?: string;
+      };
+      if (payload.ok === false) {
+        setErrorMsg(payload.error || "Action failed.");
       } else {
-        applyPayload(data);
+        applyOgaDelta(payload);
+        if (action === "vote" && typeof extra.choiceIndex === "number") {
+          votesByUserRef.current.set(user.id, extra.choiceIndex);
+          recomputeVotesFromMap();
+        }
       }
     } catch {
       setErrorMsg("Network error.");
@@ -419,134 +592,211 @@ export default function OgaPassOgaPage() {
     }
   };
 
-  const handleAnswerClick = async (choiceIndex: number) => {
-    if (!accessToken || !user?.id || busyAction || !oga || oga.status !== "active") return;
+  const handleAnswerClick = async (choiceIndex: number, retryTempId?: string) => {
+    if (!user?.id || busyAction || !oga || oga.status !== "active") return;
     triggerHaptic("tap", haptics);
     const letter = LETTERS[choiceIndex];
     const optText = Array.isArray(oga.options) ? oga.options[choiceIndex] || "" : "";
     const label = optText ? `${letter}. ${optText}` : letter;
-    const tempId = `temp-ans-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const tempId =
+      retryTempId || `temp-ans-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const nowIso = new Date().toISOString();
 
-    setMessages((prev) => [
-      ...prev.slice(-59),
-      {
-        id: tempId,
-        clientKey: tempId,
-        user_id: user.id,
-        handle: myHandle,
-        body: label,
-        kind: "oga_answer",
-        created_at: nowIso,
-        pending: true,
-      },
-    ]);
+    if (retryTempId) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === retryTempId
+            ? { ...m, pending: true, status: "checking", retryChoiceIndex: choiceIndex }
+            : m
+        )
+      );
+    } else {
+      setMessages((prev) => [
+        ...prev.slice(-59),
+        {
+          id: tempId,
+          clientKey: tempId,
+          user_id: user.id,
+          handle: myHandle,
+          body: label,
+          kind: "oga_answer",
+          created_at: nowIso,
+          pending: true,
+          status: "checking",
+          retryChoiceIndex: choiceIndex,
+        },
+      ]);
+    }
 
     setBusyAction(true);
+    setCheckingChoice(choiceIndex);
     setErrorMsg(null);
     try {
-      const res = await fetch("/api/arena/oga", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ slug, action: "answer", choiceIndex }),
+      const { data, error } = await supabase.rpc("arena_oga_act", {
+        p_slug: slug,
+        p_action: "answer",
+        p_choice_index: choiceIndex,
+        p_text: null,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (error) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === tempId
+              ? { ...m, pending: false, status: "failed", retryChoiceIndex: choiceIndex }
+              : m
+          )
+        );
+        setErrorMsg("Network issue. Tap your answer to retry.");
+        return;
+      }
+      const payload = (data || {}) as {
+        ok?: boolean;
+        error?: string;
+        session?: OgaSession | null;
+        newMessages?: OgaMessage[];
+        queue?: OgaQueueEntry[];
+        votes?: [number, number, number, number];
+        totalVotes?: number;
+        myVote?: number | null;
+        serverTime?: string;
+      };
+      if (payload.ok === false) {
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
-        setErrorMsg(data.error || "Action failed.");
+        setErrorMsg(payload.error || "Action failed.");
       } else {
-        applyPayload(data);
+        applyOgaDelta(payload);
       }
     } catch {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setErrorMsg("Network error.");
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === tempId
+            ? { ...m, pending: false, status: "failed", retryChoiceIndex: choiceIndex }
+            : m
+        )
+      );
+      setErrorMsg("Network error. Tap your answer to retry.");
     } finally {
       setBusyAction(false);
+      setCheckingChoice(null);
     }
   };
 
-  const handleChatSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = input.trim();
-    if (!cleaned || !accessToken || !user?.id) return;
+  const sendChatMessage = async (text: string, retryTempId?: string) => {
+    const cleaned = text.trim();
+    if (!cleaned || !user?.id) return;
     triggerHaptic("tap", haptics);
-    setInput("");
+    if (!retryTempId) setInput("");
 
-    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const tempId =
+      retryTempId || `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const nowIso = new Date().toISOString();
-    setMessages((prev) => [
-      ...prev.slice(-59),
-      {
-        id: tempId,
-        clientKey: tempId,
-        user_id: user.id,
-        handle: myHandle,
-        body: cleaned,
-        kind: "oga_chat",
-        created_at: nowIso,
-        pending: true,
-      },
-    ]);
 
-    if (channelRef.current) {
-      void channelRef.current.send({
-        type: "broadcast",
-        event: "oga_fast_chat",
-        payload: { tempId, user_id: user.id, handle: myHandle, body: cleaned, created_at: nowIso },
-      });
+    if (retryTempId) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === retryTempId
+            ? { ...m, pending: true, status: "checking", retryText: cleaned }
+            : m
+        )
+      );
+    } else {
+      setMessages((prev) => [
+        ...prev.slice(-59),
+        {
+          id: tempId,
+          clientKey: tempId,
+          user_id: user.id,
+          handle: myHandle,
+          body: cleaned,
+          kind: "oga_chat",
+          created_at: nowIso,
+          pending: true,
+          status: "checking",
+          retryText: cleaned,
+        },
+      ]);
+
+      if (channelRef.current) {
+        void channelRef.current.send({
+          type: "broadcast",
+          event: "oga_fast_chat",
+          payload: { tempId, user_id: user.id, handle: myHandle, body: cleaned, created_at: nowIso },
+        });
+      }
     }
 
     try {
-      const res = await fetch("/api/arena/oga", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ slug, action: "chat", text: cleaned }),
+      const { data, error } = await supabase.rpc("arena_oga_act", {
+        p_slug: slug,
+        p_action: "chat",
+        p_choice_index: null,
+        p_text: cleaned,
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      if (error) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === tempId
+              ? { ...m, pending: false, status: "failed", retryText: cleaned }
+              : m
+          )
+        );
+        setErrorMsg("Network issue. Tap the message to retry.");
+        return;
+      }
+      const payload = (data || {}) as {
+        ok?: boolean;
         error?: string;
         message?: OgaMessage | null;
       };
-      if (!res.ok) {
+      if (payload.ok === false) {
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
-        setInput((cur) => cur || cleaned);
-        setErrorMsg(data.error || "Message rejected.");
+        if (!retryTempId) setInput((cur) => cur || cleaned);
+        setErrorMsg(payload.error || "Message rejected.");
         return;
       }
-      if (data.message) {
+      if (payload.message) {
         setMessages((prev) => {
-          const existingIdx = prev.findIndex((m) => m.id === data.message!.id);
+          const confirmed: OgaMessage = {
+            ...payload.message!,
+            pending: false,
+            status: "sent",
+          };
+          const existingIdx = prev.findIndex((m) => m.id === confirmed.id);
           if (existingIdx >= 0) {
             const tempMsg = prev.find((m) => m.id === tempId);
             return prev
               .filter((m) => m.id !== tempId)
               .map((m) =>
-                m.id === data.message!.id
+                m.id === confirmed.id
                   ? {
-                      ...data.message!,
+                      ...confirmed,
                       clientKey: m.clientKey ?? tempMsg?.clientKey ?? tempId,
-                      pending: false,
                     }
                   : m
               );
           }
           return prev.map((m) =>
             m.id === tempId
-              ? { ...data.message!, clientKey: m.clientKey ?? tempId, pending: false }
+              ? { ...confirmed, clientKey: m.clientKey ?? tempId }
               : m
           );
         });
       }
     } catch {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setInput((cur) => cur || cleaned);
-      setErrorMsg("Network error.");
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === tempId
+            ? { ...m, pending: false, status: "failed", retryText: cleaned }
+            : m
+        )
+      );
+      setErrorMsg("Network error. Tap the message to retry.");
     }
+  };
+
+  const handleChatSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendChatMessage(input);
   };
 
   if (loading || !user || fetching) {
@@ -684,19 +934,48 @@ export default function OgaPassOgaPage() {
               const msgKey = msg.clientKey ?? msg.id;
 
               if (isMine) {
+                const isFailed = msg.status === "failed";
+                const isChecking = msg.status === "checking" || Boolean(msg.pending);
                 return (
-                  <motion.li key={msgKey} {...bubbleAnim} className="flex justify-end">
-                    <div className="arena-chem max-w-[80%] rounded-[12px] rounded-tr-[2px] bg-accent px-2.5 py-1.5 text-on-accent shadow-xs">
+                  <motion.li key={msgKey} {...bubbleAnim} className="flex flex-col items-end">
+                    <div
+                      className={`arena-chem max-w-[80%] rounded-[12px] rounded-tr-[2px] px-2.5 py-1.5 shadow-xs ${
+                        isFailed
+                          ? "border border-danger/50 bg-danger-tint text-danger"
+                          : "bg-accent text-on-accent"
+                      }`}
+                    >
                       <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
                         <ChemText text={msg.body} />
-                        <span className="ml-2 inline-flex items-center gap-0.5 align-bottom text-[10px] font-medium opacity-75 tabular-nums">
-                          {time}
-                          <span className={msg.pending ? "opacity-65" : "tracking-[-0.18em]"}>
-                            {msg.pending ? "✓" : "✓✓"}
-                          </span>
+                        <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] font-medium opacity-80 tabular-nums">
+                          {isChecking && !isFailed ? (
+                            <span className="font-semibold">Checking...</span>
+                          ) : (
+                            <span>{time}</span>
+                          )}
+                          {!isFailed && (
+                            <span className={isChecking ? "opacity-65" : "tracking-[-0.18em]"}>
+                              {isChecking ? "✓" : "✓✓"}
+                            </span>
+                          )}
                         </span>
                       </p>
                     </div>
+                    {isFailed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isAnswer && typeof msg.retryChoiceIndex === "number") {
+                            void handleAnswerClick(msg.retryChoiceIndex, msg.id);
+                          } else if (msg.retryText) {
+                            void sendChatMessage(msg.retryText, msg.id);
+                          }
+                        }}
+                        className="mt-0.5 rounded-full bg-danger-tint px-2 py-0.5 text-[10px] font-extrabold text-danger hover:underline"
+                      >
+                        Not sent · Tap to retry
+                      </button>
+                    )}
                   </motion.li>
                 );
               }
@@ -831,6 +1110,7 @@ export default function OgaPassOgaPage() {
           <>
             <div className="grid grid-cols-4 gap-2">
               {LETTERS.map((letter, idx) => {
+                const isPickedChecking = checkingChoice === idx;
                 const disabled = busyAction || eliminated.includes(idx);
                 return (
                   <button
@@ -838,9 +1118,13 @@ export default function OgaPassOgaPage() {
                     type="button"
                     disabled={disabled}
                     onClick={() => void handleAnswerClick(idx)}
-                    className="flex h-12 items-center justify-center rounded-[12px] border border-hairline bg-surface-raised font-display text-lg font-extrabold text-ink transition-transform active:scale-95 disabled:opacity-30"
+                    className={`flex h-12 items-center justify-center rounded-[12px] border font-display font-extrabold transition-transform active:scale-95 disabled:opacity-40 ${
+                      isPickedChecking
+                        ? "border-accent bg-accent text-xs text-on-accent"
+                        : "border-hairline bg-surface-raised text-lg text-ink"
+                    }`}
                   >
-                    {letter}
+                    {isPickedChecking ? "Checking..." : letter}
                   </button>
                 );
               })}

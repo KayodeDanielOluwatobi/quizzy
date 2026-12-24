@@ -273,8 +273,24 @@ export default function ArenaRoomPage() {
           const msg = payload.new as ArenaMessage;
           if (msg.kind.startsWith("oga_")) return;
           setMessages((prev) => mergeMessage(prev, msg));
-          if (msg.kind === "bot_winner") {
-            void loadRoom();
+          // Delta update: advance live round straight from bot_question meta (no full reload)
+          if (
+            msg.kind === "bot_question" &&
+            msg.meta?.round_id &&
+            msg.meta?.ends_at
+          ) {
+            setRound({
+              id: msg.meta.round_id,
+              question_text: msg.body,
+              mode: msg.meta.mode === "mcq" ? "mcq" : "type",
+              options: msg.meta.options ?? null,
+              starts_at: msg.meta.starts_at || msg.created_at,
+              ends_at: msg.meta.ends_at,
+              status: "live",
+            });
+            if (typeof msg.meta.round_number === "number") {
+              setRoundNumber(msg.meta.round_number);
+            }
           }
         }
       )
@@ -286,8 +302,27 @@ export default function ArenaRoomPage() {
           table: "arena_scores",
           filter: `room_id=eq.${room.id}`,
         },
-        () => {
-          void loadRoom();
+        (payload) => {
+          const row = payload.new as ArenaScore | undefined;
+          if (!row?.user_id) return;
+          setScores((prev) => {
+            const filtered = prev.filter((s) => s.user_id !== row.user_id);
+            const merged = [...filtered, {
+              user_id: row.user_id,
+              handle: row.handle,
+              points: row.points,
+              wins: row.wins,
+            }];
+            merged.sort((a, b) => b.points - a.points || b.wins - a.wins);
+            return merged.slice(0, 10);
+          });
+          if (row.user_id === user.id) {
+            setMe((prev) => ({
+              rank: prev?.rank ?? 1,
+              points: row.points,
+              wins: row.wins,
+            }));
+          }
         }
       )
       .on("presence", { event: "sync" }, () => {
@@ -328,18 +363,45 @@ export default function ArenaRoomPage() {
     };
   }, [room?.id, user?.id, myHandle, loadRoom, mergeMessage]);
 
-  // Countdown synced to the server clock, not the phone's clock.
+  // Countdown synced to the server clock; settles expired rounds via single Postgres RPC.
   useEffect(() => {
-    if (!round?.ends_at) return;
+    if (!round?.ends_at || !slug) return;
     const endMs = Date.parse(round.ends_at);
-    let lastReload = 0;
+    let lastExpireCall = 0;
     const tick = () => {
       const now = Date.now();
       const ms = Math.max(0, endMs - (now + clockOffsetRef.current));
       setMsLeft({ roundId: round.id, ms });
-      if (ms === 0 && now - lastReload > 2500) {
-        lastReload = now;
-        void loadRoom();
+      if (ms === 0 && now - lastExpireCall > 2500) {
+        lastExpireCall = now;
+        void (async () => {
+          const { data } = await supabase.rpc("arena_expire_round", {
+            p_slug: slug,
+            p_round_id: round.id,
+          });
+          const payload = (data || {}) as {
+            ok?: boolean;
+            serverTime?: string;
+            timeoutMessage?: ArenaMessage | null;
+            nextQuestionMessage?: ArenaMessage | null;
+            nextRound?: ArenaRound | null;
+            roundNumber?: number | null;
+          };
+          if (!payload.ok) return;
+          if (payload.serverTime) {
+            clockOffsetRef.current = Date.parse(payload.serverTime) - Date.now();
+          }
+          if (payload.timeoutMessage || payload.nextQuestionMessage) {
+            setMessages((prev) => {
+              let next = prev;
+              if (payload.timeoutMessage) next = mergeMessage(next, payload.timeoutMessage);
+              if (payload.nextQuestionMessage) next = mergeMessage(next, payload.nextQuestionMessage);
+              return next;
+            });
+          }
+          if (payload.nextRound) setRound(payload.nextRound);
+          if (typeof payload.roundNumber === "number") setRoundNumber(payload.roundNumber);
+        })();
       }
     };
     const first = window.requestAnimationFrame(tick);
@@ -348,7 +410,7 @@ export default function ArenaRoomPage() {
       window.cancelAnimationFrame(first);
       clearInterval(id);
     };
-  }, [round?.id, round?.ends_at, loadRoom]);
+  }, [round?.id, round?.ends_at, slug, mergeMessage]);
 
   useEffect(() => {
     if (!errorMsg) return;
@@ -395,112 +457,171 @@ export default function ArenaRoomPage() {
     feedRef.current?.scrollTo({ top: 0 });
   }, [view, scrollToBottom]);
 
-  const submitGuess = async (text: string) => {
+  const submitGuess = async (text: string, retryTempId?: string) => {
     const cleaned = text.trim();
-    if (!cleaned || !session?.access_token || !user?.id) return;
+    if (!cleaned || !user?.id) return;
     clearTyping();
     triggerHaptic("tap", haptics);
     setErrorMsg(null);
-    setInput("");
+    if (!retryTempId) setInput("");
 
-    // 0ms optimistic bubble on the right with single check
-    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    // 0ms optimistic bubble on the right with "Checking..." state
+    const tempId =
+      retryTempId || `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const nowIso = new Date().toISOString();
-    const optimisticMsg: ArenaMessage = {
-      id: tempId,
-      clientKey: tempId,
-      user_id: user.id,
-      handle: myHandle,
-      body: cleaned,
-      kind: "chat",
-      created_at: nowIso,
-      pending: true,
-    };
-    setMessages((prev) => [...prev.slice(-49), optimisticMsg]);
-    scrollToBottom();
+    if (retryTempId) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === retryTempId
+            ? { ...m, pending: true, status: "checking", retryText: cleaned }
+            : m
+        )
+      );
+    } else {
+      const optimisticMsg: ArenaMessage = {
+        id: tempId,
+        clientKey: tempId,
+        user_id: user.id,
+        handle: myHandle,
+        body: cleaned,
+        kind: "chat",
+        created_at: nowIso,
+        pending: true,
+        status: "checking",
+        retryText: cleaned,
+      };
+      setMessages((prev) => [...prev.slice(-49), optimisticMsg]);
+      scrollToBottom();
 
-    // Instant peer broadcast (~50ms) over Realtime WebSocket
-    if (channelRef.current) {
-      void channelRef.current.send({
-        type: "broadcast",
-        event: "fast_chat",
-        payload: {
-          tempId,
-          user_id: user.id,
-          handle: myHandle,
-          body: cleaned,
-          created_at: nowIso,
-        },
-      });
+      // Instant peer broadcast (~50ms) over Realtime WebSocket
+      if (channelRef.current) {
+        void channelRef.current.send({
+          type: "broadcast",
+          event: "fast_chat",
+          payload: {
+            tempId,
+            user_id: user.id,
+            handle: myHandle,
+            body: cleaned,
+            created_at: nowIso,
+          },
+        });
+      }
     }
 
-    const roundId = round?.id || "";
+    const roundId = round?.id || null;
 
     try {
-      const res = await fetch("/api/arena/submit", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ slug, roundId, text: cleaned }),
+      const { data, error } = await supabase.rpc("arena_submit_guess", {
+        p_slug: slug,
+        p_round_id: roundId,
+        p_text: cleaned,
       });
-      const data = (await res.json().catch(() => ({}))) as {
+
+      if (error) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === tempId
+              ? { ...m, pending: false, status: "failed", retryText: cleaned }
+              : m
+          )
+        );
+        setErrorMsg("Network issue. Tap the message to retry.");
+        return;
+      }
+
+      const payload = (data || {}) as {
+        ok?: boolean;
         won?: boolean;
         error?: string;
+        serverTime?: string;
         message?: ArenaMessage | null;
         winnerMessage?: ArenaMessage | null;
         nextRound?: ArenaRound | null;
         nextQuestionMessage?: ArenaMessage | null;
+        roundNumber?: number | null;
+        myScore?: ArenaScore | null;
       };
-      if (!res.ok) {
+
+      if (payload.ok === false) {
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
-        setInput((current) => current || text);
-        setErrorMsg(data.error || "Could not send.");
+        if (!retryTempId) setInput((current) => current || text);
+        setErrorMsg(payload.error || "Could not send.");
         return;
       }
 
-      // Confirm bubble (✓ -> ✓✓) in place using stable clientKey so it never flickers
+      if (payload.serverTime) {
+        clockOffsetRef.current = Date.parse(payload.serverTime) - Date.now();
+      }
+
+      // Confirm bubble ("Checking..." -> ✓✓) in place using stable clientKey
       setMessages((prev) => {
         let next = prev;
-        if (data.message) {
-          const existingIdx = next.findIndex((m) => m.id === data.message!.id);
+        if (payload.message) {
+          const confirmed: ArenaMessage = {
+            ...payload.message,
+            pending: false,
+            status: "sent",
+          };
+          const existingIdx = next.findIndex((m) => m.id === confirmed.id);
           if (existingIdx >= 0) {
             const tempMsg = next.find((m) => m.id === tempId);
             next = next
               .filter((m) => m.id !== tempId)
               .map((m) =>
-                m.id === data.message!.id
+                m.id === confirmed.id
                   ? {
-                      ...data.message!,
+                      ...confirmed,
                       clientKey: m.clientKey ?? tempMsg?.clientKey ?? tempId,
-                      pending: false,
                     }
                   : m
               );
           } else {
             next = next.map((m) =>
               m.id === tempId
-                ? { ...data.message!, clientKey: m.clientKey ?? tempId, pending: false }
+                ? { ...confirmed, clientKey: m.clientKey ?? tempId }
                 : m
             );
           }
         } else {
-          next = next.map((m) => (m.id === tempId ? { ...m, pending: false } : m));
+          next = next.map((m) =>
+            m.id === tempId ? { ...m, pending: false, status: "sent" } : m
+          );
         }
-        if (data.winnerMessage) next = mergeMessage(next, data.winnerMessage);
-        if (data.nextQuestionMessage) next = mergeMessage(next, data.nextQuestionMessage);
+        if (payload.winnerMessage) next = mergeMessage(next, payload.winnerMessage);
+        if (payload.nextQuestionMessage) next = mergeMessage(next, payload.nextQuestionMessage);
         return next;
       });
 
-      if (data.won) {
+      if (payload.won) {
         triggerHaptic("correct", haptics);
-        if (data.nextRound) setRound(data.nextRound);
+        if (payload.nextRound) setRound(payload.nextRound);
+        if (typeof payload.roundNumber === "number") {
+          setRoundNumber(payload.roundNumber);
+        }
+        if (payload.myScore) {
+          const sc = payload.myScore;
+          setScores((prev) => {
+            const merged = [...prev.filter((s) => s.user_id !== sc.user_id), sc];
+            merged.sort((a, b) => b.points - a.points || b.wins - a.wins);
+            return merged.slice(0, 10);
+          });
+          setMe((prev) => ({
+            rank: prev?.rank ?? 1,
+            points: sc.points,
+            wins: sc.wins,
+          }));
+        }
       }
     } catch {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setInput((current) => current || text);
-      setErrorMsg("Network error. Your message did not send.");
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === tempId
+            ? { ...m, pending: false, status: "failed", retryText: cleaned }
+            : m
+        )
+      );
+      setErrorMsg("Network error. Tap the message to retry.");
     }
   };
 
@@ -635,7 +756,14 @@ export default function ArenaRoomPage() {
               <Leaderboard scores={scores} me={me} myId={user.id} myHandle={myHandle} onBack={() => setView("chat")} />
             </div>
           ) : (
-            <ChatFeed messages={messages} myId={user.id} myHandle={myHandle} />
+            <ChatFeed
+              messages={messages}
+              myId={user.id}
+              myHandle={myHandle}
+              onRetry={(msg) => {
+                if (msg.retryText) void submitGuess(msg.retryText, msg.id);
+              }}
+            />
           )}
         </div>
         {view === "chat" && hasUnread && (
