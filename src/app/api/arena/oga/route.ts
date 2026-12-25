@@ -1,6 +1,8 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isPremiumActive } from "@/lib/billing";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -146,6 +148,14 @@ export async function GET(req: Request) {
 
     const tDb = performance.now();
     const admin = createAdminClient(env.supabaseUrl, env.serviceRoleKey);
+    const rl = await checkRateLimit(admin, `arena:oga:get:${userId}`, 45, 60);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please wait a moment." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const [{ data: room }, { data: profile }] = await Promise.all([
       admin
         .from("arena_rooms")
@@ -251,6 +261,28 @@ export async function POST(req: Request) {
     const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
     if (!token) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (serviceRoleKey) {
+      const admin = createAdminClient(supabaseUrl, serviceRoleKey);
+      const tokHash = crypto
+        .createHash("sha256")
+        .update(token)
+        .digest("hex")
+        .slice(0, 16);
+      const rl = await checkRateLimit(
+        admin,
+        `arena:oga:post:${getClientIp(req)}:${tokHash}`,
+        45,
+        60
+      );
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { error: "Slow down a bit before tapping again." },
+          { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+        );
+      }
     }
 
     const body = (await req.json().catch(() => ({}))) as {

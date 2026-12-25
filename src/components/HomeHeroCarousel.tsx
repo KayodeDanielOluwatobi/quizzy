@@ -39,7 +39,7 @@ interface HomeHeroCarouselProps {
   hapticsEnabled: boolean;
   onOpenCourse: (course: CourseSummary) => void;
   onLaunchQuickDrill: (course: CourseSummary) => void;
-  onAnswerWarmup: (q: DailyWarmupQuestion, isCorrect: boolean) => void;
+  onAnswerWarmup: (q: DailyWarmupQuestion, isCorrect: boolean, chosenAnswer: string) => void;
   onStudyTopic: (
     courseCode: string,
     sectionTitle: string,

@@ -242,15 +242,29 @@ export async function flushOfflineSyncQueue(
       }
 
       try {
-        const table =
-          item.kind === "question_attempt"
-            ? "question_attempts"
-            : "quiz_sessions";
-        const { error } = await supabaseClient.from(table).insert(item.payload);
-        if (error) {
-          remaining.push(item);
+        if (item.kind === "question_attempt") {
+          if (!("p_selected_answer" in item.payload)) {
+            // Drop legacy pre-hardening attempt payloads that lack selectedAnswer
+            continue;
+          }
+          const { error } = await supabaseClient.rpc(
+            "record_verified_attempt",
+            item.payload
+          );
+          if (error) {
+            remaining.push(item);
+          } else {
+            syncedCount += 1;
+          }
         } else {
-          syncedCount += 1;
+          const { error } = await supabaseClient
+            .from("quiz_sessions")
+            .insert(item.payload);
+          if (error) {
+            remaining.push(item);
+          } else {
+            syncedCount += 1;
+          }
         }
       } catch {
         remaining.push(item);

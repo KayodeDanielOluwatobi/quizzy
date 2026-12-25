@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { sendPushToUser } from "@/lib/pushServer";
 
 interface ScheduledRow {
   id: string;
@@ -9,6 +10,7 @@ interface ScheduledRow {
   body: string;
   deep_link: string | null;
   scheduled_for: string;
+  attempts: number | null;
 }
 
 interface PrefRow {
@@ -25,6 +27,8 @@ interface PrefRow {
   daily_cap: number;
   timezone: string;
 }
+
+const MAX_ATTEMPTS = 3;
 
 function isTypeAllowed(type: string, pref?: PrefRow): boolean {
   if (!pref) return true;
@@ -89,7 +93,6 @@ function isInQuietHours(now: Date, pref?: PrefRow): boolean {
   if (start < end) {
     return current >= start && current < end;
   }
-  // Overnight quiet hours (e.g. 22:00 to 07:00)
   return current >= start || current < end;
 }
 
@@ -171,24 +174,43 @@ async function runDispatch(req: Request) {
 
     if (candidates.length > 0) {
       const candidateIds = candidates.map((c) => c.id);
-      const { data: recentStreakLogs } = await adminClient
-        .from("notification_log")
-        .select("user_id")
-        .in("user_id", candidateIds)
-        .eq("type", "streak")
-        .gte("sent_at", eighteenHoursAgo);
+      const dedupeKeys = candidates.map((c) => `streak:${c.id}:${lagosToday}`);
+
+      const [{ data: recentStreakLogs }, { data: existingKeys }] =
+        await Promise.all([
+          adminClient
+            .from("notification_log")
+            .select("user_id")
+            .in("user_id", candidateIds)
+            .eq("type", "streak")
+            .gte("sent_at", eighteenHoursAgo),
+          adminClient
+            .from("scheduled_notifications")
+            .select("dedupe_key")
+            .in("dedupe_key", dedupeKeys),
+        ]);
 
       const alreadySent = new Set(
         ((recentStreakLogs || []) as { user_id: string }[]).map(
           (r) => r.user_id
         )
       );
+      const alreadyQueued = new Set(
+        ((existingKeys || []) as { dedupe_key: string | null }[])
+          .map((r) => r.dedupe_key)
+          .filter((k): k is string => Boolean(k))
+      );
 
       const toInsert = candidates
-        .filter((c) => !alreadySent.has(c.id))
+        .filter(
+          (c) =>
+            !alreadySent.has(c.id) &&
+            !alreadyQueued.has(`streak:${c.id}:${lagosToday}`)
+        )
         .map((c) => ({
           user_id: c.id,
           type: "streak",
+          dedupe_key: `streak:${c.id}:${lagosToday}`,
           title: c.pidgin_mode
             ? `Your ${c.streak_count}-day streak dey risk!`
             : `Keep your ${c.streak_count}-day streak alive`,
@@ -198,6 +220,7 @@ async function runDispatch(req: Request) {
           deep_link: "/",
           scheduled_for: nowIso,
           status: "pending",
+          attempts: 0,
         }));
 
       if (toInsert.length > 0) {
@@ -211,8 +234,9 @@ async function runDispatch(req: Request) {
 
   const { data: dueRows, error: dueErr } = await adminClient
     .from("scheduled_notifications")
-    .select("id, user_id, type, title, body, deep_link, scheduled_for")
+    .select("id, user_id, type, title, body, deep_link, scheduled_for, attempts")
     .eq("status", "pending")
+    .lt("attempts", MAX_ATTEMPTS)
     .lte("scheduled_for", nowIso)
     .order("scheduled_for", { ascending: true })
     .limit(100);
@@ -230,27 +254,37 @@ async function runDispatch(req: Request) {
       ok: true,
       processed: 0,
       sent: 0,
+      pushedDevices: 0,
+      prunedDevices: 0,
+      retried: 0,
       skipped: 0,
       queuedStreakNudges,
     });
   }
 
+  const rowIds = rows.map((r) => r.id);
+  await adminClient
+    .from("scheduled_notifications")
+    .update({ locked_at: nowIso })
+    .in("id", rowIds);
+
   const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
-  const { data: prefRows } = await adminClient
-    .from("notification_preferences")
-    .select(
-      "user_id, enabled, classes_enabled, assignments_enabled, streak_enabled, exams_enabled, weak_topic_enabled, marketing_enabled, quiet_hours_start, quiet_hours_end, daily_cap, timezone"
-    )
-    .in("user_id", userIds);
+  const [{ data: prefRows }, { data: recentLogs }] = await Promise.all([
+    adminClient
+      .from("notification_preferences")
+      .select(
+        "user_id, enabled, classes_enabled, assignments_enabled, streak_enabled, exams_enabled, weak_topic_enabled, marketing_enabled, quiet_hours_start, quiet_hours_end, daily_cap, timezone"
+      )
+      .in("user_id", userIds),
+    adminClient
+      .from("notification_log")
+      .select("user_id")
+      .in("user_id", userIds)
+      .gte("sent_at", dayAgoIso),
+  ]);
 
   const prefMap = new Map<string, PrefRow>();
   ((prefRows || []) as PrefRow[]).forEach((p) => prefMap.set(p.user_id, p));
-
-  const { data: recentLogs } = await adminClient
-    .from("notification_log")
-    .select("user_id")
-    .in("user_id", userIds)
-    .gte("sent_at", dayAgoIso);
 
   const dailyCounts = new Map<string, number>();
   ((recentLogs || []) as { user_id: string }[]).forEach((entry) => {
@@ -258,6 +292,9 @@ async function runDispatch(req: Request) {
   });
 
   let sent = 0;
+  let pushedDevices = 0;
+  let prunedDevices = 0;
+  let retried = 0;
   let skipped = 0;
 
   for (const row of rows) {
@@ -268,7 +305,7 @@ async function runDispatch(req: Request) {
     if (!isTypeAllowed(row.type, pref) || countToday >= cap) {
       await adminClient
         .from("scheduled_notifications")
-        .update({ status: "cancelled" })
+        .update({ status: "cancelled", locked_at: null })
         .eq("id", row.id);
       skipped += 1;
       continue;
@@ -276,7 +313,52 @@ async function runDispatch(req: Request) {
 
     if (isInQuietHours(now, pref)) {
       // Leave pending for the next cron tick outside quiet hours
+      await adminClient
+        .from("scheduled_notifications")
+        .update({ locked_at: null })
+        .eq("id", row.id);
       skipped += 1;
+      continue;
+    }
+
+    const pushRes = await sendPushToUser(adminClient, row.user_id, {
+      title: row.title,
+      body: row.body,
+      deep_link: row.deep_link || "/",
+      type: row.type,
+    });
+    pushedDevices += pushRes.sentDevices;
+    prunedDevices += pushRes.prunedDevices;
+
+    const transientErr = pushRes.transientErrors.get(row.user_id);
+    if (pushRes.sentDevices === 0 && transientErr) {
+      const nextAttempts = (row.attempts || 0) + 1;
+      if (nextAttempts < MAX_ATTEMPTS) {
+        const retryAt = new Date(
+          now.getTime() + nextAttempts * 15 * 60_000
+        ).toISOString();
+        await adminClient
+          .from("scheduled_notifications")
+          .update({
+            attempts: nextAttempts,
+            last_error: transientErr,
+            scheduled_for: retryAt,
+            locked_at: null,
+          })
+          .eq("id", row.id);
+        retried += 1;
+      } else {
+        await adminClient
+          .from("scheduled_notifications")
+          .update({
+            status: "failed",
+            attempts: nextAttempts,
+            last_error: transientErr,
+            locked_at: null,
+          })
+          .eq("id", row.id);
+        skipped += 1;
+      }
       continue;
     }
 
@@ -286,18 +368,28 @@ async function runDispatch(req: Request) {
       title: row.title,
       body: row.body,
       deep_link: row.deep_link,
-      status: "sent",
+      status: pushRes.sentDevices > 0 ? "pushed" : "sent",
       sent_at: nowIso,
+      delivered_at: pushRes.sentDevices > 0 ? nowIso : null,
     });
 
     if (logErr) {
+      await adminClient
+        .from("scheduled_notifications")
+        .update({ last_error: logErr.message, locked_at: null })
+        .eq("id", row.id);
       skipped += 1;
       continue;
     }
 
     await adminClient
       .from("scheduled_notifications")
-      .update({ status: "sent" })
+      .update({
+        status: "sent",
+        attempts: (row.attempts || 0) + 1,
+        last_error: null,
+        locked_at: null,
+      })
       .eq("id", row.id);
 
     dailyCounts.set(row.user_id, countToday + 1);
@@ -308,6 +400,9 @@ async function runDispatch(req: Request) {
     ok: true,
     processed: rows.length,
     sent,
+    pushedDevices,
+    prunedDevices,
+    retried,
     skipped,
     queuedStreakNudges,
   });

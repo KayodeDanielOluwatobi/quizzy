@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  BILLING_PLANS,
-  isBillingPlanId,
-  type BankTransferSession,
-} from "@/lib/billing";
-import { formatStudyBadgeForSponsor } from "@/lib/brand";
+import { BILLING_PLANS, isBillingPlanId, type BankTransferSession } from "@/lib/billing";
 import {
   createPaymentAdminClient,
   fulfillVerifiedPaystackTransaction,
@@ -12,8 +7,10 @@ import {
   getPaymentServerConfig,
   type PaystackTransactionData,
 } from "@/lib/paystack";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 const TRANSFER_TTL_MS = 30 * 60 * 1000;
+const SPONSOR_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const REFERENCE_PATTERN = /^[a-zA-Z0-9_-]{6,80}$/;
 
 function extractActiveTransfer(
@@ -76,10 +73,19 @@ export async function GET(
     }
 
     const adminClient = createPaymentAdminClient(cfg.config);
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit(adminClient, `sponsor:get:${ip}`, 25, 60);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again shortly." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const { data: payment, error: paymentError } = await adminClient
       .from("payments")
       .select(
-        "reference, user_id, plan_id, amount_kobo, duration_days, status, granted_until, raw_metadata"
+        "reference, user_id, plan_id, amount_kobo, duration_days, status, granted_until, raw_metadata, created_at"
       )
       .eq("reference", reference)
       .maybeSingle();
@@ -92,6 +98,22 @@ export async function GET(
     }
 
     let currentStatus = String(payment.status || "pending");
+    const createdMs = payment.created_at
+      ? Date.parse(String(payment.created_at))
+      : NaN;
+    if (
+      currentStatus !== "success" &&
+      Number.isFinite(createdMs) &&
+      Date.now() - createdMs > SPONSOR_LINK_TTL_MS
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "This payment link has expired. Ask the student to generate a fresh link.",
+        },
+        { status: 410 }
+      );
+    }
     let grantedUntil: string | null = payment.granted_until
       ? String(payment.granted_until)
       : null;
@@ -137,9 +159,7 @@ export async function GET(
 
     const { data: profile } = await adminClient
       .from("profiles")
-      .select(
-        "preferred_name, study_track, school, department, level, exam_targets"
-      )
+      .select("preferred_name")
       .eq("id", payment.user_id)
       .maybeSingle();
 
@@ -157,7 +177,7 @@ export async function GET(
       amountNgn: Math.round(Number(payment.amount_kobo) / 100),
       durationDays: Number(payment.duration_days),
       studentName: getFirstName(profile?.preferred_name),
-      studyBadge: formatStudyBadgeForSponsor(profile),
+      studyBadge: "Sability Pro",
       activeTransfer,
       grantedUntil,
     });
@@ -200,10 +220,26 @@ export async function POST(
     const forceNew = body.forceNew === true;
 
     const adminClient = createPaymentAdminClient(cfg.config);
+    const ip = getClientIp(req);
+    const [ipRl, refRl] = await Promise.all([
+      checkRateLimit(adminClient, `sponsor:post:ip:${ip}`, 8, 60),
+      checkRateLimit(adminClient, `sponsor:post:ref:${reference}`, 12, 600),
+    ]);
+    if (!ipRl.allowed || !refRl.allowed) {
+      const retry = Math.max(ipRl.retryAfterSec, refRl.retryAfterSec, 1);
+      return NextResponse.json(
+        {
+          error:
+            "Too many payment attempts. Please wait a moment and try again.",
+        },
+        { status: 429, headers: { "Retry-After": String(retry) } }
+      );
+    }
+
     const { data: payment, error: paymentError } = await adminClient
       .from("payments")
       .select(
-        "reference, user_id, plan_id, amount_kobo, duration_days, status, granted_until, raw_metadata"
+        "reference, user_id, plan_id, amount_kobo, duration_days, status, granted_until, raw_metadata, created_at"
       )
       .eq("reference", reference)
       .maybeSingle();
@@ -212,6 +248,23 @@ export async function POST(
       return NextResponse.json(
         { error: "Payment link not found." },
         { status: 404 }
+      );
+    }
+
+    const postCreatedMs = payment.created_at
+      ? Date.parse(String(payment.created_at))
+      : NaN;
+    if (
+      payment.status !== "success" &&
+      Number.isFinite(postCreatedMs) &&
+      Date.now() - postCreatedMs > SPONSOR_LINK_TTL_MS
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "This payment link has expired. Ask the student to generate a fresh link.",
+        },
+        { status: 410 }
       );
     }
 

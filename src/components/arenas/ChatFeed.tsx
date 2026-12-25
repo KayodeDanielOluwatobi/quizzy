@@ -1,15 +1,27 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ChemText } from "@/components/ChemText";
-import { LETTERS, type ArenaMessage } from "./types";
+import {
+  dayKey,
+  formatDayStamp,
+  LETTERS,
+  QUICK_REACTION_EMOJIS,
+  type ArenaMessage,
+  type ArenaReplyRef,
+} from "./types";
 
-// Messages saved before meta was added carry no structured answer, so parse body.
 function parseWinner(msg: ArenaMessage) {
-  const match = msg.body.match(/^(.*?) got it first in ([\d.]+)s! \(\+10 pts\)\s*([\s\S]*)$/);
+  const match = msg.body.match(
+    /^(.*?) got it first in ([\d.]+)s! \(\+10 pts\)\s*([\s\S]*)$/
+  );
   return {
     handle: msg.meta?.winner_handle ?? match?.[1] ?? "Someone",
-    time: msg.meta?.winner_ms != null ? (msg.meta.winner_ms / 1000).toFixed(1) : match?.[2],
+    time:
+      msg.meta?.winner_ms != null
+        ? (msg.meta.winner_ms / 1000).toFixed(1)
+        : match?.[2],
     answer: msg.meta?.answer,
     explanation: msg.meta?.explanation ?? match?.[3] ?? "",
     points: msg.meta?.points ?? 10,
@@ -18,7 +30,11 @@ function parseWinner(msg: ArenaMessage) {
 }
 
 function parseTimeout(msg: ArenaMessage) {
-  if (msg.meta?.answer) return { answer: msg.meta.answer, explanation: msg.meta.explanation ?? "" };
+  if (msg.meta?.answer)
+    return {
+      answer: msg.meta.answer,
+      explanation: msg.meta.explanation ?? "",
+    };
   const match = msg.body.match(/^Time's up! Answer: (.*?)\.(?:\s+([\s\S]*))?$/);
   return {
     answer: match?.[1],
@@ -45,25 +61,170 @@ const SENDER_COLORS = [
   "text-teal-600 dark:text-teal-400",
 ] as const;
 
-function senderColorClass(handle: string) {
+const AVATAR_BG = [
+  "bg-emerald-600",
+  "bg-sky-600",
+  "bg-amber-600",
+  "bg-rose-600",
+  "bg-violet-600",
+  "bg-teal-600",
+] as const;
+
+function hashHandle(handle: string) {
   let hash = 0;
   for (let i = 0; i < handle.length; i++) {
     hash = (hash * 31 + handle.charCodeAt(i)) | 0;
   }
-  return SENDER_COLORS[Math.abs(hash) % SENDER_COLORS.length];
+  return Math.abs(hash);
+}
+
+function senderColorClass(handle: string) {
+  return SENDER_COLORS[hashHandle(handle) % SENDER_COLORS.length];
+}
+
+function avatarBgClass(handle: string) {
+  return AVATAR_BG[hashHandle(handle) % AVATAR_BG.length];
+}
+
+function handleInitial(handle: string) {
+  const clean = handle.replace(/^@+/, "").trim();
+  return Array.from(clean)[0]?.toUpperCase() || "S";
 }
 
 function isBotKind(kind: string) {
-  return kind === "bot_question" || kind === "bot_winner" || kind === "bot_timeout";
+  return (
+    kind === "bot_question" ||
+    kind === "bot_winner" ||
+    kind === "bot_timeout" ||
+    kind === "bot_banter"
+  );
 }
 
 function BotHeader() {
   return (
     <div className="mb-0.5 flex items-center gap-1.5">
-      <span className="arena-accent-ink text-[11.5px] font-extrabold">Sability Bot</span>
+      <span className="arena-accent-ink text-[11.5px] font-extrabold">
+        Sability Bot
+      </span>
       <span className="rounded bg-accent-tint px-1 py-px text-[9px] font-extrabold tracking-wide text-ink uppercase">
         Bot
       </span>
+    </div>
+  );
+}
+
+function SenderAvatar({
+  isBot,
+  handle,
+  visible,
+}: {
+  isBot: boolean;
+  handle: string;
+  visible: boolean;
+}) {
+  if (!visible) {
+    return <span aria-hidden="true" className="w-[26px] shrink-0" />;
+  }
+  if (isBot) {
+    return (
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border border-accent/40 bg-card-strong text-[11px] font-extrabold text-white shadow-xs"
+      >
+        S
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={`mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white shadow-xs ${avatarBgClass(handle)}`}
+    >
+      {handleInitial(handle)}
+    </span>
+  );
+}
+
+function ReplyQuote({
+  reply,
+  onMine,
+  onJump,
+}: {
+  reply: ArenaReplyRef;
+  onMine: boolean;
+  onJump?: (id: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onJump?.(reply.id);
+      }}
+      className={`mb-1 flex w-full flex-col items-start rounded-lg border-l-[3px] px-2 py-1 text-left transition-opacity hover:opacity-90 ${
+        onMine
+          ? "border-white/80 bg-black/15 text-white"
+          : "border-accent bg-chip/70 text-ink"
+      }`}
+    >
+      <span
+        className={`text-[10.5px] leading-tight font-extrabold ${
+          onMine ? "text-white/95" : "arena-accent-ink"
+        }`}
+      >
+        {reply.handle}
+      </span>
+      <span
+        className={`line-clamp-2 text-[11.5px] leading-tight ${
+          onMine ? "text-white/80" : "text-muted-ink"
+        }`}
+      >
+        {reply.body}
+      </span>
+    </button>
+  );
+}
+
+function ReactionRow({
+  reactions,
+  myId,
+  alignRight,
+  onToggle,
+}: {
+  reactions?: Record<string, string[]> | null;
+  myId: string;
+  alignRight: boolean;
+  onToggle?: (emoji: string) => void;
+}) {
+  if (!reactions) return null;
+  const entries = Object.entries(reactions).filter(
+    ([, users]) => Array.isArray(users) && users.length > 0
+  );
+  if (entries.length === 0) return null;
+  return (
+    <div
+      className={`mt-1 flex flex-wrap gap-1 ${
+        alignRight ? "justify-end" : "justify-start pl-[32px]"
+      }`}
+    >
+      {entries.map(([emoji, users]) => {
+        const mine = users.includes(myId);
+        return (
+          <button
+            key={emoji}
+            type="button"
+            onClick={() => onToggle?.(emoji)}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold shadow-xs transition-transform active:scale-90 ${
+              mine
+                ? "border-accent/60 bg-accent-tint text-ink"
+                : "border-hairline bg-surface-raised text-ink"
+            }`}
+          >
+            <span>{emoji}</span>
+            <span className="tabular-nums text-[10px]">{users.length}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -72,186 +233,439 @@ export function ChatFeed({
   messages,
   myId,
   myHandle,
+  initialMessageIds,
   onRetry,
+  onReply,
+  onReact,
 }: {
   messages: ArenaMessage[];
   myId: string;
   myHandle: string;
+  initialMessageIds?: Set<string>;
   onRetry?: (msg: ArenaMessage) => void;
+  onReply?: (reply: ArenaReplyRef) => void;
+  onReact?: (messageId: string, emoji: string) => void;
 }) {
   const reduceMotion = useReducedMotion();
-  const bubbleAnim = reduceMotion
-    ? {}
-    : {
-        initial: { opacity: 0, y: 8, scale: 0.97 },
-        animate: { opacity: 1, y: 0, scale: 1 },
-        transition: { type: "spring" as const, stiffness: 420, damping: 28 },
-      };
+  const [actionMsgId, setActionMsgId] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    const t = setTimeout(() => setHighlightId(null), 1300);
+    return () => clearTimeout(t);
+  }, [highlightId]);
+
+  useEffect(() => {
+    if (!actionMsgId) return;
+    const close = () => setActionMsgId(null);
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [actionMsgId]);
+
+  const cancelPress = () => {
+    if (pressTimerRef.current) {
+      clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+  };
+
+  const makePressHandlers = (msg: ArenaMessage) => {
+    const canAct = !msg.id.startsWith("temp-") && !msg.id.startsWith("bc-");
+    if (!canAct) return {};
+    return {
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.button === 2) return;
+        pressOriginRef.current = { x: e.clientX, y: e.clientY };
+        cancelPress();
+        pressOriginRef.current = { x: e.clientX, y: e.clientY };
+        pressTimerRef.current = setTimeout(() => {
+          setActionMsgId(msg.id);
+          pressTimerRef.current = null;
+        }, 400);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const origin = pressOriginRef.current;
+        if (!origin) return;
+        if (
+          Math.abs(e.clientX - origin.x) > 8 ||
+          Math.abs(e.clientY - origin.y) > 8
+        ) {
+          cancelPress();
+        }
+      },
+      onPointerUp: cancelPress,
+      onPointerCancel: cancelPress,
+      onContextMenu: (e: React.MouseEvent) => {
+        e.preventDefault();
+        setActionMsgId(msg.id);
+      },
+    };
+  };
+
+  const jumpToMessage = (id: string) => {
+    const el = document.querySelector(`[data-msg-id="${CSS.escape(id)}"]`);
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightId(id);
+    }
+  };
+
+  const renderActionBar = (msg: ArenaMessage, alignRight: boolean) => {
+    if (actionMsgId !== msg.id) return null;
+    return (
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className={`absolute -top-11 z-30 flex items-center gap-0.5 rounded-full border border-hairline bg-surface-raised px-1.5 py-1 shadow-lg ${
+          alignRight ? "right-0" : "left-[32px]"
+        }`}
+      >
+        {QUICK_REACTION_EMOJIS.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            onClick={() => {
+              onReact?.(msg.id, emoji);
+              setActionMsgId(null);
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-lg transition-transform hover:bg-chip active:scale-90"
+          >
+            {emoji}
+          </button>
+        ))}
+        {onReply && (
+          <button
+            type="button"
+            onClick={() => {
+              onReply({
+                id: msg.id,
+                handle: msg.handle,
+                body: msg.body.slice(0, 120),
+              });
+              setActionMsgId(null);
+            }}
+            className="ml-0.5 rounded-full bg-chip px-2.5 py-1 text-[11px] font-extrabold text-ink hover:bg-accent-tint"
+          >
+            Reply
+          </button>
+        )}
+      </div>
+    );
+  };
 
   if (messages.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-        <p className="font-display text-lg font-extrabold text-ink">The room is quiet</p>
+        <p className="font-display text-lg font-extrabold text-ink">
+          The room is quiet
+        </p>
         <p className="mt-1 text-xs text-muted-ink">
-          Sability Bot will drop the next question right in this chat.
+          Tap Start Speed Race below whenever you are ready to play.
         </p>
       </div>
     );
   }
 
   return (
-    <ol className="flex flex-col pb-1">
+    <ol className="flex flex-col pb-2">
       {messages.map((msg, idx) => {
         const prev = idx > 0 ? messages[idx - 1] : null;
+        const currDay = dayKey(msg.created_at);
+        const prevDay = prev ? dayKey(prev.created_at) : "";
+        const showDayStamp = Boolean(currDay && currDay !== prevDay);
         const currIsBot = isBotKind(msg.kind);
         const prevIsBot = prev ? isBotKind(prev.kind) : false;
         const sameSender = Boolean(
           prev &&
+            !showDayStamp &&
             ((currIsBot && prevIsBot) ||
-              (!currIsBot && !prevIsBot && msg.user_id && msg.user_id === prev.user_id))
+              (!currIsBot &&
+                !prevIsBot &&
+                msg.user_id &&
+                msg.user_id === prev.user_id))
         );
-        const spacingClass = idx === 0 ? "" : sameSender ? "mt-0.5" : "mt-2";
+        const spacingClass =
+          idx === 0 ? "" : showDayStamp ? "mt-2" : sameSender ? "mt-0.5" : "mt-2";
         const time = formatClock(msg.created_at);
+        const key = msg.clientKey ?? msg.id;
+        const isExisting = Boolean(
+          initialMessageIds &&
+            (initialMessageIds.has(msg.id) ||
+              (msg.clientKey && initialMessageIds.has(msg.clientKey)))
+        );
+        const bubbleAnim =
+          reduceMotion || isExisting
+            ? { initial: false as const }
+            : {
+                initial: { opacity: 0, y: 6, scale: 0.97 },
+                animate: { opacity: 1, y: 0, scale: 1 },
+                transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] as const },
+              };
+        const isHighlighted = highlightId === msg.id;
+        const highlightRing = isHighlighted
+          ? "ring-2 ring-accent ring-offset-1 ring-offset-paper"
+          : "";
+        const canReact =
+          Boolean(onReact) &&
+          !msg.id.startsWith("temp-") &&
+          !msg.id.startsWith("bc-");
 
-        // 1. Bot Question bubble (flush left, options as plain text only)
+        const dateStampEl = showDayStamp ? (
+          <div className="my-2.5 flex justify-center">
+            <span className="rounded-full border border-hairline bg-surface-raised/95 px-3 py-0.5 text-[10.5px] font-bold text-muted-ink shadow-xs">
+              {formatDayStamp(msg.created_at)}
+            </span>
+          </div>
+        ) : null;
+
+        // 1. Bot Question bubble
         if (msg.kind === "bot_question") {
           const options = Array.isArray(msg.meta?.options)
             ? msg.meta.options.slice(0, 4)
             : [];
           return (
             <motion.li
-              key={msg.clientKey ?? msg.id}
+              key={key}
+              data-msg-id={msg.id}
               {...bubbleAnim}
-              className={`${spacingClass} flex justify-start`}
+              className={`relative ${spacingClass}`}
             >
+              {dateStampEl}
+              {renderActionBar(msg, false)}
               <div
-                className={`arena-chem max-w-[88%] sm:max-w-[70%] rounded-[12px] ${
-                  sameSender ? "" : "rounded-tl-[2px]"
-                } border border-hairline bg-surface-raised px-3 py-2 text-ink shadow-xs`}
+                {...makePressHandlers(msg)}
+                className="flex items-start gap-1.5"
               >
-                {!sameSender && <BotHeader />}
-                <p className="text-[14px] leading-snug font-bold">
-                  <ChemText text={msg.body} />
-                </p>
-                {options.length > 0 && (
-                  <div className="mt-1.5 space-y-0.5 border-t border-hairline/70 pt-1.5 text-[13px] leading-snug font-semibold">
-                    {options.map((opt, i) => (
-                      <p key={`${msg.id}-opt-${i}`}>
-                        <span className="mr-1.5 font-display font-extrabold text-muted-ink">
-                          {LETTERS[i]}.
-                        </span>
-                        <ChemText text={opt} />
-                      </p>
-                    ))}
+                <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
+                <div
+                  className={`arena-chem ${highlightRing} max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                    sameSender ? "" : "wa-bubble-in"
+                  } border border-hairline bg-surface-raised px-3 py-2 text-ink shadow-xs select-none`}
+                >
+                  {!sameSender && <BotHeader />}
+                  <p className="text-[14px] leading-snug font-bold">
+                    <ChemText text={msg.body} />
+                  </p>
+                  {options.length > 0 && (
+                    <div className="mt-1.5 space-y-0.5 border-t border-hairline/70 pt-1.5 text-[13px] leading-snug font-semibold">
+                      {options.map((opt, i) => (
+                        <p key={`${msg.id}-opt-${i}`}>
+                          <span className="mr-1.5 font-display font-extrabold text-muted-ink">
+                            {LETTERS[i]}.
+                          </span>
+                          <ChemText text={opt} />
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-1 flex items-center justify-between gap-4 text-[10px] text-muted-ink">
+                    <span className="font-semibold">
+                      {options.length > 0
+                        ? "Type A, B, C, or D"
+                        : "Type your answer"}
+                    </span>
+                    <span className="shrink-0 tabular-nums">{time}</span>
                   </div>
-                )}
-                <div className="mt-1 flex items-center justify-between gap-4 text-[10px] text-muted-ink">
-                  <span className="font-semibold">
-                    {options.length > 0 ? "Type A, B, C, or D" : "Type your answer"}
-                  </span>
-                  <span className="shrink-0 tabular-nums">{time}</span>
                 </div>
               </div>
+              <ReactionRow
+                reactions={msg.meta?.reactions}
+                myId={myId}
+                alignRight={false}
+                onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
+              />
             </motion.li>
           );
         }
 
-        // 2. Bot Winner bubble (flush left)
+        // 2. Bot Winner bubble
         if (msg.kind === "bot_winner") {
           const w = parseWinner(msg);
           const mine = w.handle === myHandle;
           return (
-            <li key={msg.clientKey ?? msg.id} className={`${spacingClass} flex justify-start`}>
-              <motion.div
-                initial={reduceMotion ? false : { scale: 0.97, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 360, damping: 24 }}
-                className={`arena-chem max-w-[88%] sm:max-w-[70%] rounded-[12px] ${
-                  sameSender ? "" : "rounded-tl-[2px]"
-                } border border-accent/35 bg-accent-tint/70 px-3 py-2 text-ink shadow-xs`}
-              >
-                {!sameSender && <BotHeader />}
-                <p className="text-[13.5px] leading-snug font-extrabold">
-                  {mine
-                    ? `🏆 You got it first${w.time ? ` in ${w.time}s` : ""}! (+${w.points} pts, +${w.xp} XP)`
-                    : `🏆 ${w.handle} got it first${w.time ? ` in ${w.time}s` : ""}! (+${w.points} pts)`}
-                </p>
-                {w.answer && (
-                  <p className="mt-0.5 text-[13px] font-bold">
-                    Answer: <ChemText text={w.answer} />
-                  </p>
-                )}
-                {w.explanation && (
-                  <p className="mt-0.5 text-[12px] leading-relaxed text-ink/85">
-                    <ChemText text={w.explanation} />
-                  </p>
-                )}
-                <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
-                  {time}
-                </div>
-              </motion.div>
-            </li>
-          );
-        }
-
-        // 3. Bot Timeout bubble (flush left)
-        if (msg.kind === "bot_timeout") {
-          const t = parseTimeout(msg);
-          return (
             <motion.li
-              key={msg.clientKey ?? msg.id}
+              key={key}
+              data-msg-id={msg.id}
               {...bubbleAnim}
-              className={`${spacingClass} flex justify-start`}
+              className={`relative ${spacingClass}`}
             >
+              {dateStampEl}
+              {renderActionBar(msg, false)}
               <div
-                className={`arena-chem max-w-[88%] sm:max-w-[70%] rounded-[12px] ${
-                  sameSender ? "" : "rounded-tl-[2px]"
-                } border border-danger/30 bg-surface-raised px-3 py-2 text-ink shadow-xs`}
+                {...makePressHandlers(msg)}
+                className="flex items-start gap-1.5"
               >
-                {!sameSender && <BotHeader />}
-                <p className="text-[13px] font-extrabold text-danger">
-                  ⏰ Time&apos;s up! Nobody got it.
-                </p>
-                {t.answer && (
-                  <p className="mt-0.5 text-[13px] font-bold">
-                    Answer: <ChemText text={t.answer} />
+                <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
+                <div
+                  className={`arena-chem ${highlightRing} max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                    sameSender ? "" : "wa-bubble-in wa-bubble-in-tint"
+                  } border border-accent/35 bg-accent-tint/85 px-3 py-2 text-ink shadow-xs select-none`}
+                >
+                  {!sameSender && <BotHeader />}
+                  <p className="text-[13.5px] leading-snug font-extrabold">
+                    {mine
+                      ? `🏆 You got it first${w.time ? ` in ${w.time}s` : ""}! (+${w.points} pts, +${w.xp} XP)`
+                      : `🏆 ${w.handle} got it first${w.time ? ` in ${w.time}s` : ""}! (+${w.points} pts)`}
                   </p>
-                )}
-                {t.explanation && (
-                  <p className="mt-0.5 text-[12px] leading-relaxed text-ink/85">
-                    <ChemText text={t.explanation} />
-                  </p>
-                )}
-                <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
-                  {time}
+                  {w.answer && (
+                    <p className="mt-0.5 text-[13px] font-bold">
+                      Answer: <ChemText text={w.answer} />
+                    </p>
+                  )}
+                  {w.explanation && (
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink/85">
+                      <ChemText text={w.explanation} />
+                    </p>
+                  )}
+                  <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
+                    {time}
+                  </div>
                 </div>
               </div>
+              <ReactionRow
+                reactions={msg.meta?.reactions}
+                myId={myId}
+                alignRight={false}
+                onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
+              />
             </motion.li>
           );
         }
 
-        // 4. Current user's message (ONLY bubble on the right side)
+        // 3. Bot Timeout bubble
+        if (msg.kind === "bot_timeout") {
+          const t = parseTimeout(msg);
+          return (
+            <motion.li
+              key={key}
+              data-msg-id={msg.id}
+              {...bubbleAnim}
+              className={`relative ${spacingClass}`}
+            >
+              {dateStampEl}
+              {renderActionBar(msg, false)}
+              <div
+                {...makePressHandlers(msg)}
+                className="flex items-start gap-1.5"
+              >
+                <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
+                <div
+                  className={`arena-chem ${highlightRing} max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                    sameSender ? "" : "wa-bubble-in"
+                  } border border-danger/30 bg-surface-raised px-3 py-2 text-ink shadow-xs select-none`}
+                >
+                  {!sameSender && <BotHeader />}
+                  <p className="text-[13px] font-extrabold text-danger">
+                    ⏰ Time&apos;s up! Nobody got it.
+                  </p>
+                  {t.answer && (
+                    <p className="mt-0.5 text-[13px] font-bold">
+                      Answer: <ChemText text={t.answer} />
+                    </p>
+                  )}
+                  {t.explanation && (
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink/85">
+                      <ChemText text={t.explanation} />
+                    </p>
+                  )}
+                  <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
+                    {time}
+                  </div>
+                </div>
+              </div>
+              <ReactionRow
+                reactions={msg.meta?.reactions}
+                myId={myId}
+                alignRight={false}
+                onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
+              />
+            </motion.li>
+          );
+        }
+
+        // 4. Bot Banter bubble (replying to rants/excuses or pause notice)
+        if (msg.kind === "bot_banter") {
+          return (
+            <motion.li
+              key={key}
+              data-msg-id={msg.id}
+              {...bubbleAnim}
+              className={`relative ${spacingClass}`}
+            >
+              {dateStampEl}
+              {renderActionBar(msg, false)}
+              <div
+                {...makePressHandlers(msg)}
+                className="flex items-start gap-1.5"
+              >
+                <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
+                <div
+                  className={`arena-chem ${highlightRing} max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                    sameSender ? "" : "wa-bubble-in"
+                  } border border-accent/25 bg-surface-raised px-3 py-2 text-ink shadow-xs select-none`}
+                >
+                  {!sameSender && <BotHeader />}
+                  {msg.meta?.reply_to && (
+                    <ReplyQuote
+                      reply={msg.meta.reply_to}
+                      onMine={false}
+                      onJump={jumpToMessage}
+                    />
+                  )}
+                  <p className="text-[13.5px] leading-snug font-medium">
+                    {msg.body}
+                  </p>
+                  <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
+                    {time}
+                  </div>
+                </div>
+              </div>
+              <ReactionRow
+                reactions={msg.meta?.reactions}
+                myId={myId}
+                alignRight={false}
+                onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
+              />
+            </motion.li>
+          );
+        }
+
+        // 5. Current user's message (right side, high-contrast outgoing bubble)
         if (msg.user_id === myId) {
           const isFailed = msg.status === "failed";
           const isChecking = msg.status === "checking" || Boolean(msg.pending);
           return (
             <motion.li
-              key={msg.clientKey ?? msg.id}
+              key={key}
+              data-msg-id={msg.id}
               {...bubbleAnim}
-              className={`${spacingClass} flex flex-col items-end`}
+              className={`relative ${spacingClass} flex flex-col items-end`}
             >
+              {dateStampEl && <div className="w-full">{dateStampEl}</div>}
+              {renderActionBar(msg, true)}
               <div
-                className={`max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
+                {...makePressHandlers(msg)}
+                className={`${highlightRing} max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
                   sameSender ? "" : "rounded-tr-[2px]"
                 } ${
                   isFailed
                     ? "border border-danger/50 bg-danger-tint text-danger"
-                    : "bg-accent text-on-accent"
-                } px-2.5 py-1.5 shadow-xs`}
+                    : "arena-bubble-out"
+                } px-2.5 py-1.5 shadow-xs select-none`}
               >
+                {msg.meta?.reply_to && (
+                  <ReplyQuote
+                    reply={msg.meta.reply_to}
+                    onMine={!isFailed}
+                    onJump={jumpToMessage}
+                  />
+                )}
                 <p className="text-[14px] leading-snug font-medium break-words">
                   <span>{msg.body}</span>
-                  <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] leading-none opacity-80 tabular-nums">
+                  <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] leading-none opacity-85 tabular-nums">
                     {isChecking && !isFailed ? (
                       <span className="font-semibold">Checking...</span>
                     ) : (
@@ -260,7 +674,9 @@ export function ChatFeed({
                     {!isFailed && (
                       <span
                         aria-label={isChecking ? "Checking" : "Sent"}
-                        className={isChecking ? "opacity-65" : "tracking-[-0.18em]"}
+                        className={
+                          isChecking ? "opacity-70" : "tracking-[-0.18em]"
+                        }
                       >
                         {isChecking ? "✓" : "✓✓"}
                       </span>
@@ -268,6 +684,12 @@ export function ChatFeed({
                   </span>
                 </p>
               </div>
+              <ReactionRow
+                reactions={msg.meta?.reactions}
+                myId={myId}
+                alignRight
+                onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
+              />
               {isFailed && onRetry && (
                 <button
                   type="button"
@@ -281,30 +703,58 @@ export function ChatFeed({
           );
         }
 
-        // 5. Other students' messages (flush left)
+        // 6. Other students' messages (left side with avatar at top-left tip)
         return (
           <motion.li
-            key={msg.clientKey ?? msg.id}
+            key={key}
+            data-msg-id={msg.id}
             {...bubbleAnim}
-            className={`${spacingClass} flex justify-start`}
+            className={`relative ${spacingClass}`}
           >
+            {dateStampEl}
+            {renderActionBar(msg, false)}
             <div
-              className={`max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
-                sameSender ? "" : "rounded-tl-[2px]"
-              } border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs`}
+              {...makePressHandlers(msg)}
+              className="flex items-start gap-1.5"
             >
-              {!sameSender && (
-                <p className={`mb-0.5 text-[11.5px] font-extrabold break-all ${senderColorClass(msg.handle)}`}>
-                  {msg.handle}
+              <SenderAvatar
+                isBot={false}
+                handle={msg.handle}
+                visible={!sameSender}
+              />
+              <div
+                className={`${highlightRing} max-w-[78%] sm:max-w-[62%] rounded-[12px] ${
+                  sameSender ? "" : "wa-bubble-in"
+                } border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs select-none`}
+              >
+                {!sameSender && (
+                  <p
+                    className={`mb-0.5 text-[11.5px] font-extrabold break-all ${senderColorClass(msg.handle)}`}
+                  >
+                    {msg.handle}
+                  </p>
+                )}
+                {msg.meta?.reply_to && (
+                  <ReplyQuote
+                    reply={msg.meta.reply_to}
+                    onMine={false}
+                    onJump={jumpToMessage}
+                  />
+                )}
+                <p className="text-[14px] leading-snug font-medium break-words">
+                  <span>{msg.body}</span>
+                  <span className="ml-2 inline-block align-bottom text-[10px] leading-none text-muted-ink tabular-nums">
+                    {time}
+                  </span>
                 </p>
-              )}
-              <p className="text-[14px] leading-snug font-medium break-words">
-                <span>{msg.body}</span>
-                <span className="ml-2 inline-block align-bottom text-[10px] leading-none text-muted-ink tabular-nums">
-                  {time}
-                </span>
-              </p>
+              </div>
             </div>
+            <ReactionRow
+              reactions={msg.meta?.reactions}
+              myId={myId}
+              alignRight={false}
+              onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
+            />
           </motion.li>
         );
       })}

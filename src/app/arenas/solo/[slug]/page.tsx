@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -12,34 +12,81 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
-import { getSoloMcqSeeds } from "@/lib/arenaQuestions";
+import {
+  ARENA_WALLPAPERS,
+  WALLPAPER_STORAGE_KEY,
+  type ArenaWallpaper,
+} from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
-import { isGermanQuestion, isMtfQuestion, type CourseSection } from "@/types/quiz";
 
 interface SoloQuestion {
-  question: string;
-  options: [string, string, string, string] | string[];
-  correctIndex: number;
-  explanation: string;
+  text: string;
+  options: string[];
+  imageUrl?: string | null;
 }
 
 type SoloMsg =
   | { id: string; sender: "bot"; kind: "question"; qNum: number; q: SoloQuestion; time: string }
-  | { id: string; sender: "bot"; kind: "correct" | "checkpoint" | "missed" | "info" | "summary"; title?: string; body: string; answerLine?: string; time: string }
+  | {
+      id: string;
+      sender: "bot";
+      kind: "correct" | "checkpoint" | "missed" | "info" | "summary";
+      title?: string;
+      body: string;
+      answerLine?: string;
+      time: string;
+    }
   | { id: string; sender: "user"; body: string; time: string };
 
-const LETTERS = ["A", "B", "C", "D"] as const;
-const QUESTION_DURATION_MS = 20_000;
+interface SoloStartResponse {
+  ok?: boolean;
+  error?: string;
+  sessionId?: string;
+  roomName?: string;
+  status?: "playing" | "missed" | "finished";
+  qIndex?: number;
+  checkpoint?: number;
+  bestQuestion?: number;
+  points?: number;
+  questionEndsAt?: string;
+  durationSec?: number;
+  serverTime?: string;
+  question?: SoloQuestion;
+}
 
-const SLUG_TO_COURSES: Record<string, string[]> = {
-  "general-knowledge": ["JAMB ENG", "JAMB PHY", "JAMB CHM", "JAMB BIO"],
-  "physics-lab": ["JAMB PHY"],
-  "chemistry-clash": ["JAMB CHM"],
-  "english-lexis": ["JAMB ENG"],
-  "biology-sprint": ["JAMB BIO"],
-  "futa-biochem": ["BCH 301", "BCH 303", "BCH 307"],
-};
+interface SoloAnswerResponse {
+  ok?: boolean;
+  error?: string;
+  result?: "correct" | "wrong" | "timeout";
+  clearedQuestion?: number;
+  reachedCheckpoint?: boolean;
+  correctLetter?: string;
+  correctText?: string;
+  explanation?: string;
+  status?: "playing" | "missed" | "finished";
+  qIndex?: number;
+  points?: number;
+  bestQuestion?: number;
+  checkpoint?: number;
+  questionEndsAt?: string;
+  durationSec?: number;
+  serverTime?: string;
+  nextQuestion?: SoloQuestion;
+}
+
+interface SoloCashoutResponse {
+  ok?: boolean;
+  error?: string;
+  points?: number;
+  earnedXp?: number;
+  checkpoint?: number;
+  bestQuestion?: number;
+  xp?: number;
+}
+
+const LETTERS = ["A", "B", "C", "D"] as const;
+const DEFAULT_DURATION_MS = 20_000;
 
 function nowClock(): string {
   return new Date().toLocaleTimeString([], {
@@ -47,15 +94,6 @@ function nowClock(): string {
     minute: "2-digit",
     hour12: false,
   });
-}
-
-function shuffle<T>(items: T[]): T[] {
-  const arr = items.slice();
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
 }
 
 function nextId(prefix: string): string {
@@ -66,7 +104,9 @@ function parseUserOption(input: string, options: string[]): number | null {
   const cleaned = input.trim();
   const letterMatch = cleaned.match(/^(?:option\s+)?([a-dA-D])[.)\s]*$/);
   if (letterMatch) {
-    const idx = LETTERS.indexOf(letterMatch[1].toUpperCase() as (typeof LETTERS)[number]);
+    const idx = LETTERS.indexOf(
+      letterMatch[1].toUpperCase() as (typeof LETTERS)[number]
+    );
     if (idx >= 0 && idx < options.length) return idx;
   }
   const lower = cleaned.toLowerCase();
@@ -77,7 +117,9 @@ function parseUserOption(input: string, options: string[]): number | null {
 function BotHeader() {
   return (
     <div className="mb-0.5 flex items-center gap-1.5">
-      <span className="arena-accent-ink text-[11.5px] font-extrabold">Sability Bot</span>
+      <span className="arena-accent-ink text-[11.5px] font-extrabold">
+        Sability Bot
+      </span>
       <span className="rounded bg-accent-tint px-1 py-px text-[9px] font-extrabold tracking-wide text-ink uppercase">
         Bot
       </span>
@@ -90,12 +132,13 @@ export default function SoloCheckpointArenaPage() {
   const slug = String(params?.slug || "");
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const { user, profile, loading, updateProfile } = useAuth();
+  const { user, profile, loading, refreshProfile } = useAuth();
   const viewport = useVisualViewport();
 
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [roomName, setRoomName] = useState("Solo Checkpoints");
-  const [pool, setPool] = useState<SoloQuestion[]>([]);
   const [fetching, setFetching] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<SoloMsg[]>([]);
   const [qIndex, setQIndex] = useState(1);
@@ -103,160 +146,258 @@ export default function SoloCheckpointArenaPage() {
   const [bestQuestion, setBestQuestion] = useState(0);
   const [points, setPoints] = useState(0);
   const [currentQ, setCurrentQ] = useState<SoloQuestion | null>(null);
-  const [status, setStatus] = useState<"playing" | "missed" | "finished">("playing");
+  const [durationMs, setDurationMs] = useState(DEFAULT_DURATION_MS);
+  const [status, setStatus] = useState<"playing" | "missed" | "finished">(
+    "playing"
+  );
   const [botReplying, setBotReplying] = useState(false);
-  const [msLeft, setMsLeft] = useState(QUESTION_DURATION_MS);
+  const [msLeft, setMsLeft] = useState(DEFAULT_DURATION_MS);
   const [input, setInput] = useState("");
   const [cashingOut, setCashingOut] = useState(false);
+  const [wallpaper, setWallpaper] = useState<ArenaWallpaper>("doodle");
 
-  const deckPosRef = useRef(0);
   const feedRef = useRef<HTMLDivElement>(null);
-  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasInitialScrolledRef = useRef(false);
   const nextTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deadlineRef = useRef<number>(0);
   const timedOutRef = useRef(false);
-  const currentQRef = useRef<SoloQuestion | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
   const haptics = Boolean(profile?.haptics_enabled);
 
   useEffect(() => {
-    currentQRef.current = currentQ;
-  }, [currentQ]);
+    const t = window.setTimeout(() => {
+      try {
+        const val = localStorage.getItem(WALLPAPER_STORAGE_KEY);
+        if (ARENA_WALLPAPERS.some((w) => w.id === val)) {
+          setWallpaper(val as ArenaWallpaper);
+        }
+      } catch {
+        // ignore
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/");
   }, [loading, user, router]);
 
-  const drawQuestion = useCallback((sourcePool: SoloQuestion[]): SoloQuestion => {
-    const q = sourcePool[deckPosRef.current % sourcePool.length];
-    deckPosRef.current += 1;
-    return q;
-  }, []);
-
-  const resetTimer = useCallback(() => {
-    timedOutRef.current = false;
-    deadlineRef.current = Date.now() + QUESTION_DURATION_MS;
-    setMsLeft(QUESTION_DURATION_MS);
-  }, []);
-
-  // Clear pending timers on unmount
   useEffect(() => {
     return () => {
-      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
       if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
     };
   }, []);
 
-  // Load room metadata and objective MCQ pool from Supabase + seed fallback
+  const syncTimerFromServer = useCallback(
+    (endsAtIso?: string, serverTimeIso?: string, durSec?: number) => {
+      const fallbackDur = Math.max(10_000, (durSec || 20) * 1000);
+      setDurationMs(fallbackDur);
+      timedOutRef.current = false;
+      if (endsAtIso) {
+        const endsMs = Date.parse(endsAtIso);
+        const srvMs = serverTimeIso ? Date.parse(serverTimeIso) : Date.now();
+        const skew = Number.isFinite(srvMs) ? Date.now() - srvMs : 0;
+        const target = Number.isFinite(endsMs)
+          ? endsMs + skew
+          : Date.now() + fallbackDur;
+        deadlineRef.current = target;
+        setMsLeft(Math.max(0, target - Date.now()));
+      } else {
+        deadlineRef.current = Date.now() + fallbackDur;
+        setMsLeft(fallbackDur);
+      }
+    },
+    []
+  );
+
+  const startSession = useCallback(
+    async (introTitle: string, introBody: string, showSpinner = true) => {
+      if (showSpinner) {
+        setFetching(true);
+        setLoadError(null);
+      }
+      const { data, error } = await supabase.rpc("arena_solo_start", {
+        p_slug: slug,
+      });
+      const res = (data || {}) as SoloStartResponse;
+      if (error || !res.ok || !res.sessionId || !res.question) {
+        setLoadError(
+          res.error || error?.message || "Could not start this solo room."
+        );
+        setFetching(false);
+        return;
+      }
+
+      setSessionId(res.sessionId);
+      setRoomName(res.roomName || "Solo Checkpoints");
+      setQIndex(res.qIndex || 1);
+      setCheckpoint(res.checkpoint || 0);
+      setBestQuestion(res.bestQuestion || 0);
+      setPoints(res.points || 0);
+      setCurrentQ(res.question);
+      setStatus("playing");
+      syncTimerFromServer(
+        res.questionEndsAt,
+        res.serverTime,
+        res.durationSec
+      );
+      setMessages([
+        {
+          id: nextId("intro"),
+          sender: "bot",
+          kind: "info",
+          title: introTitle,
+          body: introBody,
+          time: nowClock(),
+        },
+        {
+          id: nextId("q"),
+          sender: "bot",
+          kind: "question",
+          qNum: res.qIndex || 1,
+          q: res.question,
+          time: nowClock(),
+        },
+      ]);
+      setFetching(false);
+    },
+    [slug, syncTimerFromServer]
+  );
+
   useEffect(() => {
-    if (!slug) return;
-    let active = true;
-    const courseCodes = SLUG_TO_COURSES[slug] || ["JAMB ENG", "JAMB PHY", "JAMB CHM", "JAMB BIO"];
+    if (!slug || !user) return;
+    const t = window.setTimeout(() => {
+      void startSession(
+        "Solo Checkpoints",
+        "20s per question. Type A, B, C, or D to lock in your ONE shot. Checkpoints unlock every 5 correct answers (Q5, Q10, Q15...).",
+        false
+      );
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [slug, user, startSession]);
 
-    Promise.all([
-      supabase
-        .from("arena_rooms")
-        .select("name")
-        .eq("slug", slug)
-        .maybeSingle(),
-      supabase
-        .from("course_sections")
-        .select("course_code, questions")
-        .in("course_code", courseCodes),
-    ]).then(([roomRes, secRes]) => {
-      if (!active) return;
-      if (roomRes.data?.name) setRoomName(roomRes.data.name);
+  const sendAnswerToServer = useCallback(
+    async (choiceIndex: number) => {
+      const sid = sessionIdRef.current;
+      if (!sid) return;
+      setBotReplying(true);
+      timedOutRef.current = true;
 
-      // Always lead with crisp 1-2 word built-in MCQ seeds so fast chat rounds never lag
-      const loaded: SoloQuestion[] = [];
-      const seeds = getSoloMcqSeeds(slug);
-      for (const seed of seeds) {
-        if (!seed.options || seed.options.length < 2) continue;
-        const firstLetter = String(seed.acceptedAnswers[0] || "A").toUpperCase();
-        const cIdx = Math.max(0, LETTERS.indexOf(firstLetter as (typeof LETTERS)[number]));
-        loaded.push({
-          question: seed.text,
-          options: seed.options.slice(0, 4),
-          correctIndex: cIdx,
-          explanation: seed.explanation || "",
-        });
-      }
-
-      // Only add course_sections MCQs when every option is short (max ~2 words / 28 chars)
-      const rows = (secRes.data || []) as Pick<CourseSection, "course_code" | "questions">[];
-      for (const row of rows) {
-        const qs = Array.isArray(row.questions) ? row.questions : [];
-        for (const q of qs) {
-          if (
-            isMtfQuestion(q) ||
-            isGermanQuestion(q) ||
-            !Array.isArray(q.options) ||
-            q.options.length < 2
-          ) continue;
-          if (q.question.length > 120) continue;
-          const opts = q.options.slice(0, 4);
-          if (opts.some((o) => o.trim().length > 28)) continue;
-          let correctIdx = opts.findIndex(
-            (o) => o.trim().toLowerCase() === String(q.correct || "").trim().toLowerCase()
-          );
-          if (correctIdx < 0) {
-            const letterIdx = LETTERS.indexOf(
-              String(q.correct || "").trim().toUpperCase() as (typeof LETTERS)[number]
-            );
-            if (letterIdx >= 0 && letterIdx < opts.length) correctIdx = letterIdx;
-          }
-          if (correctIdx < 0) continue;
-          if (!loaded.some((x) => x.question === q.question)) {
-            loaded.push({
-              question: q.question,
-              options: opts,
-              correctIndex: correctIdx,
-              explanation: q.explanation || "",
-            });
-          }
-        }
-      }
-
-      const shuffled = shuffle(loaded);
-      setPool(shuffled);
-      if (shuffled.length > 0) {
-        deckPosRef.current = 1;
-        const firstQ = shuffled[0];
-        setCurrentQ(firstQ);
-        timedOutRef.current = false;
-        deadlineRef.current = Date.now() + QUESTION_DURATION_MS;
-        setMsLeft(QUESTION_DURATION_MS);
-        setMessages([
+      const { data, error } = await supabase.rpc("arena_solo_answer", {
+        p_session_id: sid,
+        p_choice_index: choiceIndex,
+      });
+      const res = (data || {}) as SoloAnswerResponse;
+      if (error || !res.ok) {
+        setBotReplying(false);
+        setMessages((prev) => [
+          ...prev,
           {
-            id: nextId("intro"),
+            id: nextId("err"),
             sender: "bot",
             kind: "info",
-            title: "Solo Checkpoints",
-            body: "20s per question. Type A, B, C, or D to lock in your ONE shot. Checkpoints unlock every 5 correct answers (Q5, Q10, Q15...).",
-            time: nowClock(),
-          },
-          {
-            id: nextId("q"),
-            sender: "bot",
-            kind: "question",
-            qNum: 1,
-            q: firstQ,
+            body: res.error || "Network hiccup. Please try again.",
             time: nowClock(),
           },
         ]);
+        return;
       }
-      setFetching(false);
-    });
 
-    return () => {
-      active = false;
-    };
-  }, [slug]);
+      const answerLine = res.correctLetter
+        ? `${res.correctLetter}. ${res.correctText || ""}`
+        : undefined;
 
-  // Live per-question countdown timer (pauses while bot is replying or session paused)
+      if (res.result === "correct" && res.nextQuestion) {
+        triggerHaptic("correct", haptics);
+        setPoints(res.points ?? 0);
+        setBestQuestion(res.bestQuestion ?? 0);
+        setCheckpoint(res.checkpoint ?? 0);
+
+        const additions: SoloMsg[] = [
+          {
+            id: nextId("ok"),
+            sender: "bot",
+            kind: "correct",
+            title: "Correct! +10 pts",
+            answerLine,
+            body: res.explanation || "",
+            time: nowClock(),
+          },
+        ];
+        if (res.reachedCheckpoint && res.clearedQuestion) {
+          additions.push({
+            id: nextId("cp"),
+            sender: "bot",
+            kind: "checkpoint",
+            title: `Checkpoint reached: Q${res.clearedQuestion}`,
+            body: `Q${res.clearedQuestion} is now locked in. If you miss later, you can jump right back here.`,
+            time: nowClock(),
+          });
+        }
+        setMessages((prev) => [...prev, ...additions]);
+
+        if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
+        nextTimerRef.current = setTimeout(() => {
+          setBotReplying(false);
+          setQIndex(res.qIndex || 1);
+          setCurrentQ(res.nextQuestion || null);
+          syncTimerFromServer(
+            res.questionEndsAt,
+            res.serverTime,
+            res.durationSec
+          );
+          if (res.nextQuestion) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: nextId("q"),
+                sender: "bot",
+                kind: "question",
+                qNum: res.qIndex || 1,
+                q: res.nextQuestion as SoloQuestion,
+                time: nowClock(),
+              },
+            ]);
+          }
+        }, 420);
+        return;
+      }
+
+      triggerHaptic("wrong", haptics);
+      setBotReplying(false);
+      setStatus("missed");
+      setPoints(res.points ?? 0);
+      setBestQuestion(res.bestQuestion ?? 0);
+      setCheckpoint(res.checkpoint ?? 0);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: nextId(res.result === "timeout" ? "timeout" : "miss"),
+          sender: "bot",
+          kind: "missed",
+          title:
+            res.result === "timeout"
+              ? "Time's up!"
+              : "Missed! One shot only.",
+          answerLine: answerLine ? `Answer: ${answerLine}` : undefined,
+          body:
+            res.explanation ||
+            "Choose below to retry from your checkpoint or round up your score.",
+          time: nowClock(),
+        },
+      ]);
+    },
+    [haptics, syncTimerFromServer]
+  );
+
   useEffect(() => {
     if (fetching || status !== "playing" || !currentQ || botReplying) return;
     if (!deadlineRef.current) {
-      deadlineRef.current = Date.now() + QUESTION_DURATION_MS;
+      deadlineRef.current = Date.now() + durationMs;
     }
 
     const id = setInterval(() => {
@@ -265,38 +406,23 @@ export default function SoloCheckpointArenaPage() {
       if (rem === 0 && !timedOutRef.current) {
         timedOutRef.current = true;
         clearInterval(id);
-        const q = currentQRef.current;
-        if (!q) return;
-        const correctLetter = LETTERS[q.correctIndex];
-        const correctText = q.options[q.correctIndex];
-        triggerHaptic("wrong", haptics);
-        setBotReplying(true);
-        if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
-        replyTimerRef.current = setTimeout(() => {
-          setBotReplying(false);
-          setStatus("missed");
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: nextId("timeout"),
-              sender: "bot",
-              kind: "missed",
-              title: "Time's up!",
-              answerLine: `Answer: ${correctLetter}. ${correctText}`,
-              body:
-                q.explanation ||
-                "Choose below to retry from your checkpoint or round up your score.",
-              time: nowClock(),
-            },
-          ]);
-        }, 220);
+        void sendAnswerToServer(-1);
       }
     }, 100);
 
     return () => clearInterval(id);
-  }, [fetching, status, currentQ, botReplying, haptics]);
+  }, [fetching, status, currentQ, botReplying, durationMs, sendAnswerToServer]);
+
+  useLayoutEffect(() => {
+    if (fetching || hasInitialScrolledRef.current) return;
+    const el = feedRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    hasInitialScrolledRef.current = true;
+  }, [fetching, messages.length]);
 
   useEffect(() => {
+    if (!hasInitialScrolledRef.current) return;
     const el = feedRef.current;
     if (!el) return;
     const raf = window.requestAnimationFrame(() => {
@@ -304,6 +430,12 @@ export default function SoloCheckpointArenaPage() {
     });
     return () => window.cancelAnimationFrame(raf);
   }, [messages.length, botReplying]);
+
+  useEffect(() => {
+    const el = feedRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [viewport?.height]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -322,123 +454,55 @@ export default function SoloCheckpointArenaPage() {
 
     const chosenIdx = parseUserOption(raw, currentQ.options);
     if (chosenIdx === null) {
-      setMessages((prev) => [...prev, userMsg]);
-      setBotReplying(true);
-      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
-      replyTimerRef.current = setTimeout(() => {
-        setBotReplying(false);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: nextId("hint"),
-            sender: "bot",
-            kind: "info",
-            body: "Type A, B, C, or D to lock in your answer for this question.",
-            time: nowClock(),
-          },
-        ]);
-      }, 220);
+      setMessages((prev) => [
+        ...prev,
+        userMsg,
+        {
+          id: nextId("hint"),
+          sender: "bot",
+          kind: "info",
+          body: "Type A, B, C, or D to lock in your answer for this question.",
+          time: nowClock(),
+        },
+      ]);
       return;
     }
 
-    const correctLetter = LETTERS[currentQ.correctIndex];
-    const correctText = currentQ.options[currentQ.correctIndex];
-
-    // Show the user's bubble at 0ms, then choreograph the bot reply beat
     setMessages((prev) => [...prev, userMsg]);
-    setBotReplying(true);
-    timedOutRef.current = true;
-
-    if (chosenIdx === currentQ.correctIndex) {
-      const clearedQ = qIndex;
-      const reachedCheckpoint = clearedQ % 5 === 0;
-      const explanation = currentQ.explanation;
-      const nextQNum = clearedQ + 1;
-      const nextQ = drawQuestion(pool);
-
-      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
-      replyTimerRef.current = setTimeout(() => {
-        triggerHaptic("correct", haptics);
-        setPoints((p) => p + 10);
-        setBestQuestion((b) => Math.max(b, clearedQ));
-        if (reachedCheckpoint) setCheckpoint(clearedQ);
-
-        const additions: SoloMsg[] = [
-          {
-            id: nextId("ok"),
-            sender: "bot",
-            kind: "correct",
-            title: "Correct! +10 pts",
-            answerLine: `${correctLetter}. ${correctText}`,
-            body: explanation,
-            time: nowClock(),
-          },
-        ];
-        if (reachedCheckpoint) {
-          additions.push({
-            id: nextId("cp"),
-            sender: "bot",
-            kind: "checkpoint",
-            title: `Checkpoint reached: Q${clearedQ}`,
-            body: `Q${clearedQ} is now locked in. If you miss later, you can jump right back here.`,
-            time: nowClock(),
-          });
-        }
-        setMessages((prev) => [...prev, ...additions]);
-
-        if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
-        nextTimerRef.current = setTimeout(() => {
-          setBotReplying(false);
-          setQIndex(nextQNum);
-          setCurrentQ(nextQ);
-          resetTimer();
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: nextId("q"),
-              sender: "bot",
-              kind: "question",
-              qNum: nextQNum,
-              q: nextQ,
-              time: nowClock(),
-            },
-          ]);
-        }, 480);
-      }, 240);
-    } else {
-      const explanation = currentQ.explanation;
-      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
-      replyTimerRef.current = setTimeout(() => {
-        triggerHaptic("wrong", haptics);
-        setBotReplying(false);
-        setStatus("missed");
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: nextId("miss"),
-            sender: "bot",
-            kind: "missed",
-            title: "Missed! One shot only.",
-            answerLine: `Answer: ${correctLetter}. ${correctText}`,
-            body:
-              explanation ||
-              "Choose below to retry from your checkpoint or round up your score.",
-            time: nowClock(),
-          },
-        ]);
-      }, 280);
-    }
+    void sendAnswerToServer(chosenIdx);
   };
 
-  const handleReturnToCheckpoint = () => {
-    if (pool.length === 0) return;
+  const handleReturnToCheckpoint = async () => {
+    const sid = sessionIdRef.current;
+    if (!sid) return;
     triggerHaptic("tap", haptics);
-    const resumeNum = checkpoint + 1;
-    const nextQ = drawQuestion(pool);
+    setBotReplying(true);
+    const { data, error } = await supabase.rpc("arena_solo_resume", {
+      p_session_id: sid,
+    });
+    const res = (data || {}) as SoloStartResponse;
+    setBotReplying(false);
+    if (error || !res.ok || !res.question) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: nextId("err"),
+          sender: "bot",
+          kind: "info",
+          body: res.error || "Could not resume from checkpoint.",
+          time: nowClock(),
+        },
+      ]);
+      return;
+    }
+    const resumeNum = res.qIndex || checkpoint + 1;
     setQIndex(resumeNum);
-    setCurrentQ(nextQ);
+    setPoints(res.points ?? checkpoint * 10);
+    setCheckpoint(res.checkpoint ?? checkpoint);
+    setBestQuestion(res.bestQuestion ?? bestQuestion);
+    setCurrentQ(res.question);
     setStatus("playing");
-    resetTimer();
+    syncTimerFromServer(res.questionEndsAt, res.serverTime, res.durationSec);
     setMessages((prev) => [
       ...prev,
       {
@@ -446,8 +510,8 @@ export default function SoloCheckpointArenaPage() {
         sender: "bot",
         kind: "info",
         body:
-          checkpoint > 0
-            ? `Back at Checkpoint Q${checkpoint}. Let's go again from Q${resumeNum}!`
+          (res.checkpoint ?? 0) > 0
+            ? `Back at Checkpoint Q${res.checkpoint}. Let's go again from Q${resumeNum}!`
             : "Restarting from Q1. Lock in and reach Q5!",
         time: nowClock(),
       },
@@ -456,20 +520,39 @@ export default function SoloCheckpointArenaPage() {
         sender: "bot",
         kind: "question",
         qNum: resumeNum,
-        q: nextQ,
+        q: res.question as SoloQuestion,
         time: nowClock(),
       },
     ]);
   };
 
   const handleCashOut = async () => {
-    if (cashingOut) return;
+    const sid = sessionIdRef.current;
+    if (cashingOut || !sid) return;
     setCashingOut(true);
     triggerHaptic("tap", haptics);
-    const earnedXp = Math.max(0, points);
-    if (earnedXp > 0 && profile) {
-      await updateProfile({ xp: (profile.xp || 0) + earnedXp });
+    const { data, error } = await supabase.rpc("arena_solo_cashout", {
+      p_session_id: sid,
+    });
+    const res = (data || {}) as SoloCashoutResponse;
+    if (error || !res.ok) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: nextId("err"),
+          sender: "bot",
+          kind: "info",
+          body: res.error || "Could not round up this session yet.",
+          time: nowClock(),
+        },
+      ]);
+      setCashingOut(false);
+      return;
     }
+    const earnedXp = res.earnedXp ?? 0;
+    const finalPts = res.points ?? points;
+    const finalCp = res.checkpoint ?? checkpoint;
+    const finalBest = res.bestQuestion ?? bestQuestion;
     setStatus("finished");
     setMessages((prev) => [
       ...prev,
@@ -478,51 +561,45 @@ export default function SoloCheckpointArenaPage() {
         sender: "bot",
         kind: "summary",
         title: "Session rounded up!",
-        body: `Score: ${points} pts · Highest checkpoint: Q${checkpoint} · Best question cleared: Q${bestQuestion}${earnedXp > 0 ? ` · +${earnedXp} XP banked` : ""}`,
+        body: `Score: ${finalPts} pts · Highest checkpoint: Q${finalCp} · Best question cleared: Q${finalBest}${earnedXp > 0 ? ` · +${earnedXp} XP banked` : ""}`,
         time: nowClock(),
       },
     ]);
+    await refreshProfile();
     setCashingOut(false);
   };
 
   const handlePlayAgain = () => {
-    if (pool.length === 0) return;
     triggerHaptic("tap", haptics);
-    const fresh = shuffle(pool);
-    setPool(fresh);
-    deckPosRef.current = 1;
-    const firstQ = fresh[0];
-    setQIndex(1);
-    setCheckpoint(0);
-    setBestQuestion(0);
-    setPoints(0);
-    setCurrentQ(firstQ);
-    setStatus("playing");
-    resetTimer();
-    setMessages([
-      {
-        id: nextId("intro"),
-        sender: "bot",
-        kind: "info",
-        title: "New Solo Run",
-        body: "20s per question, one shot only. Hit Q5 to unlock your first checkpoint!",
-        time: nowClock(),
-      },
-      {
-        id: nextId("q"),
-        sender: "bot",
-        kind: "question",
-        qNum: 1,
-        q: firstQ,
-        time: nowClock(),
-      },
-    ]);
+    void startSession(
+      "New Solo Run",
+      "20s per question, one shot only. Hit Q5 to unlock your first checkpoint!"
+    );
   };
 
   if (loading || !user || fetching) {
     return (
       <main className="flex min-h-[100dvh] items-center justify-center bg-paper text-ink">
-        <HugeiconsIcon icon={Loading03Icon} size={28} className="animate-spin text-accent" />
+        <HugeiconsIcon
+          icon={Loading03Icon}
+          size={28}
+          className="animate-spin text-accent"
+        />
+      </main>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-paper px-6 text-center text-ink">
+        <p className="font-display text-lg font-extrabold">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => router.replace("/arenas")}
+          className="accent-transition rounded-full bg-accent px-5 py-2.5 text-sm font-extrabold text-on-accent"
+        >
+          Back to Arenas
+        </button>
       </main>
     );
   }
@@ -530,7 +607,7 @@ export default function SoloCheckpointArenaPage() {
   const roomInitial = Array.from(roomName)[0]?.toUpperCase() ?? "S";
   const nextCheckpoint = Math.ceil(qIndex / 5) * 5;
   const secondsLeft = Math.ceil(msLeft / 1000);
-  const progressPct = Math.max(0, Math.min(100, (msLeft / QUESTION_DURATION_MS) * 100));
+  const progressPct = Math.max(0, Math.min(100, (msLeft / durationMs) * 100));
   const isUrgent = status === "playing" && secondsLeft <= 5;
   const bubbleAnim = reduceMotion
     ? {}
@@ -542,10 +619,13 @@ export default function SoloCheckpointArenaPage() {
 
   return (
     <div
-      style={viewport ? { top: viewport.offsetTop, height: viewport.height } : { top: 0, height: "100dvh" }}
+      style={
+        viewport
+          ? { top: viewport.offsetTop, height: viewport.height }
+          : { top: 0, height: "100dvh" }
+      }
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
     >
-      {/* Full-width WhatsApp header */}
       <header className="w-full shrink-0 border-b border-hairline bg-paper px-2 py-1.5 pt-[max(0.4rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2">
           <button
@@ -570,18 +650,17 @@ export default function SoloCheckpointArenaPage() {
             </h1>
             <p className="truncate text-[11px] font-semibold text-muted-ink tabular-nums">
               {botReplying
-                ? "Sability Bot is typing..."
+                ? "Sability Bot is checking..."
                 : `Solo Checkpoints · Q${qIndex} · ${points} pts`}
             </p>
           </div>
 
           <span className="shrink-0 rounded-full bg-accent-tint px-3 py-1 text-[11px] font-extrabold text-ink tabular-nums">
-            🏁 {checkpoint > 0 ? `Q${checkpoint}` : "Start"}
+            {checkpoint > 0 ? `Q${checkpoint}` : "Start"}
           </span>
         </div>
       </header>
 
-      {/* Slim live timer & checkpoint bar */}
       <div className="w-full shrink-0 border-b border-hairline bg-surface px-3 py-1">
         <div className="flex items-center justify-between text-[11px] font-bold">
           <span className="text-muted-ink">
@@ -592,7 +671,11 @@ export default function SoloCheckpointArenaPage() {
               isUrgent ? "text-danger" : "text-ink"
             }`}
           >
-            {status === "playing" ? `${secondsLeft}s left` : status === "missed" ? "Paused" : "Done"}
+            {status === "playing"
+              ? `${secondsLeft}s left`
+              : status === "missed"
+                ? "Paused"
+                : "Done"}
           </span>
         </div>
         <div className="mt-1 h-[2.5px] w-full overflow-hidden rounded-full bg-chip">
@@ -605,8 +688,7 @@ export default function SoloCheckpointArenaPage() {
         </div>
       </div>
 
-      {/* Full-width WhatsApp chat canvas with vector doodle wallpaper */}
-      <div className="arena-whatsapp-bg relative min-h-0 w-full flex-1">
+      <div data-wallpaper={wallpaper} className="arena-whatsapp-bg relative min-h-0 w-full flex-1">
         <div
           ref={feedRef}
           className="custom-scrollbar h-full w-full overflow-y-auto overscroll-contain px-2 py-2 sm:px-5"
@@ -627,7 +709,7 @@ export default function SoloCheckpointArenaPage() {
                     <div
                       className={`max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
                         sameSender ? "" : "rounded-tr-[2px]"
-                      } bg-accent px-2.5 py-1.5 text-on-accent shadow-xs`}
+                      } arena-bubble-out px-2.5 py-1.5 shadow-xs`}
                     >
                       <p className="text-[14px] leading-snug font-medium break-words">
                         <span>{msg.body}</span>
@@ -648,17 +730,24 @@ export default function SoloCheckpointArenaPage() {
                   <motion.li
                     key={msg.id}
                     {...bubbleAnim}
-                    className={`${spacingClass} flex justify-start`}
+                    className={`${spacingClass} flex items-start gap-1.5 justify-start`}
                   >
+                    {!sameSender ? (
+                      <span aria-hidden="true" className="mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border border-accent/40 bg-card-strong text-[11px] font-extrabold text-white shadow-xs">
+                        S
+                      </span>
+                    ) : (
+                      <span aria-hidden="true" className="w-[26px] shrink-0" />
+                    )}
                     <div
-                      className={`arena-chem max-w-[88%] sm:max-w-[70%] rounded-[12px] ${
-                        sameSender ? "" : "rounded-tl-[2px]"
+                      className={`arena-chem max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                        sameSender ? "" : "wa-bubble-in"
                       } border border-hairline bg-surface-raised px-3 py-2 text-ink shadow-xs`}
                     >
                       {!sameSender && <BotHeader />}
                       <p className="text-[14px] leading-snug font-bold">
                         <span className="mr-1.5 text-accent">Q{msg.qNum}.</span>
-                        <ChemText text={msg.q.question} />
+                        <ChemText text={msg.q.text} />
                       </p>
                       <div className="mt-1.5 space-y-0.5 border-t border-hairline/70 pt-1.5 text-[13px] leading-snug font-semibold">
                         {msg.q.options.map((opt, i) => (
@@ -671,7 +760,9 @@ export default function SoloCheckpointArenaPage() {
                         ))}
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-4 text-[10px] text-muted-ink">
-                        <span className="font-semibold">Type A, B, C, or D · One shot</span>
+                        <span className="font-semibold">
+                          Type A, B, C, or D · One shot
+                        </span>
                         <span className="shrink-0 tabular-nums">{msg.time}</span>
                       </div>
                     </div>
@@ -692,11 +783,18 @@ export default function SoloCheckpointArenaPage() {
                 <motion.li
                   key={msg.id}
                   {...bubbleAnim}
-                  className={`${spacingClass} flex justify-start`}
+                  className={`${spacingClass} flex items-start gap-1.5 justify-start`}
                 >
+                  {!sameSender ? (
+                    <span aria-hidden="true" className="mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border border-accent/40 bg-card-strong text-[11px] font-extrabold text-white shadow-xs">
+                      S
+                    </span>
+                  ) : (
+                    <span aria-hidden="true" className="w-[26px] shrink-0" />
+                  )}
                   <div
-                    className={`arena-chem max-w-[88%] sm:max-w-[70%] rounded-[12px] ${
-                      sameSender ? "" : "rounded-tl-[2px]"
+                    className={`arena-chem max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                      sameSender ? "" : "wa-bubble-in"
                     } border px-3 py-2 text-ink shadow-xs ${bubbleClass}`}
                   >
                     {!sameSender && <BotHeader />}
@@ -753,7 +851,6 @@ export default function SoloCheckpointArenaPage() {
         </div>
       </div>
 
-      {/* Footer: Composer OR Locked Miss Actions OR Finished Summary CTA */}
       <footer className="w-full shrink-0 border-t border-hairline bg-paper px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4">
         {status === "playing" && (
           <form onSubmit={handleSubmit} className="flex items-center gap-2">
@@ -761,6 +858,14 @@ export default function SoloCheckpointArenaPage() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onFocus={() => {
+                setTimeout(() => {
+                  if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                }, 160);
+                setTimeout(() => {
+                  if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                }, 320);
+              }}
               aria-label="Type A, B, C, or D"
               placeholder="Type A, B, C, or D..."
               maxLength={80}
@@ -775,7 +880,11 @@ export default function SoloCheckpointArenaPage() {
               aria-label="Lock in answer"
               className="accent-transition flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent active:scale-90 disabled:opacity-45"
             >
-              <HugeiconsIcon icon={SentIcon} size={20} className="-translate-x-px translate-y-px" />
+              <HugeiconsIcon
+                icon={SentIcon}
+                size={20}
+                className="-translate-x-px translate-y-px"
+              />
             </button>
           </form>
         )}
@@ -784,8 +893,9 @@ export default function SoloCheckpointArenaPage() {
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               type="button"
-              onClick={handleReturnToCheckpoint}
-              className="accent-transition min-h-11 rounded-full bg-accent px-4 text-xs font-extrabold text-on-accent active:scale-[0.98]"
+              disabled={botReplying}
+              onClick={() => void handleReturnToCheckpoint()}
+              className="accent-transition min-h-11 rounded-full bg-accent px-4 text-xs font-extrabold text-on-accent active:scale-[0.98] disabled:opacity-50"
             >
               {checkpoint > 0
                 ? `Back to Checkpoint (Q${checkpoint})`
@@ -793,7 +903,7 @@ export default function SoloCheckpointArenaPage() {
             </button>
             <button
               type="button"
-              disabled={cashingOut}
+              disabled={cashingOut || botReplying}
               onClick={() => void handleCashOut()}
               className="min-h-11 rounded-full border border-hairline bg-surface-raised px-4 text-xs font-extrabold text-ink active:scale-[0.98] disabled:opacity-50"
             >

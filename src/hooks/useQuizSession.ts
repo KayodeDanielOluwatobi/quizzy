@@ -123,10 +123,17 @@ export function useQuizSession(params: {
   const hasAutoSubmittedRef = useRef(false);
   const isFinalizingRef = useRef(false);
   const loadedSessionKeyRef = useRef<string | null>(null);
-  const sessionStartRef = useRef<number>(Date.now());
-  const questionStartRef = useRef<number>(Date.now());
+  const sessionStartRef = useRef<number>(0);
+  const questionStartRef = useRef<number>(0);
 
   const userId = user?.id ?? null;
+  const accessToken = session?.access_token ?? null;
+
+  useEffect(() => {
+    if (!sessionStartRef.current) {
+      sessionStartRef.current = Date.now();
+    }
+  }, []);
 
   useEffect(() => {
     questionStartRef.current = Date.now();
@@ -469,7 +476,7 @@ export function useQuizSession(params: {
 
     const elapsedSeconds = Math.max(
       1,
-      Math.round((Date.now() - sessionStartRef.current) / 1000)
+      Math.round((Date.now() - (sessionStartRef.current || Date.now())) / 1000)
     );
     const completedAt = new Date().toISOString();
     const xpEarned = sessionXp || Math.round(earnedTotal * 10);
@@ -510,9 +517,9 @@ export function useQuizSession(params: {
       }
     }
 
-    if (user?.id && totalQuestions > 0 && answeredCount > 0) {
+    if (userId && totalQuestions > 0 && answeredCount > 0) {
       const sessionPayload = {
-        user_id: user.id,
+        user_id: userId,
         course_code: courseCode,
         course_title: resolvedTitle,
         mode,
@@ -552,55 +559,19 @@ export function useQuizSession(params: {
           0,
           Math.round((elapsedSeconds * 1000) / Math.max(1, answeredCount))
         );
-        const examAttemptPayloads = flatQuestions
-          .map((item) => {
-            const res = scoreQuestion(
-              item.question,
-              userAnswers[item.globalIndex]
-            );
-            if (!res.isAnswered) return null;
-            return {
-              user_id: user.id,
-              course_code: courseCode,
-              section_title: item.sectionTitle,
-              question_index: item.questionIndexInSection,
-              is_correct: res.isFullyCorrect,
-              earned_score: res.earned,
-              time_spent_ms: avgTimeMs,
-            };
-          })
-          .filter((row): row is NonNullable<typeof row> => row !== null);
-
-        if (examAttemptPayloads.length > 0) {
-          if (typeof navigator !== "undefined" && navigator.onLine === false) {
-            examAttemptPayloads.forEach((payload) => {
-              enqueueOfflineWrite({
-                kind: "question_attempt",
-                payload,
-              });
-            });
-          } else {
-            try {
-              const { error: attemptInsertErr } = await supabase
-                .from("question_attempts")
-                .insert(examAttemptPayloads);
-              if (attemptInsertErr) {
-                examAttemptPayloads.forEach((payload) => {
-                  enqueueOfflineWrite({
-                    kind: "question_attempt",
-                    payload,
-                  });
-                });
-              }
-            } catch {
-              examAttemptPayloads.forEach((payload) => {
-                enqueueOfflineWrite({
-                  kind: "question_attempt",
-                  payload,
-                });
-              });
-            }
-          }
+        for (const item of flatQuestions) {
+          const picked = userAnswers[item.globalIndex];
+          const res = scoreQuestion(item.question, picked);
+          if (!res.isAnswered || picked === undefined) continue;
+          void recordAttempt({
+            courseCode,
+            sectionTitle: item.sectionTitle,
+            questionIndex: item.questionIndexInSection,
+            selectedAnswer: picked as string | Record<number, string>,
+            isCorrect: res.isFullyCorrect,
+            earnedScore: res.earned,
+            timeSpentMs: avgTimeMs,
+          });
         }
       }
     }
@@ -617,7 +588,8 @@ export function useQuizSession(params: {
   }, [
     flatQuestions,
     userAnswers,
-    user?.id,
+    userId,
+    recordAttempt,
     courseCode,
     resolvedTitle,
     courseFormat,
@@ -700,10 +672,16 @@ export function useQuizSession(params: {
     setSessionXp((prev) => prev + (result.isFullyCorrect ? 10 : 3));
 
     const timeSpentMs = Date.now() - questionStartRef.current;
+    const submissionKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${userId || "anon"}-${courseCode}-${activeItem.questionIndexInSection}-${Date.now()}`;
     recordAttempt({
       courseCode,
       sectionTitle: activeItem.sectionTitle,
       questionIndex: activeItem.questionIndexInSection,
+      selectedAnswer: selectedAnswer as string | Record<number, string>,
+      submissionKey,
       isCorrect: result.isFullyCorrect,
       earnedScore: result.earned,
       timeSpentMs,
@@ -765,9 +743,7 @@ export function useQuizSession(params: {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(session?.access_token
-            ? { Authorization: `Bearer ${session.access_token}` }
-            : {}),
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify({
           studentName: firstName || "Scholar",
@@ -832,8 +808,9 @@ export function useQuizSession(params: {
     recordAttempt,
     courseCode,
     resolvedTitle,
-    session?.access_token,
+    accessToken,
     firstName,
+    userId,
   ]);
 
   const goNext = useCallback(() => {

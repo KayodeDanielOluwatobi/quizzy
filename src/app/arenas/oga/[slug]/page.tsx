@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -12,11 +12,51 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
+import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
+import {
+  ARENA_WALLPAPERS,
+  dayKey,
+  formatDayStamp,
+  QUICK_REACTION_EMOJIS,
+  WALLPAPER_STORAGE_KEY,
+  type ArenaReplyRef,
+  type ArenaWallpaper,
+} from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
+
+function readStoredWallpaper(): ArenaWallpaper {
+  if (typeof window === "undefined") return "doodle";
+  try {
+    const val = localStorage.getItem(WALLPAPER_STORAGE_KEY);
+    if (ARENA_WALLPAPERS.some((w) => w.id === val)) return val as ArenaWallpaper;
+  } catch {
+    // ignore
+  }
+  return "doodle";
+}
+
+function handleInitial(handle: string) {
+  const clean = handle.replace(/^@+/, "").trim();
+  return Array.from(clean)[0]?.toUpperCase() || "S";
+}
+
+function avatarBg(handle: string) {
+  const bgs = [
+    "bg-emerald-600",
+    "bg-sky-600",
+    "bg-amber-600",
+    "bg-rose-600",
+    "bg-violet-600",
+    "bg-teal-600",
+  ] as const;
+  let hash = 0;
+  for (let i = 0; i < handle.length; i++) hash = (hash * 31 + handle.charCodeAt(i)) | 0;
+  return bgs[Math.abs(hash) % bgs.length];
+}
 
 interface OgaRoom {
   id: string;
@@ -65,6 +105,8 @@ interface OgaMessage {
     q_index?: number;
     options?: string[];
     image_url?: string | null;
+    reply_to?: ArenaReplyRef | null;
+    reactions?: Record<string, string[]> | null;
   } | null;
   created_at: string;
   pending?: boolean;
@@ -124,13 +166,52 @@ export default function OgaPassOgaPage() {
   const [msLeft, setMsLeft] = useState<number | null>(null);
   const [timerTotalMs, setTimerTotalMs] = useState<number>(20_000);
   const [askSecondsLeft, setAskSecondsLeft] = useState<number>(0);
+  const [wallpaper, setWallpaper] = useState<ArenaWallpaper>("doodle");
+  const [wallpaperMenuOpen, setWallpaperMenuOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [replyTarget, setReplyTarget] = useState<ArenaReplyRef | null>(null);
+  const [actionMsgId, setActionMsgId] = useState<string | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [muteBusy, setMuteBusy] = useState(false);
+  const [initialMessageIds, setInitialMessageIds] = useState<Set<string>>(
+    () => new Set()
+  );
 
   const feedRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hasInitialScrolledRef = useRef(false);
+  const initialCapturedRef = useRef(false);
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const clockOffsetRef = useRef(0);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const votesByUserRef = useRef<Map<string, number>>(new Map());
   const activeVoteKeyRef = useRef<string>("");
+  const tempSeqRef = useRef(0);
+  const userId = user?.id ?? null;
   const haptics = Boolean(profile?.haptics_enabled);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setWallpaper(readStoredWallpaper()), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (!actionMsgId) return;
+    const close = () => setActionMsgId(null);
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [actionMsgId]);
+
+  const pickWallpaper = (next: ArenaWallpaper) => {
+    setWallpaper(next);
+    setWallpaperMenuOpen(false);
+    try {
+      localStorage.setItem(WALLPAPER_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
   const myHandle = profile?.username
     ? `@${profile.username}`
     : profile?.preferred_name || "Scholar";
@@ -144,12 +225,12 @@ export default function OgaPassOgaPage() {
     let mine: number | null = null;
     for (const [uid, choice] of votesByUserRef.current.entries()) {
       if (choice >= 0 && choice <= 3) counts[choice] += 1;
-      if (user?.id && uid === user.id) mine = choice;
+      if (userId && uid === userId) mine = choice;
     }
     setVotes(counts);
     setTotalVotes(counts[0] + counts[1] + counts[2] + counts[3]);
     setMyVote(mine);
-  }, [user?.id]);
+  }, [userId]);
 
   const applyPayload = useCallback(
     (data: {
@@ -182,6 +263,15 @@ export default function OgaPassOgaPage() {
       if (data.queue) setQueue(data.queue);
       if (data.messages) {
         const incomingList = data.messages;
+        if (!initialCapturedRef.current) {
+          initialCapturedRef.current = true;
+          const idSet = new Set<string>();
+          for (const m of incomingList) {
+            idSet.add(m.id);
+            if (m.clientKey) idSet.add(m.clientKey);
+          }
+          setInitialMessageIds(idSet);
+        }
         setMessages((prev) => {
           const matchedPrevKeys = new Set<string>();
           const reconciled = incomingList.map((srv) => {
@@ -308,9 +398,10 @@ export default function OgaPassOgaPage() {
           handle?: string;
           body?: string;
           created_at?: string;
+          reply_to?: ArenaReplyRef | null;
         };
         if (!p?.body || !p.user_id || p.user_id === user.id) return;
-        const bcId = `bc-${p.tempId || Date.now()}`;
+        const bcId = `bc-${p.tempId || ++tempSeqRef.current}`;
         setMessages((prev) =>
           mergeMessage(prev, {
             id: bcId,
@@ -319,6 +410,7 @@ export default function OgaPassOgaPage() {
             handle: p.handle || "Scholar",
             body: p.body!,
             kind: "oga_chat",
+            meta: p.reply_to ? { reply_to: p.reply_to } : {},
             created_at: p.created_at || new Date().toISOString(),
           })
         );
@@ -335,6 +427,24 @@ export default function OgaPassOgaPage() {
           const msg = payload.new as OgaMessage;
           if (!msg.kind.startsWith("oga_")) return;
           setMessages((prev) => mergeMessage(prev, { ...msg, pending: false, status: "sent" }));
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "arena_messages",
+          filter: `room_id=eq.${room.id}`,
+        },
+        (payload) => {
+          const updated = payload.new as OgaMessage;
+          if (!updated?.id) return;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === updated.id ? { ...m, meta: updated.meta ?? m.meta } : m
+            )
+          );
         }
       )
       .on(
@@ -531,7 +641,16 @@ export default function OgaPassOgaPage() {
     };
   }, [oga, slug, applyOgaDelta]);
 
+  useLayoutEffect(() => {
+    if (fetching || hasInitialScrolledRef.current) return;
+    const el = feedRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    hasInitialScrolledRef.current = true;
+  }, [fetching, messages.length]);
+
   useEffect(() => {
+    if (!hasInitialScrolledRef.current) return;
     const el = feedRef.current;
     if (!el) return;
     const raf = window.requestAnimationFrame(() => {
@@ -539,6 +658,99 @@ export default function OgaPassOgaPage() {
     });
     return () => window.cancelAnimationFrame(raf);
   }, [messages.length]);
+
+  useEffect(() => {
+    const el = feedRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [viewport?.height, emojiOpen, replyTarget]);
+
+  const handleToggleMute = async () => {
+    if (!room?.id || muteBusy) return;
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    setMuteBusy(true);
+    triggerHaptic("tap", haptics);
+    try {
+      const { data, error } = await supabase.rpc("arena_toggle_mute", {
+        p_room_id: room.id,
+        p_muted: nextMuted,
+      });
+      if (error || (data as { ok?: boolean } | null)?.ok === false) {
+        setMuted(!nextMuted);
+        setErrorMsg("Could not update mute setting.");
+      }
+    } finally {
+      setMuteBusy(false);
+    }
+  };
+
+  const handleReact = async (messageId: string, emoji: string) => {
+    if (!userId) return;
+    triggerHaptic("tap", haptics);
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId) return m;
+        const currMap = { ...(m.meta?.reactions || {}) };
+        const users = Array.isArray(currMap[emoji]) ? [...currMap[emoji]] : [];
+        const nextUsers = users.includes(userId)
+          ? users.filter((u) => u !== userId)
+          : [...users, userId];
+        if (nextUsers.length === 0) delete currMap[emoji];
+        else currMap[emoji] = nextUsers;
+        return { ...m, meta: { ...(m.meta || {}), reactions: currMap } };
+      })
+    );
+    const { data, error } = await supabase.rpc("arena_toggle_reaction", {
+      p_message_id: messageId,
+      p_emoji: emoji,
+    });
+    const res = (data || {}) as { ok?: boolean; reactions?: Record<string, string[]> };
+    if (!error && res.ok && res.reactions) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? { ...m, meta: { ...(m.meta || {}), reactions: res.reactions } }
+            : m
+        )
+      );
+    }
+  };
+
+  const cancelPress = () => {
+    if (pressTimerRef.current) {
+      clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+  };
+
+  const makePressHandlers = (msg: OgaMessage) => {
+    const canAct = !msg.id.startsWith("temp-") && !msg.id.startsWith("bc-");
+    if (!canAct) return {};
+    return {
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.button === 2) return;
+        cancelPress();
+        pressOriginRef.current = { x: e.clientX, y: e.clientY };
+        pressTimerRef.current = setTimeout(() => {
+          setActionMsgId(msg.id);
+          pressTimerRef.current = null;
+        }, 400);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const o = pressOriginRef.current;
+        if (!o) return;
+        if (Math.abs(e.clientX - o.x) > 8 || Math.abs(e.clientY - o.y) > 8) cancelPress();
+      },
+      onPointerUp: cancelPress,
+      onPointerCancel: cancelPress,
+      onContextMenu: (e: React.MouseEvent) => {
+        e.preventDefault();
+        setActionMsgId(msg.id);
+      },
+    };
+  };
 
   useEffect(() => {
     if (!errorMsg) return;
@@ -598,8 +810,7 @@ export default function OgaPassOgaPage() {
     const letter = LETTERS[choiceIndex];
     const optText = Array.isArray(oga.options) ? oga.options[choiceIndex] || "" : "";
     const label = optText ? `${letter}. ${optText}` : letter;
-    const tempId =
-      retryTempId || `temp-ans-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const tempId = retryTempId || `temp-ans-${++tempSeqRef.current}`;
     const nowIso = new Date().toISOString();
 
     if (retryTempId) {
@@ -685,10 +896,14 @@ export default function OgaPassOgaPage() {
     const cleaned = text.trim();
     if (!cleaned || !user?.id) return;
     triggerHaptic("tap", haptics);
-    if (!retryTempId) setInput("");
+    const activeReply = retryTempId ? null : replyTarget;
+    if (!retryTempId) {
+      setInput("");
+      setReplyTarget(null);
+      setEmojiOpen(false);
+    }
 
-    const tempId =
-      retryTempId || `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const tempId = retryTempId || `temp-${++tempSeqRef.current}`;
     const nowIso = new Date().toISOString();
 
     if (retryTempId) {
@@ -709,6 +924,7 @@ export default function OgaPassOgaPage() {
           handle: myHandle,
           body: cleaned,
           kind: "oga_chat",
+          meta: activeReply ? { reply_to: activeReply } : {},
           created_at: nowIso,
           pending: true,
           status: "checking",
@@ -720,7 +936,14 @@ export default function OgaPassOgaPage() {
         void channelRef.current.send({
           type: "broadcast",
           event: "oga_fast_chat",
-          payload: { tempId, user_id: user.id, handle: myHandle, body: cleaned, created_at: nowIso },
+          payload: {
+            tempId,
+            user_id: user.id,
+            handle: myHandle,
+            body: cleaned,
+            created_at: nowIso,
+            reply_to: activeReply,
+          },
         });
       }
     }
@@ -731,6 +954,7 @@ export default function OgaPassOgaPage() {
         p_action: "chat",
         p_choice_index: null,
         p_text: cleaned,
+        p_reply_to: activeReply,
       });
       if (error) {
         setMessages((prev) =>
@@ -860,27 +1084,83 @@ export default function OgaPassOgaPage() {
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
     >
       {/* Header matching mockup */}
-      <header className="w-full shrink-0 border-b border-hairline bg-paper px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <div className="flex items-center gap-2">
+      <header className="relative z-20 w-full shrink-0 border-b border-hairline bg-paper px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => router.replace("/?tab=arena")}
             aria-label="Back to Arenas"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-chip active:scale-95"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink hover:bg-chip active:scale-95"
           >
             <HugeiconsIcon icon={ArrowLeft01Icon} size={22} />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate font-display text-[17px] leading-tight font-extrabold">
+            <h1 className="truncate font-display text-[16.5px] leading-tight font-extrabold">
               Oga Pass Oga
             </h1>
-            <p className="truncate text-[11.5px] font-semibold text-muted-ink tabular-nums">
+            <p className="truncate text-[11px] font-semibold text-muted-ink tabular-nums">
               {oga?.status === "active" && oga.player_handle
                 ? `${oga.player_handle} is playing · ${onlineCount} watching`
                 : `${room?.name || "Open room"} · ${onlineCount} watching`}
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => void handleToggleMute()}
+            disabled={muteBusy}
+            aria-label={muted ? "Unmute notifications" : "Mute notifications"}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border active:scale-95 ${
+              muted
+                ? "border-danger/35 bg-danger-tint text-danger"
+                : "border-hairline bg-surface-raised text-ink"
+            }`}
+          >
+            {muted ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                <path d="M18.63 13A17.89 17.89 0 0 1 18 8" />
+                <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14" />
+                <path d="M18 8a6 6 0 0 0-9.33-5" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setWallpaperMenuOpen((v) => !v)}
+            aria-label="Choose wallpaper"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink active:scale-95"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="4" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="m21 15-5-5L5 21" />
+            </svg>
+          </button>
         </div>
+        {wallpaperMenuOpen && (
+          <div className="mt-2 flex items-center justify-between gap-1.5 rounded-2xl border border-hairline bg-surface-raised p-1.5 shadow-sm">
+            {ARENA_WALLPAPERS.map((wp) => (
+              <button
+                key={wp.id}
+                type="button"
+                onClick={() => pickWallpaper(wp.id)}
+                className={`flex-1 rounded-xl py-1.5 text-[11px] font-extrabold ${
+                  wallpaper === wp.id
+                    ? "bg-accent text-on-accent"
+                    : "text-muted-ink hover:bg-chip hover:text-ink"
+                }`}
+              >
+                {wp.label}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {/* Conspicuous status & countdown bar under header */}
@@ -913,54 +1193,136 @@ export default function OgaPassOgaPage() {
       </div>
 
       {/* WhatsApp doodle chat canvas */}
-      <div className="arena-whatsapp-bg relative min-h-0 w-full flex-1">
+      <div data-wallpaper={wallpaper} className="arena-whatsapp-bg relative min-h-0 w-full flex-1">
         <div
           ref={feedRef}
-          className="custom-scrollbar h-full w-full overflow-y-auto overscroll-contain px-3.5 py-2.5 sm:px-6"
+          className="custom-scrollbar h-full w-full overflow-y-auto overscroll-contain px-2.5 py-2.5 sm:px-5"
         >
-          <ol className="flex flex-col gap-2 pb-1">
+          <ol className="flex flex-col gap-1.5 pb-2">
             {messages.length === 0 && (
               <li className="py-10 text-center text-xs font-semibold text-muted-ink">
                 No messages yet. Step up to start Oga Pass Oga!
               </li>
             )}
 
-            {messages.map((msg) => {
+            {messages.map((msg, idx) => {
+              const prev = idx > 0 ? messages[idx - 1] : null;
+              const currDay = dayKey(msg.created_at);
+              const prevDay = prev ? dayKey(prev.created_at) : "";
+              const showDayStamp = Boolean(currDay && currDay !== prevDay);
               const isMine = msg.user_id === user.id;
               const isAnswer = msg.kind === "oga_answer";
               const isQuestion = msg.kind === "oga_question";
               const isBot = msg.kind === "oga_bot" || isQuestion;
               const time = formatClock(msg.created_at);
               const msgKey = msg.clientKey ?? msg.id;
+              const isExisting = initialMessageIds.has(msg.id) || (msg.clientKey ? initialMessageIds.has(msg.clientKey) : false);
+              const anim = reduceMotion || isExisting ? { initial: false as const } : bubbleAnim;
+              const reactions = msg.meta?.reactions
+                ? Object.entries(msg.meta.reactions).filter(([, us]) => Array.isArray(us) && us.length > 0)
+                : [];
+              const canReact = !msg.id.startsWith("temp-") && !msg.id.startsWith("bc-");
+
+              const dateStampEl = showDayStamp ? (
+                <div className="my-2 flex w-full justify-center">
+                  <span className="rounded-full border border-hairline bg-surface-raised/95 px-3 py-0.5 text-[10.5px] font-bold text-muted-ink shadow-xs">
+                    {formatDayStamp(msg.created_at)}
+                  </span>
+                </div>
+              ) : null;
+
+              const actionBar = actionMsgId === msg.id ? (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className={`absolute -top-11 z-30 flex items-center gap-0.5 rounded-full border border-hairline bg-surface-raised px-1.5 py-1 shadow-lg ${
+                    isMine ? "right-0" : "left-[32px]"
+                  }`}
+                >
+                  {QUICK_REACTION_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => {
+                        void handleReact(msg.id, em);
+                        setActionMsgId(null);
+                      }}
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-lg hover:bg-chip active:scale-90"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReplyTarget({ id: msg.id, handle: msg.handle, body: msg.body.slice(0, 120) });
+                      setActionMsgId(null);
+                      inputRef.current?.focus();
+                    }}
+                    className="ml-0.5 rounded-full bg-chip px-2.5 py-1 text-[11px] font-extrabold text-ink hover:bg-accent-tint"
+                  >
+                    Reply
+                  </button>
+                </div>
+              ) : null;
+
+              const reactionRow = reactions.length > 0 ? (
+                <div className={`mt-1 flex flex-wrap gap-1 ${isMine ? "justify-end" : "justify-start pl-[32px]"}`}>
+                  {reactions.map(([em, us]) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => canReact && void handleReact(msg.id, em)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold shadow-xs ${
+                        us.includes(user.id)
+                          ? "border-accent/60 bg-accent-tint text-ink"
+                          : "border-hairline bg-surface-raised text-ink"
+                      }`}
+                    >
+                      <span>{em}</span>
+                      <span className="tabular-nums text-[10px]">{us.length}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null;
 
               if (isMine) {
                 const isFailed = msg.status === "failed";
                 const isChecking = msg.status === "checking" || Boolean(msg.pending);
                 return (
-                  <motion.li key={msgKey} {...bubbleAnim} className="flex flex-col items-end">
+                  <motion.li key={msgKey} {...anim} className="relative flex flex-col items-end">
+                    {dateStampEl}
+                    {actionBar}
                     <div
-                      className={`arena-chem max-w-[80%] rounded-[12px] rounded-tr-[2px] px-2.5 py-1.5 shadow-xs ${
+                      {...makePressHandlers(msg)}
+                      className={`arena-chem max-w-[80%] rounded-[12px] rounded-tr-[2px] px-2.5 py-1.5 shadow-xs select-none ${
                         isFailed
                           ? "border border-danger/50 bg-danger-tint text-danger"
-                          : "bg-accent text-on-accent"
+                          : "arena-bubble-out"
                       }`}
                     >
+                      {msg.meta?.reply_to && (
+                        <div className="mb-1 rounded-lg border-l-[3px] border-white/80 bg-black/15 px-2 py-1 text-left">
+                          <p className="text-[10.5px] font-extrabold text-white/95">{msg.meta.reply_to.handle}</p>
+                          <p className="line-clamp-2 text-[11px] text-white/80">{msg.meta.reply_to.body}</p>
+                        </div>
+                      )}
                       <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
                         <ChemText text={msg.body} />
-                        <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] font-medium opacity-80 tabular-nums">
+                        <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] font-medium opacity-85 tabular-nums">
                           {isChecking && !isFailed ? (
                             <span className="font-semibold">Checking...</span>
                           ) : (
                             <span>{time}</span>
                           )}
                           {!isFailed && (
-                            <span className={isChecking ? "opacity-65" : "tracking-[-0.18em]"}>
+                            <span className={isChecking ? "opacity-70" : "tracking-[-0.18em]"}>
                               {isChecking ? "✓" : "✓✓"}
                             </span>
                           )}
                         </span>
                       </p>
                     </div>
+                    {reactionRow}
                     {isFailed && (
                       <button
                         type="button"
@@ -984,79 +1346,112 @@ export default function OgaPassOgaPage() {
                 const opts = Array.isArray(msg.meta?.options) ? msg.meta.options : [];
                 const isLatestQ = oga?.status === "active" && msg.meta?.q_index === oga.q_index;
                 return (
-                  <motion.li key={msgKey} {...bubbleAnim} className="flex justify-start">
-                    <div className="wa-bubble-in arena-chem max-w-[88%] rounded-[12px] border border-hairline bg-surface-raised px-3.5 py-2.5 text-ink shadow-xs sm:max-w-[70%]">
-                      <p className="arena-accent-ink mb-0.5 text-[11.5px] font-extrabold">
-                        Oga Bot
-                      </p>
-                      {msg.meta?.image_url && (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={msg.meta.image_url}
-                          alt="Question diagram"
-                          className="mb-2 max-h-48 w-full rounded-[10px] border border-hairline object-contain bg-paper"
-                        />
-                      )}
-                      <p className="text-[15px] leading-snug font-extrabold">
-                        <ChemText text={msg.body} />
-                      </p>
-                      {opts.length > 0 && (
-                        <div className="mt-2 space-y-1 text-[13.5px] font-semibold">
-                          {opts.map((opt, idx) => {
-                            const gone = isLatestQ && eliminated.includes(idx);
-                            return (
-                              <p
-                                key={`${msg.id}-o-${idx}`}
-                                className={gone ? "line-through opacity-35" : ""}
-                              >
-                                <span className="mr-1.5 font-display font-extrabold text-muted-ink">
-                                  {LETTERS[idx]}.
-                                </span>
-                                <ChemText text={opt} />
-                              </p>
-                            );
-                          })}
+                  <motion.li key={msgKey} {...anim} className="relative">
+                    {dateStampEl}
+                    {actionBar}
+                    <div {...makePressHandlers(msg)} className="flex items-start gap-1.5">
+                      <span aria-hidden="true" className="mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border border-accent/40 bg-card-strong text-[11px] font-extrabold text-white shadow-xs">
+                        O
+                      </span>
+                      <div className="wa-bubble-in arena-chem max-w-[84%] rounded-[12px] border border-hairline bg-surface-raised px-3.5 py-2.5 text-ink shadow-xs select-none sm:max-w-[68%]">
+                        <p className="arena-accent-ink mb-0.5 text-[11.5px] font-extrabold">
+                          Oga Bot
+                        </p>
+                        {msg.meta?.image_url && (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={msg.meta.image_url}
+                            alt="Question diagram"
+                            className="mb-2 max-h-48 w-full rounded-[10px] border border-hairline object-contain bg-paper"
+                          />
+                        )}
+                        <p className="text-[15px] leading-snug font-extrabold">
+                          <ChemText text={msg.body} />
+                        </p>
+                        {opts.length > 0 && (
+                          <div className="mt-2 space-y-1 text-[13.5px] font-semibold">
+                            {opts.map((opt, idx2) => {
+                              const gone = isLatestQ && eliminated.includes(idx2);
+                              return (
+                                <p
+                                  key={`${msg.id}-o-${idx2}`}
+                                  className={gone ? "line-through opacity-35" : ""}
+                                >
+                                  <span className="mr-1.5 font-display font-extrabold text-muted-ink">
+                                    {LETTERS[idx2]}.
+                                  </span>
+                                  <ChemText text={opt} />
+                                </p>
+                              );
+                            })}
+                          </div>
+                        )}
+                        <div className="mt-1 flex justify-end text-[10px] text-muted-ink tabular-nums">
+                          {time}
                         </div>
-                      )}
-                      <div className="mt-1 flex justify-end text-[10px] text-muted-ink tabular-nums">
-                        {time}
                       </div>
                     </div>
+                    {reactionRow}
                   </motion.li>
                 );
               }
 
               if (isBot) {
                 return (
-                  <motion.li key={msgKey} {...bubbleAnim} className="flex justify-start">
-                    <div className="wa-bubble-in arena-chem max-w-[86%] rounded-[12px] border border-hairline bg-surface-raised px-3 py-2 text-ink shadow-xs sm:max-w-[70%]">
-                      <p className="arena-accent-ink mb-0.5 text-[11.5px] font-extrabold">
-                        Oga Bot
-                      </p>
-                      <p className="text-[13.5px] leading-snug font-semibold">
-                        <ChemText text={msg.body} />
-                      </p>
-                      <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
-                        {time}
+                  <motion.li key={msgKey} {...anim} className="relative">
+                    {dateStampEl}
+                    {actionBar}
+                    <div {...makePressHandlers(msg)} className="flex items-start gap-1.5">
+                      <span aria-hidden="true" className="mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border border-accent/40 bg-card-strong text-[11px] font-extrabold text-white shadow-xs">
+                        O
+                      </span>
+                      <div className="wa-bubble-in arena-chem max-w-[82%] rounded-[12px] border border-hairline bg-surface-raised px-3 py-2 text-ink shadow-xs select-none sm:max-w-[68%]">
+                        <p className="arena-accent-ink mb-0.5 text-[11.5px] font-extrabold">
+                          Oga Bot
+                        </p>
+                        <p className="text-[13.5px] leading-snug font-semibold">
+                          <ChemText text={msg.body} />
+                        </p>
+                        <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
+                          {time}
+                        </div>
                       </div>
                     </div>
+                    {reactionRow}
                   </motion.li>
                 );
               }
 
               return (
-                <motion.li key={msgKey} {...bubbleAnim} className="flex justify-start">
-                  <div className="wa-bubble-in arena-chem max-w-[80%] rounded-[12px] border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs sm:max-w-[65%]">
-                    <p className={`mb-0.5 text-[11.5px] font-extrabold ${senderColor(msg.handle)}`}>
-                      {msg.handle}
-                    </p>
-                    <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
-                      <ChemText text={msg.body} />
-                      <span className="ml-2 inline-block align-bottom text-[10px] font-medium text-muted-ink tabular-nums">
-                        {time}
-                      </span>
-                    </p>
+                <motion.li key={msgKey} {...anim} className="relative">
+                  {dateStampEl}
+                  {actionBar}
+                  <div {...makePressHandlers(msg)} className="flex items-start gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white shadow-xs ${avatarBg(msg.handle)}`}
+                    >
+                      {handleInitial(msg.handle)}
+                    </span>
+                    <div className="wa-bubble-in arena-chem max-w-[78%] rounded-[12px] border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs select-none sm:max-w-[62%]">
+                      <p className={`mb-0.5 text-[11.5px] font-extrabold ${senderColor(msg.handle)}`}>
+                        {msg.handle}
+                      </p>
+                      {msg.meta?.reply_to && (
+                        <div className="mb-1 rounded-lg border-l-[3px] border-accent bg-chip/70 px-2 py-1 text-left">
+                          <p className="arena-accent-ink text-[10.5px] font-extrabold">{msg.meta.reply_to.handle}</p>
+                          <p className="line-clamp-2 text-[11px] text-muted-ink">{msg.meta.reply_to.body}</p>
+                        </div>
+                      )}
+                      <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
+                        <ChemText text={msg.body} />
+                        <span className="ml-2 inline-block align-bottom text-[10px] font-medium text-muted-ink tabular-nums">
+                          {time}
+                        </span>
+                      </p>
+                    </div>
                   </div>
+                  {reactionRow}
                 </motion.li>
               );
             })}
@@ -1203,12 +1598,67 @@ export default function OgaPassOgaPage() {
           </button>
         )}
 
+        <EmojiPickerSheet
+          open={emojiOpen}
+          onPick={(emoji) => {
+            setInput((cur) => `${cur}${emoji}`.slice(0, 140));
+            inputRef.current?.focus();
+          }}
+          onClose={() => setEmojiOpen(false)}
+        />
+
+        {replyTarget && (
+          <div className="flex items-center gap-2 rounded-xl border-l-[3px] border-accent bg-surface-raised px-2.5 py-1.5">
+            <div className="min-w-0 flex-1">
+              <p className="arena-accent-ink truncate text-[10.5px] font-extrabold">
+                Replying to {replyTarget.handle}
+              </p>
+              <p className="truncate text-[11.5px] text-muted-ink">{replyTarget.body}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReplyTarget(null)}
+              aria-label="Cancel reply"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold text-muted-ink hover:bg-chip hover:text-ink"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {/* Chat composer */}
-        <form onSubmit={handleChatSubmit} className="flex items-center gap-2">
+        <form onSubmit={handleChatSubmit} className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setEmojiOpen((v) => !v)}
+            onMouseDown={(e) => e.preventDefault()}
+            aria-label="Open emoji picker"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border active:scale-95 ${
+              emojiOpen
+                ? "border-accent bg-accent-tint text-ink"
+                : "border-hairline bg-surface-raised text-muted-ink hover:text-ink"
+            }`}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+              <line x1="9" y1="9" x2="9.01" y2="9" />
+              <line x1="15" y1="9" x2="15.01" y2="9" />
+            </svg>
+          </button>
           <input
+            ref={inputRef}
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onFocus={() => {
+              setTimeout(() => {
+                if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
+              }, 160);
+              setTimeout(() => {
+                if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
+              }, 320);
+            }}
             aria-label="Yarn something"
             placeholder="Yarn something..."
             maxLength={140}

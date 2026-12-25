@@ -17,6 +17,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { DeleteAccountDialog } from "@/components/DeleteAccountDialog";
 import { ACCENT_SWATCHES } from "@/lib/brand";
 import { triggerHaptic } from "@/lib/haptics";
+import { getNotificationPermission } from "@/lib/notifications";
 import {
   isTelemetryOptedOut,
   setTelemetryOptOut,
@@ -51,6 +52,11 @@ export default function SettingsPage() {
   );
   const [leaving, setLeaving] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const notifPermission = useSyncExternalStore(
+    subscribeNoop,
+    getNotificationPermission,
+    () => "default" as const
+  );
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -336,12 +342,18 @@ export default function SettingsPage() {
               <div className="flex shrink-0 items-center gap-2">
                 <span
                   className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                    profile.notifications_enabled
-                      ? "bg-accent-tint text-ink"
-                      : "bg-chip text-muted-ink"
+                    profile.notifications_enabled && notifPermission === "denied"
+                      ? "bg-danger-tint text-danger"
+                      : profile.notifications_enabled
+                        ? "bg-accent-tint text-ink"
+                        : "bg-chip text-muted-ink"
                   }`}
                 >
-                  {profile.notifications_enabled ? "On" : "Off"}
+                  {profile.notifications_enabled
+                    ? notifPermission === "denied"
+                      ? "Blocked"
+                      : "On"
+                    : "Off"}
                 </span>
                 <HugeiconsIcon
                   icon={ArrowRight01Icon}

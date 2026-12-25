@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 export async function POST(req: Request) {
   const t0 = performance.now();
@@ -20,6 +22,30 @@ export async function POST(req: Request) {
       : "";
     if (!token) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (serviceRoleKey) {
+      const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const tokHash = crypto
+        .createHash("sha256")
+        .update(token)
+        .digest("hex")
+        .slice(0, 16);
+      const rl = await checkRateLimit(
+        adminClient,
+        `arena:submit:${getClientIp(req)}:${tokHash}`,
+        40,
+        60
+      );
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { error: "Slow down a bit before sending another guess." },
+          { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+        );
+      }
     }
 
     const body = (await req.json().catch(() => ({}))) as {

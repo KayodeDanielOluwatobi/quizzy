@@ -199,16 +199,25 @@ export function NotificationCenterSheet({
     setEnabling(false);
     if (res.permission === "granted") {
       setPromptDismissed(true);
-      await supabase
-        .from("notification_preferences")
-        .upsert(
-          {
-            user_id: userId,
-            enabled: true,
+      await Promise.all([
+        supabase
+          .from("notification_preferences")
+          .upsert(
+            {
+              user_id: userId,
+              enabled: true,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id" }
+          ),
+        supabase
+          .from("profiles")
+          .update({
+            notifications_enabled: true,
             updated_at: new Date().toISOString(),
-          },
-          { onConflict: "user_id" }
-        );
+          })
+          .eq("id", userId),
+      ]);
     }
   };
 

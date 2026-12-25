@@ -1140,7 +1140,7 @@ export function WarmupHeroCard({
   defaultCourse: CourseSummary | null;
   hapticsEnabled: boolean;
   ambientX?: MotionValue<number>;
-  onAnswerWarmup: (q: DailyWarmupQuestion, isCorrect: boolean) => void;
+  onAnswerWarmup: (q: DailyWarmupQuestion, isCorrect: boolean, chosenAnswer: string) => void;
   onStudyTopic: (q: DailyWarmupQuestion) => void;
   onOpenCourse: (course: CourseSummary) => void;
 }) {
@@ -1191,7 +1191,7 @@ export function WarmupHeroCard({
     } catch {
       // Ignore storage quota errors
     }
-    onAnswerWarmup(warmupQuestion, isCorrect);
+    onAnswerWarmup(warmupQuestion, isCorrect, choice);
   };
 
   return (

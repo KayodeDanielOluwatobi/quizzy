@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { formatArenaAnswer, pickRandomArenaQuestion } from "@/lib/arenaQuestions";
+import { formatArenaAnswer } from "@/lib/arenaQuestions";
 import { isPremiumActive } from "@/lib/billing";
 import { normalizeHandle, validateHandle } from "@/lib/arenaHandle";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 function getClients() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -53,6 +54,19 @@ export async function GET(req: Request) {
     }
 
     const { adminClient } = clients;
+
+    const rl = await checkRateLimit(
+      adminClient,
+      `arena:room:get:${user.id}`,
+      30,
+      60
+    );
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Slow down a bit before refreshing the room." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
 
     const [{ data: room }, { data: profileRow }] = await Promise.all([
       adminClient
@@ -134,70 +148,13 @@ export async function GET(req: Request) {
       liveRound = null;
     }
 
-    // Spawn a fresh round if none is live (Live Multiplayer rooms are pure Fast-Type)
-    if (!liveRound) {
-      const { data: past } = await adminClient
-        .from("arena_rounds")
-        .select("question_text")
-        .eq("room_id", room.id)
-        .order("starts_at", { ascending: false })
-        .limit(200);
-      const recent = (past || []).map((r) => r.question_text as string);
-      const seed = pickRandomArenaQuestion(room.slug, recent, "type");
-      const durationSec = seed.durationSec ?? 22;
-      const endsAt = new Date(Date.now() + durationSec * 1000).toISOString();
-      const { data: created } = await adminClient
-        .from("arena_rounds")
-        .insert({
-          room_id: room.id,
-          question_text: seed.text,
-          mode: seed.mode,
-          options: seed.options ?? null,
-          accepted_answers: seed.acceptedAnswers,
-          explanation: seed.explanation,
-          ends_at: endsAt,
-          status: "live",
-        })
-        .select(
-          "id, room_id, question_text, mode, options, accepted_answers, explanation, starts_at, ends_at, status"
-        )
-        .single();
-
-      if (created) {
-        liveRound = created;
-        await adminClient.from("arena_messages").insert({
-          room_id: room.id,
-          user_id: null,
-          handle: "Sability Bot",
-          kind: "bot_question",
-          body: seed.text,
-          meta: {
-            round_id: created.id,
-            mode: seed.mode,
-            options: seed.options ?? null,
-          },
-        });
-      } else {
-        // Another player's request created the round first. Use theirs.
-        const { data: winnerRound } = await adminClient
-          .from("arena_rounds")
-          .select(
-            "id, room_id, question_text, mode, options, accepted_answers, explanation, starts_at, ends_at, status"
-          )
-          .eq("room_id", room.id)
-          .eq("status", "live")
-          .limit(1)
-          .maybeSingle();
-        liveRound = winnerRound;
-      }
-    }
-
-    const [{ data: messages }, { data: scores }, { data: mine }, { count: roundNumber }] = await Promise.all([
+    // Do NOT auto-spawn rounds on room enter; users tap "Start Speed Race" explicitly.
+    const [{ data: messages }, { data: scores }, { data: mine }, { count: roundNumber }, { data: muteRow }] = await Promise.all([
       adminClient
         .from("arena_messages")
         .select("id, room_id, user_id, handle, body, kind, meta, created_at")
         .eq("room_id", room.id)
-        .in("kind", ["chat", "bot_question", "bot_winner", "bot_timeout"])
+        .in("kind", ["chat", "bot_question", "bot_winner", "bot_timeout", "bot_banter"])
         .order("created_at", { ascending: false })
         .limit(40),
       adminClient
@@ -217,6 +174,12 @@ export async function GET(req: Request) {
         .from("arena_rounds")
         .select("id", { count: "exact", head: true })
         .eq("room_id", room.id),
+      adminClient
+        .from("arena_room_mutes")
+        .select("muted")
+        .eq("user_id", user.id)
+        .eq("room_id", room.id)
+        .maybeSingle(),
     ]);
 
     let me = null;
@@ -248,6 +211,7 @@ export async function GET(req: Request) {
       messages: (messages || []).reverse(),
       scores: scores || [],
       me,
+      muted: Boolean(muteRow?.muted),
       roundNumber: roundNumber ?? null,
       serverTime: new Date().toISOString(),
     });
@@ -273,6 +237,19 @@ export async function POST(req: Request) {
     const user = await resolveUser(req, clients.authClient);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(
+      clients.adminClient,
+      `arena:room:post:${user.id}`,
+      30,
+      60
+    );
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many handle updates. Please wait a moment." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
     }
 
     const body = (await req.json().catch(() => ({}))) as { username?: unknown };

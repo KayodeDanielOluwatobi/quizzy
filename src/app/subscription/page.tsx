@@ -186,15 +186,20 @@ export default function SubscriptionPage() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
+  const accessToken = session?.access_token ?? null;
+
   // Automatically verify Paystack redirect callbacks (?reference=... or ?trxref=...)
   useEffect(() => {
-    if (typeof window === "undefined" || !session?.access_token) return;
+    if (typeof window === "undefined" || !accessToken) return;
     const params = new URLSearchParams(window.location.search);
     const reference =
       params.get("reference")?.trim() || params.get("trxref")?.trim() || "";
     if (!reference) return;
-    void verifyReference(reference, session.access_token);
-  }, [session?.access_token, verifyReference]);
+    const t = window.setTimeout(() => {
+      void verifyReference(reference, accessToken);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [accessToken, verifyReference]);
 
   // Restore any unexpired in-progress bank transfer account for this user
   useEffect(() => {
@@ -222,7 +227,7 @@ export default function SubscriptionPage() {
 
   const ensureTransferForAsk = useCallback(
     async (planId: BillingPlanId, forceNew = false) => {
-      if (!session?.access_token) {
+      if (!accessToken) {
         setAskTransferError("Sign in to attach a live transfer account.");
         return;
       }
@@ -244,7 +249,7 @@ export default function SubscriptionPage() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
+            Authorization: `Bearer ${accessToken}`,
           },
           body: JSON.stringify({ planId, forceNew }),
         });
@@ -272,7 +277,7 @@ export default function SubscriptionPage() {
         setLoadingTransfer(false);
       }
     },
-    [session?.access_token, validTransfer]
+    [accessToken, validTransfer]
   );
 
   // Silently ensure an active transfer account when AskSponsorView opens (e.g. via ?ask=1)

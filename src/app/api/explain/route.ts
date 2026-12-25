@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { logAiHealth } from "@/lib/aiHealth";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 interface ExplainRequestBody {
   studentName?: string;
@@ -107,25 +108,6 @@ const PLAIN_WRONG_OPENERS: OpenerOption[] = [
   { id: "sw4", text: "Let's lock this concept in." },
   { id: "sw5", text: "Close, here is why." },
 ];
-
-// Per-user in-memory sliding window rate limiter (30 requests / 60s)
-const rateBuckets = new Map<string, number[]>();
-
-function isRateLimited(userId: string): boolean {
-  const now = Date.now();
-  const windowMs = 60_000;
-  const maxRequests = 30;
-  const recent = (rateBuckets.get(userId) || []).filter(
-    (ts) => now - ts < windowMs
-  );
-  if (recent.length >= maxRequests) {
-    rateBuckets.set(userId, recent);
-    return true;
-  }
-  recent.push(now);
-  rateBuckets.set(userId, recent);
-  return false;
-}
 
 function sanitizeName(raw?: string): string {
   if (!raw) return "Scholar";
@@ -360,12 +342,24 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     }
 
-    // 2. Per-user rate limit
-    if (isRateLimited(userData.user.id)) {
-      return NextResponse.json(
-        { error: "Too many explanation requests. Please wait a moment." },
-        { status: 429 }
+    // 2. Per-user database-backed rate limit (25 / 60s)
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (serviceRoleKey) {
+      const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const rl = await checkRateLimit(
+        adminClient,
+        `explain:${userData.user.id}`,
+        25,
+        60
       );
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { error: "Too many explanation requests. Please wait a moment." },
+          { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+        );
+      }
     }
 
     const body = (await req.json().catch(() => ({}))) as ExplainRequestBody;

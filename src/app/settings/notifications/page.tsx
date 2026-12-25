@@ -9,6 +9,7 @@ import { LegalBackButton } from "@/components/LegalBackButton";
 import { supabase } from "@/lib/supabase";
 import {
   getNotificationPermission,
+  hasBrowserPushSubscription,
   isNotificationsKillSwitchOff,
   requestPushSubscription,
   type NotificationPermissionState,
@@ -87,12 +88,15 @@ function ToggleRow({
 
 export default function NotificationPreferencesPage() {
   const router = useRouter();
-  const { user, profile, loading, updateProfile } = useAuth();
+  const { user, session, profile, loading, updateProfile } = useAuth();
   const [prefs, setPrefs] = useState<PrefState>(DEFAULT_PREFS);
   const [hydrated, setHydrated] = useState(false);
   const [permission, setPermission] = useState<NotificationPermissionState>(
     "default"
   );
+  const [deviceSubscribed, setDeviceSubscribed] = useState(false);
+  const [connectingDevice, setConnectingDevice] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   const pidgin = Boolean(profile?.pidgin_mode);
@@ -112,6 +116,10 @@ export default function NotificationPreferencesPage() {
 
     const raf = window.requestAnimationFrame(() => {
       if (active) setPermission(getNotificationPermission());
+    });
+
+    void hasBrowserPushSubscription().then((sub) => {
+      if (active) setDeviceSubscribed(sub);
     });
 
     supabase
@@ -180,11 +188,60 @@ export default function NotificationPreferencesPage() {
     if (nextEnabled) {
       const res = await requestPushSubscription(user?.id);
       setPermission(res.permission);
+      setDeviceSubscribed(res.subscribed);
       if (res.reason) setStatusNote(res.reason);
     }
 
     await savePrefs({ ...prefs, enabled: nextEnabled });
     await updateProfile({ notifications_enabled: nextEnabled });
+  };
+
+  const handleConnectBrowserPush = async () => {
+    triggerHaptic("tap", haptics);
+    if (connectingDevice) return;
+    setConnectingDevice(true);
+    setStatusNote(null);
+    const res = await requestPushSubscription(user?.id);
+    setPermission(res.permission);
+    setDeviceSubscribed(res.subscribed);
+    setConnectingDevice(false);
+    if (res.subscribed) {
+      setStatusNote("Push notifications are connected on this browser.");
+    } else if (res.reason) {
+      setStatusNote(res.reason);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    triggerHaptic("tap", haptics);
+    if (testingPush || !session?.access_token) return;
+    setTestingPush(true);
+    setStatusNote(null);
+    try {
+      const res = await fetch("/api/notifications/test", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        sentDevices?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setStatusNote(data.error || "Could not send test notification.");
+      } else if ((data.sentDevices || 0) > 0) {
+        setStatusNote(
+          `Test push sent to ${data.sentDevices} ${data.sentDevices === 1 ? "device" : "devices"}!`
+        );
+      } else {
+        setStatusNote(
+          "Saved to your in-app inbox. Connect browser push above to receive OS alerts."
+        );
+      }
+    } catch {
+      setStatusNote("Network error sending test notification.");
+    } finally {
+      setTestingPush(false);
+    }
   };
 
   if (loading || !user || !profile || !hydrated) {
@@ -256,6 +313,52 @@ export default function NotificationPreferencesPage() {
             onToggle={handleMasterToggle}
           />
         </section>
+
+        {/* Device push status & 1-tap test */}
+        {prefs.enabled && (
+          <section data-squircle className="space-y-3 rounded-[20px] border border-hairline bg-surface-raised p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-ink">This device</p>
+                <p className="text-xs text-muted-ink">
+                  {deviceSubscribed
+                    ? "Connected for live browser/PWA alerts"
+                    : "Connect to receive alerts even when closed"}
+                </p>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                  deviceSubscribed
+                    ? "bg-accent-tint text-ink"
+                    : "bg-chip text-muted-ink"
+                }`}
+              >
+                {deviceSubscribed ? "Connected" : "Not linked"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {!deviceSubscribed && permission !== "denied" && (
+                <button
+                  type="button"
+                  disabled={connectingDevice}
+                  onClick={() => void handleConnectBrowserPush()}
+                  className="accent-transition rounded-full bg-accent px-4 py-2 text-xs font-extrabold text-on-accent disabled:opacity-55"
+                >
+                  {connectingDevice ? "Connecting..." : "Connect this browser"}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={testingPush}
+                onClick={() => void handleSendTestPush()}
+                className="rounded-full border border-hairline bg-paper px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-chip disabled:opacity-55"
+              >
+                {testingPush ? "Sending..." : "Send test notification"}
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* Per-type toggles */}
         <section data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">

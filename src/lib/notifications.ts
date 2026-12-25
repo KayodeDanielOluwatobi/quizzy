@@ -61,6 +61,45 @@ export interface RequestPushResult {
   reason?: string;
 }
 
+async function ensureServiceWorkerReady(
+  timeoutMs = 6000
+): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    return null;
+  }
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (!existing) {
+      await navigator.serviceWorker.register("/sw.js");
+    }
+    const registration = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    return registration;
+  } catch {
+    return null;
+  }
+}
+
+export async function hasBrowserPushSubscription(): Promise<boolean> {
+  if (
+    typeof window === "undefined" ||
+    !("serviceWorker" in navigator) ||
+    !("PushManager" in window)
+  ) {
+    return false;
+  }
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return false;
+    const sub = await reg.pushManager.getSubscription();
+    return Boolean(sub);
+  } catch {
+    return false;
+  }
+}
+
 export async function requestPushSubscription(
   userId?: string | null
 ): Promise<RequestPushResult> {
@@ -118,7 +157,14 @@ export async function requestPushSubscription(
   }
 
   try {
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await ensureServiceWorkerReady();
+    if (!registration) {
+      return {
+        permission: "granted",
+        subscribed: false,
+        reason: "Service worker is still getting ready. Try again in a moment.",
+      };
+    }
     const existing = await registration.pushManager.getSubscription();
     const subscription =
       existing ||
@@ -128,12 +174,16 @@ export async function requestPushSubscription(
       }));
 
     if (userId) {
+      const nowIso = new Date().toISOString();
       await supabase.from("device_tokens").upsert(
         {
           user_id: userId,
           platform: detectDevicePlatform(),
           token: JSON.stringify(subscription.toJSON()),
-          last_seen_at: new Date().toISOString(),
+          is_active: true,
+          last_error: null,
+          last_seen_at: nowIso,
+          updated_at: nowIso,
         },
         { onConflict: "user_id,token" }
       );

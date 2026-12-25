@@ -64,13 +64,15 @@ function ResultsContent() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const raw = localStorage.getItem("quizzy_lastReview");
-    if (raw) {
+    if (!raw) return;
+    const t = window.setTimeout(() => {
       try {
         setReviewData(JSON.parse(raw) as SavedReviewPayload);
       } catch {
         // Ignore
       }
-    }
+    }, 0);
+    return () => window.clearTimeout(t);
   }, []);
 
   const courseCode = reviewData?.courseCode || urlCourse;

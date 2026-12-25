@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 const MAX_BATCH = 30;
 const EVENT_NAME_RE = /^[a-z][a-z0-9_]{1,63}$/;
@@ -137,6 +138,20 @@ export async function POST(req: Request) {
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit(
+      adminClient,
+      `telemetry:${userId || ip}`,
+      40,
+      60
+    );
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Rate limit exceeded." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
 
     const { error } = await adminClient.from("telemetry_events").insert(rows);
     if (error) {

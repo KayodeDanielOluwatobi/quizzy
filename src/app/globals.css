@@ -46,6 +46,8 @@ html[data-theme="light"] {
   --accent-glow: rgba(255, 106, 43, 0.42);
   --accent-on-dark: #FF6A2B;
   --on-accent-dark: #1C1B19;
+  --arena-out-bg: var(--accent);
+  --arena-out-ink: var(--on-accent);
   --streak-flame: color-mix(in srgb, var(--accent) 68%, var(--ink));
   --streak-flame-on-dark: color-mix(in srgb, #FF6A2B 68%, #F5F5F7);
   --hero-dot-rgb: 255, 255, 255;
@@ -90,6 +92,8 @@ html[data-theme="dark"] {
   --glass-shadow-sheet: 0 18px 40px rgba(0, 0, 0, 0.48);
 
   --accent-tint: color-mix(in srgb, var(--accent) 20%, #1E1C18);
+  --arena-out-bg: color-mix(in srgb, var(--accent) 42%, var(--surface-raised));
+  --arena-out-ink: #FFFFFF;
   --streak-flame: var(--accent);
   --hero-dot-rgb: 255, 255, 255;
 
@@ -447,10 +451,12 @@ html[data-theme="dark"][data-accent="berry"] {
   --glass-bg: rgba(24, 13, 21, 0.88);
   --glass-sheet-bg: rgba(34, 18, 29, 0.90);
   --glass-border: rgba(255, 220, 238, 0.14);
-  --accent: #F43F8E;
-  --accent-tint: color-mix(in srgb, #F43F8E 20%, #180D15);
-  --on-accent: #0F070D;
-  --accent-glow: rgba(244, 63, 142, 0.20);
+  --accent: #E11D74;
+  --accent-tint: color-mix(in srgb, #E11D74 22%, #180D15);
+  --on-accent: #FFFFFF;
+  --arena-out-bg: #B9155D;
+  --arena-out-ink: #FFFFFF;
+  --accent-glow: rgba(225, 29, 116, 0.24);
 }
 
 html[data-theme="dark"][data-accent="violet"] {
@@ -540,6 +546,8 @@ html[data-theme="dark"][data-accent="black"] {
   --accent: #F5F5F7;
   --accent-tint: rgba(245, 245, 247, 0.14);
   --on-accent: #050506;
+  --arena-out-bg: #2A2A30;
+  --arena-out-ink: #FFFFFF;
   --accent-glow: rgba(245, 245, 247, 0.12);
 }
 
@@ -770,6 +778,22 @@ sup {
   background-color: color-mix(in srgb, var(--surface) 58%, var(--paper));
 }
 
+.arena-whatsapp-bg[data-wallpaper="tinted"] {
+  background-color: color-mix(in srgb, var(--accent-tint) 60%, var(--paper));
+}
+
+.arena-whatsapp-bg[data-wallpaper="warm"] {
+  background-color: #EDE6D9;
+}
+
+html[data-theme="dark"] .arena-whatsapp-bg[data-wallpaper="warm"] {
+  background-color: #1A1612;
+}
+
+.arena-whatsapp-bg[data-wallpaper="clean"] {
+  background-color: var(--paper);
+}
+
 .arena-whatsapp-bg::before {
   content: "";
   position: absolute;
@@ -777,7 +801,7 @@ sup {
   pointer-events: none;
   z-index: 0;
   background-color: var(--ink);
-  opacity: 0.068;
+  opacity: 0.135;
   -webkit-mask-image: url("/arena-doodle.svg");
   mask-image: url("/arena-doodle.svg");
   -webkit-mask-repeat: repeat;
@@ -786,13 +810,22 @@ sup {
   mask-size: 232px 232px;
 }
 
-.dark .arena-whatsapp-bg::before {
-  opacity: 0.078;
+html[data-theme="dark"] .arena-whatsapp-bg::before {
+  opacity: 0.145;
+}
+
+.arena-whatsapp-bg[data-wallpaper="clean"]::before {
+  display: none;
 }
 
 .arena-whatsapp-bg > * {
   position: relative;
   z-index: 1;
+}
+
+.arena-bubble-out {
+  background-color: var(--arena-out-bg);
+  color: var(--arena-out-ink);
 }
 
 /* WhatsApp-style pointed top-left incoming chat bubble tail */

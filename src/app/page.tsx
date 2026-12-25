@@ -974,11 +974,13 @@ export default function HomePage() {
               hapticsEnabled={profile.haptics_enabled}
               onOpenCourse={openCourseLauncher}
               onLaunchQuickDrill={(c) => launchQuiz(c, "tutor", 45)}
-              onAnswerWarmup={(q, isCorrect) => {
+              onAnswerWarmup={(q, isCorrect, chosenAnswer) => {
                 void recordAttempt({
                   courseCode: q.courseCode,
                   sectionTitle: q.sectionTitle,
                   questionIndex: q.questionIndex,
+                  selectedAnswer: chosenAnswer,
+                  submissionKey: `warmup-${user.id}-${todayKey}-${q.courseCode}-${q.questionIndex}`,
                   isCorrect,
                   earnedScore: isCorrect ? 1 : 0,
                   timeSpentMs: 4000,

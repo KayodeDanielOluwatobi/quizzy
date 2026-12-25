@@ -28,6 +28,8 @@ interface RecordAttemptInput {
   courseCode: string;
   sectionTitle: string;
   questionIndex: number;
+  selectedAnswer: string | Record<number, string>;
+  submissionKey?: string;
   isCorrect: boolean;
   earnedScore: number;
   timeSpentMs: number;
@@ -263,14 +265,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const nextStreak = isStreakAlive ? p.streak_count : 0;
 
         if (!isStreakAlive && p.streak_count > 0) {
-          supabase
-            .from("profiles")
-            .update({
-              streak_count: 0,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", userId)
-            .then(() => {});
+          supabase.rpc("sync_expired_streak").then(() => {});
         }
 
         const normalized: UserProfile = {
@@ -554,58 +549,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userId = session?.user?.id;
       if (!userId) return;
 
-      const attemptPayload = {
-        user_id: userId,
-        course_code: input.courseCode,
-        section_title: input.sectionTitle,
-        question_index: input.questionIndex,
-        is_correct: input.isCorrect,
-        earned_score: input.earnedScore,
-        time_spent_ms: Math.max(0, Math.round(input.timeSpentMs)),
+      const submissionKey =
+        input.submissionKey ||
+        (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+
+      const safeTimeMs = Math.max(0, Math.round(input.timeSpentMs));
+      const rpcPayload = {
+        p_course_code: input.courseCode,
+        p_section_title: input.sectionTitle,
+        p_question_index: input.questionIndex,
+        p_selected_answer: input.selectedAnswer,
+        p_time_spent_ms: safeTimeMs,
+        p_submission_key: submissionKey,
       };
 
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        enqueueOfflineWrite({
-          kind: "question_attempt",
-          payload: attemptPayload,
-        });
-      } else {
-        try {
-          const { error: insertErr } = await supabase
-            .from("question_attempts")
-            .insert(attemptPayload);
-          if (insertErr) {
-            enqueueOfflineWrite({
-              kind: "question_attempt",
-              payload: attemptPayload,
-            });
-          }
-        } catch {
-          enqueueOfflineWrite({
-            kind: "question_attempt",
-            payload: attemptPayload,
-          });
-        }
-      }
-
-      const today = getLocalDateKey();
-      const yesterday = getYesterdayKey();
-
-      setProfile((prev) => {
-        if (!prev) return prev;
-        const isSameDay = prev.last_study_date === today;
-        const wasYesterday = prev.last_study_date === yesterday;
-        const nextDaily = isSameDay ? prev.daily_questions_count + 1 : 1;
-        const nextStreak = isSameDay
-          ? Math.max(1, prev.streak_count)
-          : wasYesterday
-            ? prev.streak_count + 1
-            : 1;
-        const nextLongest = Math.max(prev.longest_streak || 0, nextStreak);
-        const xpGain = input.isCorrect ? 10 : 3;
-        const nextXp = prev.xp + xpGain;
-
-        if (!isSameDay) {
+      const applyServerResult = (res: {
+        ok?: boolean;
+        streakContinued?: boolean;
+        profile?: {
+          xp?: number;
+          daily_questions_count?: number;
+          streak_count?: number;
+          longest_streak?: number;
+          last_study_date?: string;
+        };
+      }) => {
+        if (!res?.ok || !res.profile) return;
+        const sp = res.profile;
+        const nextStreak = Number(sp.streak_count ?? 1);
+        const nextLongest = Number(sp.longest_streak ?? nextStreak);
+        if (res.streakContinued) {
           const milestone = isStreakMilestone(nextStreak);
           track("streak_continued", {
             streak_count: nextStreak,
@@ -617,39 +592,72 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             isMilestone: milestone,
           });
         }
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                xp: Number(sp.xp ?? prev.xp),
+                daily_questions_count: Number(
+                  sp.daily_questions_count ?? prev.daily_questions_count
+                ),
+                streak_count: nextStreak,
+                longest_streak: nextLongest,
+                last_study_date: sp.last_study_date ?? prev.last_study_date,
+              }
+            : prev
+        );
+      };
 
-        // Persist asynchronously
-        supabase
-          .from("profiles")
-          .update({
-            xp: nextXp,
-            daily_questions_count: nextDaily,
-            streak_count: nextStreak,
-            longest_streak: nextLongest,
-            last_study_date: today,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", userId)
-          .then(() => {});
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        enqueueOfflineWrite({
+          kind: "question_attempt",
+          payload: rpcPayload,
+        });
+        return;
+      }
 
-        return {
-          ...prev,
-          xp: nextXp,
-          daily_questions_count: nextDaily,
-          streak_count: nextStreak,
-          longest_streak: nextLongest,
-          last_study_date: today,
-        };
-      });
+      try {
+        const { data, error: rpcErr } = await supabase.rpc(
+          "record_verified_attempt",
+          rpcPayload
+        );
+        if (rpcErr) {
+          enqueueOfflineWrite({
+            kind: "question_attempt",
+            payload: rpcPayload,
+          });
+          return;
+        }
+        applyServerResult(
+          (data || {}) as {
+            ok?: boolean;
+            streakContinued?: boolean;
+            profile?: {
+              xp?: number;
+              daily_questions_count?: number;
+              streak_count?: number;
+              longest_streak?: number;
+              last_study_date?: string;
+            };
+          }
+        );
+      } catch {
+        enqueueOfflineWrite({
+          kind: "question_attempt",
+          payload: rpcPayload,
+        });
+      }
     },
     [session?.user?.id]
   );
 
+  const sessionUser = session?.user ?? null;
+
   const refreshProfile = useCallback(async () => {
-    if (session?.user?.id) {
-      await loadOrCreateProfile(session.user.id, session.user);
+    if (sessionUser?.id) {
+      await loadOrCreateProfile(sessionUser.id, sessionUser);
     }
-  }, [session?.user, loadOrCreateProfile]);
+  }, [sessionUser, loadOrCreateProfile]);
 
   // Flush any queued offline attempts/sessions on sign-in, reconnect, or app foreground
   useEffect(() => {
