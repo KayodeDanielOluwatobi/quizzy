@@ -52,6 +52,31 @@ function formatClock(iso: string) {
   });
 }
 
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fall through to textarea copy
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 const SENDER_COLORS = [
   "text-emerald-600 dark:text-emerald-400",
   "text-sky-600 dark:text-sky-400",
@@ -100,6 +125,12 @@ function isBotKind(kind: string) {
   );
 }
 
+function hasVisibleReactions(msg: ArenaMessage) {
+  const r = msg.meta?.reactions;
+  if (!r) return false;
+  return Object.values(r).some((users) => Array.isArray(users) && users.length > 0);
+}
+
 function BotHeader() {
   return (
     <div className="mb-0.5 flex items-center gap-1.5">
@@ -142,6 +173,24 @@ function SenderAvatar({
     >
       {handleInitial(handle)}
     </span>
+  );
+}
+
+function ReplyArrowIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="9 17 4 12 9 7" />
+      <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+    </svg>
   );
 }
 
@@ -203,8 +252,8 @@ function ReactionRow({
   if (entries.length === 0) return null;
   return (
     <div
-      className={`mt-1 flex flex-wrap gap-1 ${
-        alignRight ? "justify-end" : "justify-start pl-[32px]"
+      className={`relative z-10 -mt-2.5 flex flex-wrap gap-1 ${
+        alignRight ? "justify-end pr-2" : "justify-start pl-[40px]"
       }`}
     >
       {entries.map(([emoji, users]) => {
@@ -214,14 +263,16 @@ function ReactionRow({
             key={emoji}
             type="button"
             onClick={() => onToggle?.(emoji)}
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold shadow-xs transition-transform active:scale-90 ${
+            className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[11px] leading-none font-bold shadow-sm ring-2 ring-paper/85 transition-transform active:scale-90 ${
               mine
                 ? "border-accent/60 bg-accent-tint text-ink"
                 : "border-hairline bg-surface-raised text-ink"
             }`}
           >
             <span>{emoji}</span>
-            <span className="tabular-nums text-[10px]">{users.length}</span>
+            {users.length > 1 && (
+              <span className="tabular-nums text-[10px]">{users.length}</span>
+            )}
           </button>
         );
       })}
@@ -237,6 +288,7 @@ export function ChatFeed({
   onRetry,
   onReply,
   onReact,
+  onCopied,
 }: {
   messages: ArenaMessage[];
   myId: string;
@@ -245,12 +297,25 @@ export function ChatFeed({
   onRetry?: (msg: ArenaMessage) => void;
   onReply?: (reply: ArenaReplyRef) => void;
   onReact?: (messageId: string, emoji: string) => void;
+  onCopied?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
   const [actionMsgId, setActionMsgId] = useState<string | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [swipeState, setSwipeState] = useState<{
+    id: string;
+    offset: number;
+  } | null>(null);
+
   const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const gestureRef = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    locked: boolean;
+    crossed: boolean;
+    msg: ArenaMessage;
+  } | null>(null);
 
   useEffect(() => {
     if (!highlightId) return;
@@ -270,37 +335,82 @@ export function ChatFeed({
       clearTimeout(pressTimerRef.current);
       pressTimerRef.current = null;
     }
-    pressOriginRef.current = null;
   };
 
-  const makePressHandlers = (msg: ArenaMessage) => {
+  const makeGestureHandlers = (msg: ArenaMessage) => {
     const canAct = !msg.id.startsWith("temp-") && !msg.id.startsWith("bc-");
     if (!canAct) return {};
     return {
       onPointerDown: (e: React.PointerEvent) => {
         if (e.button === 2) return;
-        pressOriginRef.current = { x: e.clientX, y: e.clientY };
         cancelPress();
-        pressOriginRef.current = { x: e.clientX, y: e.clientY };
+        gestureRef.current = {
+          id: msg.id,
+          x: e.clientX,
+          y: e.clientY,
+          locked: false,
+          crossed: false,
+          msg,
+        };
         pressTimerRef.current = setTimeout(() => {
           setActionMsgId(msg.id);
           pressTimerRef.current = null;
+          gestureRef.current = null;
         }, 400);
       },
       onPointerMove: (e: React.PointerEvent) => {
-        const origin = pressOriginRef.current;
-        if (!origin) return;
-        if (
-          Math.abs(e.clientX - origin.x) > 8 ||
-          Math.abs(e.clientY - origin.y) > 8
-        ) {
+        const g = gestureRef.current;
+        if (!g || g.id !== msg.id) return;
+        const dx = e.clientX - g.x;
+        const dy = e.clientY - g.y;
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
           cancelPress();
         }
+        if (!onReply) return;
+        if (!g.locked) {
+          if (dx > 10 && dx > Math.abs(dy) * 1.25) {
+            g.locked = true;
+          } else if (Math.abs(dy) > 12) {
+            gestureRef.current = null;
+            return;
+          } else {
+            return;
+          }
+        }
+        const offset = Math.max(0, Math.min(56, dx * 0.72));
+        if (offset >= 42 && !g.crossed) {
+          g.crossed = true;
+          try {
+            navigator.vibrate?.(12);
+          } catch {
+            // ignore
+          }
+        }
+        setSwipeState({ id: msg.id, offset });
       },
-      onPointerUp: cancelPress,
-      onPointerCancel: cancelPress,
+      onPointerUp: () => {
+        cancelPress();
+        const g = gestureRef.current;
+        if (g && g.id === msg.id && g.locked && g.crossed && onReply) {
+          onReply({
+            id: g.msg.id,
+            handle: g.msg.handle,
+            body: g.msg.body.slice(0, 120),
+          });
+        }
+        gestureRef.current = null;
+        setSwipeState(null);
+      },
+      onPointerCancel: () => {
+        cancelPress();
+        gestureRef.current = null;
+        setSwipeState(null);
+      },
       onContextMenu: (e: React.MouseEvent) => {
         e.preventDefault();
+        cancelPress();
+        gestureRef.current = null;
+        setSwipeState(null);
         setActionMsgId(msg.id);
       },
     };
@@ -312,6 +422,52 @@ export function ChatFeed({
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       setHighlightId(id);
     }
+  };
+
+  const renderSwipeIndicator = (msgId: string) => {
+    if (!swipeState || swipeState.id !== msgId || swipeState.offset < 6) {
+      return null;
+    }
+    const progress = Math.min(1, swipeState.offset / 42);
+    return (
+      <span
+        aria-hidden="true"
+        style={{
+          opacity: progress,
+          transform: `translateY(-50%) scale(${0.65 + progress * 0.35})`,
+        }}
+        className={`pointer-events-none absolute top-1/2 left-1 z-0 flex h-7 w-7 items-center justify-center rounded-full shadow-xs ${
+          progress >= 1
+            ? "bg-accent text-on-accent"
+            : "bg-surface-raised text-muted-ink"
+        }`}
+      >
+        <ReplyArrowIcon size={14} />
+      </span>
+    );
+  };
+
+  const renderHoverReplyBtn = (msg: ArenaMessage) => {
+    if (!onReply || msg.id.startsWith("temp-") || msg.id.startsWith("bc-")) {
+      return null;
+    }
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          onReply({
+            id: msg.id,
+            handle: msg.handle,
+            body: msg.body.slice(0, 120),
+          })
+        }
+        aria-label="Reply to message"
+        title="Reply"
+        className="hidden h-7 w-7 shrink-0 items-center justify-center self-center rounded-full bg-surface-raised text-muted-ink opacity-0 shadow-xs transition-opacity hover:text-ink group-hover:opacity-100 sm:flex"
+      >
+        <ReplyArrowIcon size={13} />
+      </button>
+    );
   };
 
   const renderActionBar = (msg: ArenaMessage, alignRight: boolean) => {
@@ -336,22 +492,30 @@ export function ChatFeed({
             {emoji}
           </button>
         ))}
-        {onReply && (
-          <button
-            type="button"
-            onClick={() => {
-              onReply({
-                id: msg.id,
-                handle: msg.handle,
-                body: msg.body.slice(0, 120),
-              });
-              setActionMsgId(null);
-            }}
-            className="ml-0.5 rounded-full bg-chip px-2.5 py-1 text-[11px] font-extrabold text-ink hover:bg-accent-tint"
+        <button
+          type="button"
+          onClick={async () => {
+            const ok = await copyText(msg.body);
+            setActionMsgId(null);
+            if (ok) onCopied?.();
+          }}
+          className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-chip px-2.5 py-1 text-[11px] font-extrabold text-ink hover:bg-accent-tint"
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            Reply
-          </button>
-        )}
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+          <span>Copy</span>
+        </button>
       </div>
     );
   };
@@ -389,6 +553,7 @@ export function ChatFeed({
         );
         const spacingClass =
           idx === 0 ? "" : showDayStamp ? "mt-2" : sameSender ? "mt-0.5" : "mt-2";
+        const reactionPad = hasVisibleReactions(msg) ? "mb-1.5" : "";
         const time = formatClock(msg.created_at);
         const key = msg.clientKey ?? msg.id;
         const isExisting = Boolean(
@@ -412,6 +577,13 @@ export function ChatFeed({
           Boolean(onReact) &&
           !msg.id.startsWith("temp-") &&
           !msg.id.startsWith("bc-");
+        const isSwiping = swipeState?.id === msg.id;
+        const swipeStyle = isSwiping
+          ? { transform: `translateX(${swipeState.offset}px)` }
+          : undefined;
+        const swipeTransition = isSwiping
+          ? ""
+          : "transition-transform duration-200 ease-out";
 
         const dateStampEl = showDayStamp ? (
           <div className="my-2.5 flex justify-center">
@@ -431,13 +603,15 @@ export function ChatFeed({
               key={key}
               data-msg-id={msg.id}
               {...bubbleAnim}
-              className={`relative ${spacingClass}`}
+              className={`group relative ${spacingClass} ${reactionPad}`}
             >
               {dateStampEl}
               {renderActionBar(msg, false)}
+              {renderSwipeIndicator(msg.id)}
               <div
-                {...makePressHandlers(msg)}
-                className="flex items-start gap-1.5"
+                {...makeGestureHandlers(msg)}
+                style={swipeStyle}
+                className={`relative z-10 flex touch-pan-y items-start gap-1.5 ${swipeTransition}`}
               >
                 <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
                 <div
@@ -470,6 +644,7 @@ export function ChatFeed({
                     <span className="shrink-0 tabular-nums">{time}</span>
                   </div>
                 </div>
+                {renderHoverReplyBtn(msg)}
               </div>
               <ReactionRow
                 reactions={msg.meta?.reactions}
@@ -490,13 +665,15 @@ export function ChatFeed({
               key={key}
               data-msg-id={msg.id}
               {...bubbleAnim}
-              className={`relative ${spacingClass}`}
+              className={`group relative ${spacingClass} ${reactionPad}`}
             >
               {dateStampEl}
               {renderActionBar(msg, false)}
+              {renderSwipeIndicator(msg.id)}
               <div
-                {...makePressHandlers(msg)}
-                className="flex items-start gap-1.5"
+                {...makeGestureHandlers(msg)}
+                style={swipeStyle}
+                className={`relative z-10 flex touch-pan-y items-start gap-1.5 ${swipeTransition}`}
               >
                 <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
                 <div
@@ -524,6 +701,7 @@ export function ChatFeed({
                     {time}
                   </div>
                 </div>
+                {renderHoverReplyBtn(msg)}
               </div>
               <ReactionRow
                 reactions={msg.meta?.reactions}
@@ -543,13 +721,15 @@ export function ChatFeed({
               key={key}
               data-msg-id={msg.id}
               {...bubbleAnim}
-              className={`relative ${spacingClass}`}
+              className={`group relative ${spacingClass} ${reactionPad}`}
             >
               {dateStampEl}
               {renderActionBar(msg, false)}
+              {renderSwipeIndicator(msg.id)}
               <div
-                {...makePressHandlers(msg)}
-                className="flex items-start gap-1.5"
+                {...makeGestureHandlers(msg)}
+                style={swipeStyle}
+                className={`relative z-10 flex touch-pan-y items-start gap-1.5 ${swipeTransition}`}
               >
                 <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
                 <div
@@ -575,6 +755,7 @@ export function ChatFeed({
                     {time}
                   </div>
                 </div>
+                {renderHoverReplyBtn(msg)}
               </div>
               <ReactionRow
                 reactions={msg.meta?.reactions}
@@ -586,20 +767,22 @@ export function ChatFeed({
           );
         }
 
-        // 4. Bot Banter bubble (replying to rants/excuses or pause notice)
+        // 4. Bot Banter bubble
         if (msg.kind === "bot_banter") {
           return (
             <motion.li
               key={key}
               data-msg-id={msg.id}
               {...bubbleAnim}
-              className={`relative ${spacingClass}`}
+              className={`group relative ${spacingClass} ${reactionPad}`}
             >
               {dateStampEl}
               {renderActionBar(msg, false)}
+              {renderSwipeIndicator(msg.id)}
               <div
-                {...makePressHandlers(msg)}
-                className="flex items-start gap-1.5"
+                {...makeGestureHandlers(msg)}
+                style={swipeStyle}
+                className={`relative z-10 flex touch-pan-y items-start gap-1.5 ${swipeTransition}`}
               >
                 <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
                 <div
@@ -622,6 +805,7 @@ export function ChatFeed({
                     {time}
                   </div>
                 </div>
+                {renderHoverReplyBtn(msg)}
               </div>
               <ReactionRow
                 reactions={msg.meta?.reactions}
@@ -633,7 +817,7 @@ export function ChatFeed({
           );
         }
 
-        // 5. Current user's message (right side, high-contrast outgoing bubble)
+        // 5. Current user's message (right side)
         if (msg.user_id === myId) {
           const isFailed = msg.status === "failed";
           const isChecking = msg.status === "checking" || Boolean(msg.pending);
@@ -642,47 +826,54 @@ export function ChatFeed({
               key={key}
               data-msg-id={msg.id}
               {...bubbleAnim}
-              className={`relative ${spacingClass} flex flex-col items-end`}
+              className={`group relative ${spacingClass} ${reactionPad} flex flex-col items-end`}
             >
               {dateStampEl && <div className="w-full">{dateStampEl}</div>}
               {renderActionBar(msg, true)}
+              {renderSwipeIndicator(msg.id)}
               <div
-                {...makePressHandlers(msg)}
-                className={`${highlightRing} max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
-                  sameSender ? "" : "rounded-tr-[2px]"
-                } ${
-                  isFailed
-                    ? "border border-danger/50 bg-danger-tint text-danger"
-                    : "arena-bubble-out"
-                } px-2.5 py-1.5 shadow-xs select-none`}
+                {...makeGestureHandlers(msg)}
+                style={swipeStyle}
+                className={`relative z-10 flex w-full touch-pan-y items-center justify-end gap-1.5 ${swipeTransition}`}
               >
-                {msg.meta?.reply_to && (
-                  <ReplyQuote
-                    reply={msg.meta.reply_to}
-                    onMine={!isFailed}
-                    onJump={jumpToMessage}
-                  />
-                )}
-                <p className="text-[14px] leading-snug font-medium break-words">
-                  <span>{msg.body}</span>
-                  <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] leading-none opacity-85 tabular-nums">
-                    {isChecking && !isFailed ? (
-                      <span className="font-semibold">Checking...</span>
-                    ) : (
-                      <span>{time}</span>
-                    )}
-                    {!isFailed && (
-                      <span
-                        aria-label={isChecking ? "Checking" : "Sent"}
-                        className={
-                          isChecking ? "opacity-70" : "tracking-[-0.18em]"
-                        }
-                      >
-                        {isChecking ? "✓" : "✓✓"}
-                      </span>
-                    )}
-                  </span>
-                </p>
+                {renderHoverReplyBtn(msg)}
+                <div
+                  className={`${highlightRing} max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
+                    sameSender ? "" : "rounded-tr-[2px]"
+                  } ${
+                    isFailed
+                      ? "border border-danger/50 bg-danger-tint text-danger"
+                      : "arena-bubble-out"
+                  } px-2.5 py-1.5 shadow-xs select-none`}
+                >
+                  {msg.meta?.reply_to && (
+                    <ReplyQuote
+                      reply={msg.meta.reply_to}
+                      onMine={!isFailed}
+                      onJump={jumpToMessage}
+                    />
+                  )}
+                  <p className="text-[14px] leading-snug font-medium break-words">
+                    <span>{msg.body}</span>
+                    <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] leading-none opacity-85 tabular-nums">
+                      {isChecking && !isFailed ? (
+                        <span className="font-semibold">Checking...</span>
+                      ) : (
+                        <span>{time}</span>
+                      )}
+                      {!isFailed && (
+                        <span
+                          aria-label={isChecking ? "Checking" : "Sent"}
+                          className={
+                            isChecking ? "opacity-70" : "tracking-[-0.18em]"
+                          }
+                        >
+                          {isChecking ? "✓" : "✓✓"}
+                        </span>
+                      )}
+                    </span>
+                  </p>
+                </div>
               </div>
               <ReactionRow
                 reactions={msg.meta?.reactions}
@@ -703,19 +894,21 @@ export function ChatFeed({
           );
         }
 
-        // 6. Other students' messages (left side with avatar at top-left tip)
+        // 6. Other students' messages (left side)
         return (
           <motion.li
             key={key}
             data-msg-id={msg.id}
             {...bubbleAnim}
-            className={`relative ${spacingClass}`}
+            className={`group relative ${spacingClass} ${reactionPad}`}
           >
             {dateStampEl}
             {renderActionBar(msg, false)}
+            {renderSwipeIndicator(msg.id)}
             <div
-              {...makePressHandlers(msg)}
-              className="flex items-start gap-1.5"
+              {...makeGestureHandlers(msg)}
+              style={swipeStyle}
+              className={`relative z-10 flex touch-pan-y items-start gap-1.5 ${swipeTransition}`}
             >
               <SenderAvatar
                 isBot={false}
@@ -748,6 +941,7 @@ export function ChatFeed({
                   </span>
                 </p>
               </div>
+              {renderHoverReplyBtn(msg)}
             </div>
             <ReactionRow
               reactions={msg.meta?.reactions}

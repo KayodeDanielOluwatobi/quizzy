@@ -72,6 +72,8 @@ export default function ArenaRoomPage() {
   const [wallpaperMenuOpen, setWallpaperMenuOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<ArenaReplyRef | null>(null);
+  const [copiedToast, setCopiedToast] = useState(false);
+  const [botThinking, setBotThinking] = useState(false);
 
   const viewport = useVisualViewport();
   const [typingHandles, setTypingHandles] = useState<string[]>([]);
@@ -750,21 +752,31 @@ export default function ArenaRoomPage() {
     }
   };
 
+  useEffect(() => {
+    if (!copiedToast) return;
+    const id = setTimeout(() => setCopiedToast(false), 1400);
+    return () => clearTimeout(id);
+  }, [copiedToast]);
+
   const handleReact = async (messageId: string, emoji: string) => {
     if (!userId) return;
     triggerHaptic("tap", haptics);
-    // Optimistic reaction update
+    // Single reaction per user per message: strip userId from every emoji key first
     setMessages((prev) =>
       prev.map((m) => {
         if (m.id !== messageId) return m;
-        const currMap = { ...(m.meta?.reactions || {}) };
-        const users = Array.isArray(currMap[emoji]) ? [...currMap[emoji]] : [];
-        const nextUsers = users.includes(userId)
-          ? users.filter((u) => u !== userId)
-          : [...users, userId];
-        if (nextUsers.length === 0) delete currMap[emoji];
-        else currMap[emoji] = nextUsers;
-        return { ...m, meta: { ...(m.meta || {}), reactions: currMap } };
+        const currMap = m.meta?.reactions || {};
+        const hadSame = Array.isArray(currMap[emoji]) && currMap[emoji].includes(userId);
+        const nextMap: Record<string, string[]> = {};
+        for (const [k, users] of Object.entries(currMap)) {
+          if (!Array.isArray(users)) continue;
+          const filtered = users.filter((u) => u !== userId);
+          if (filtered.length > 0) nextMap[k] = filtered;
+        }
+        if (!hadSame) {
+          nextMap[emoji] = [...(nextMap[emoji] || []), userId];
+        }
+        return { ...m, meta: { ...(m.meta || {}), reactions: nextMap } };
       })
     );
     const { data, error } = await supabase.rpc("arena_toggle_reaction", {
@@ -947,6 +959,34 @@ export default function ArenaRoomPage() {
             wins: sc.wins,
           }));
         }
+      } else if (
+        accessToken &&
+        ((activeReply && /bot/i.test(activeReply.handle)) ||
+          /(^|\s)@bot\b/i.test(cleaned))
+      ) {
+        setBotThinking(true);
+        void fetch("/api/arena/bot-reply", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            slug,
+            mode: "speed",
+            messageId: payload.message?.id ?? null,
+            text: cleaned,
+            replyTo: activeReply,
+          }),
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((aiData: { ok?: boolean; message?: ArenaMessage } | null) => {
+            if (aiData?.ok && aiData.message) {
+              setMessages((prev) => mergeMessage(prev, aiData.message!));
+            }
+          })
+          .catch(() => {})
+          .finally(() => setBotThinking(false));
       }
     } catch {
       setMessages((prev) =>
@@ -1019,11 +1059,13 @@ export default function ArenaRoomPage() {
               {room?.name || "Quiz Arena"}
             </h1>
             <p className="truncate text-[11px] font-semibold text-muted-ink tabular-nums">
-              {typingHandles.length >= 3
-                ? `${typingHandles.length} typing aggressively...`
-                : typingHandles.length === 1
-                  ? `${typingHandles[0]} is typing...`
-                  : `${onlineCount} playing now`}
+              {botThinking
+                ? "Sability Bot is typing..."
+                : typingHandles.length >= 3
+                  ? `${typingHandles.length} typing aggressively...`
+                  : typingHandles.length === 1
+                    ? `${typingHandles[0]} is typing...`
+                    : `${onlineCount} playing now`}
             </p>
           </div>
 
@@ -1196,9 +1238,18 @@ export default function ArenaRoomPage() {
                 inputRef.current?.focus();
               }}
               onReact={(msgId, emoji) => void handleReact(msgId, emoji)}
+              onCopied={() => {
+                triggerHaptic("tap", haptics);
+                setCopiedToast(true);
+              }}
             />
           )}
         </div>
+        {copiedToast && (
+          <div className="pointer-events-none absolute top-3 left-1/2 z-40 -translate-x-1/2 rounded-full bg-ink px-3.5 py-1 text-[11px] font-extrabold text-paper shadow-md">
+            Copied
+          </div>
+        )}
         {view === "chat" && hasUnread && (
           <button
             type="button"
