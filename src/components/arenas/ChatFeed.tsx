@@ -253,7 +253,7 @@ function ReactionRow({
   if (entries.length === 0) return null;
   return (
     <div
-      className={`relative z-10 -mt-3 flex flex-wrap gap-1 ${
+      className={`relative z-10 -mt-2.5 flex flex-wrap gap-1 ${
         alignRight ? "justify-end pr-2" : "justify-start pl-[40px]"
       }`}
     >
@@ -264,15 +264,15 @@ function ReactionRow({
             key={emoji}
             type="button"
             onClick={() => onToggle?.(emoji)}
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 leading-none font-bold shadow-sm ring-2 ring-paper/85 transition-transform active:scale-90 ${
+            className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 leading-none font-bold shadow-sm ring-2 ring-paper/85 transition-transform active:scale-90 ${
               mine
                 ? "border-accent/60 bg-accent-tint text-ink"
                 : "border-hairline bg-surface-raised text-ink"
             }`}
           >
-            <AnimatedEmoji emoji={emoji} size={22} />
+            <AnimatedEmoji emoji={emoji} size={18} animateOnceMs={3200} />
             {users.length > 1 && (
-              <span className="text-[11.5px] font-extrabold tabular-nums">
+              <span className="text-[11px] font-extrabold tabular-nums">
                 {users.length}
               </span>
             )}
@@ -291,6 +291,7 @@ export function ChatFeed({
   onRetry,
   onReply,
   onReact,
+  onOpenEmojiReact,
   onCopied,
 }: {
   messages: ArenaMessage[];
@@ -300,6 +301,7 @@ export function ChatFeed({
   onRetry?: (msg: ArenaMessage) => void;
   onReply?: (reply: ArenaReplyRef) => void;
   onReact?: (messageId: string, emoji: string) => void;
+  onOpenEmojiReact?: (messageId: string) => void;
   onCopied?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
@@ -490,11 +492,38 @@ export function ChatFeed({
               onReact?.(msg.id, emoji);
               setActionMsgId(null);
             }}
-            className="flex h-9 w-9 items-center justify-center rounded-full transition-transform hover:bg-chip active:scale-90"
+            className="flex h-8 w-8 items-center justify-center rounded-full transition-transform hover:bg-chip active:scale-90"
           >
-            <AnimatedEmoji emoji={emoji} size={26} />
+            <AnimatedEmoji emoji={emoji} size={24} animateOnceMs={0} />
           </button>
         ))}
+        {onOpenEmojiReact && (
+          <button
+            type="button"
+            aria-label="More reactions"
+            onClick={() => {
+              const targetId = msg.id;
+              setActionMsgId(null);
+              onOpenEmojiReact(targetId);
+            }}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chip text-ink transition-transform hover:bg-accent-tint active:scale-90"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           onClick={async () => {
@@ -556,7 +585,7 @@ export function ChatFeed({
         );
         const spacingClass =
           idx === 0 ? "" : showDayStamp ? "mt-2" : sameSender ? "mt-0.5" : "mt-2";
-        const reactionPad = hasVisibleReactions(msg) ? "mb-3" : "";
+        const reactionPad = hasVisibleReactions(msg) ? "mb-2.5" : "";
         const time = formatClock(msg.created_at);
         const key = msg.clientKey ?? msg.id;
         const isExisting = Boolean(

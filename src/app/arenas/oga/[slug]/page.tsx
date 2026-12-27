@@ -13,7 +13,6 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
 import { AnimatedEmoji } from "@/components/arenas/AnimatedEmoji";
-import { EdgeTimerRing } from "@/components/arenas/EdgeTimerRing";
 import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
 import {
@@ -27,6 +26,7 @@ import {
 } from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
+import { recordLocalArenaRead } from "@/lib/arenaReadState";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
 
@@ -195,6 +195,7 @@ export default function OgaPassOgaPage() {
   const [askSecondsLeft, setAskSecondsLeft] = useState<number>(0);
   const [wallpaper, setWallpaper] = useState<ArenaWallpaper>("doodle");
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [reactTargetMsgId, setReactTargetMsgId] = useState<string | null>(null);
   const [replyTarget, setReplyTarget] = useState<ArenaReplyRef | null>(null);
   const [actionMsgId, setActionMsgId] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
@@ -202,6 +203,7 @@ export default function OgaPassOgaPage() {
   const [swipeState, setSwipeState] = useState<{ id: string; offset: number } | null>(null);
   const [muted, setMuted] = useState(false);
   const [muteBusy, setMuteBusy] = useState(false);
+  const [hasUnread, setHasUnread] = useState(false);
   const [initialMessageIds, setInitialMessageIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -210,6 +212,11 @@ export default function OgaPassOgaPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const hasInitialScrolledRef = useRef(false);
   const initialCapturedRef = useRef(false);
+  const nearBottomRef = useRef(true);
+  const forceScrollRef = useRef(false);
+  const roomIdRef = useRef<string | null>(null);
+  const lastReadSentAtRef = useRef(0);
+  const lastTickSecRef = useRef<number | null>(null);
   const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gestureRef = useRef<{
     id: string;
@@ -424,22 +431,63 @@ export default function OgaPassOgaPage() {
     return [...prev.slice(-59), { ...incoming, clientKey: incoming.clientKey ?? incoming.id }];
   }, []);
 
+  const markReadNow = useCallback((rid: string | null | undefined, force = false) => {
+    if (!rid || !userId) return;
+    recordLocalArenaRead(rid, "oga");
+    const now = Date.now();
+    if (!force && now - lastReadSentAtRef.current < 1500) return;
+    lastReadSentAtRef.current = now;
+    void supabase.rpc("arena_mark_room_read", { p_room_id: rid, p_mode: "oga" });
+  }, [userId]);
+
+  const handleBack = useCallback(async () => {
+    const rid = roomIdRef.current;
+    if (rid) {
+      recordLocalArenaRead(rid, "oga");
+      try {
+        await Promise.race([
+          supabase.rpc("arena_mark_room_read", { p_room_id: rid, p_mode: "oga" }),
+          new Promise((resolve) => setTimeout(resolve, 400)),
+        ]);
+      } catch {
+        // ignore and navigate
+      }
+    }
+    router.replace("/?tab=arena");
+  }, [router]);
+
+  const lastMessage = messages[messages.length - 1];
+  const lastMsgSig = lastMessage ? `${lastMessage.id}:${lastMessage.created_at}` : "";
+
   useEffect(() => {
-    if (!room?.id || !user?.id) return;
-    const roomId = room.id;
-    const id = window.setTimeout(() => {
-      void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
-    }, 350);
-    return () => {
-      window.clearTimeout(id);
+    roomIdRef.current = room?.id ?? null;
+  }, [room?.id]);
+
+  useEffect(() => {
+    if (!room?.id || !userId) return;
+    markReadNow(room.id, false);
+  }, [room?.id, userId, lastMsgSig, markReadNow]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && roomIdRef.current) {
+        markReadNow(roomIdRef.current, true);
+      }
     };
-  }, [room?.id, user?.id, messages.length]);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      if (roomIdRef.current) {
+        markReadNow(roomIdRef.current, true);
+      }
+    };
+  }, [markReadNow]);
 
   // Delta-only Realtime subscriptions: zero full-state HTTP reloads on game actions
   useEffect(() => {
     if (!room?.id || !user?.id) return;
     const roomId = room.id;
-    void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
+    markReadNow(roomId, true);
     const channel = supabase
       .channel(`oga:${room.id}`, { config: { presence: { key: user.id } } })
       .on("broadcast", { event: "oga_fast_chat" }, ({ payload }) => {
@@ -603,7 +651,7 @@ export default function OgaPassOgaPage() {
       channelRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [room?.id, user?.id, myHandle, mergeMessage, recomputeVotesFromMap]);
+  }, [room?.id, user?.id, myHandle, mergeMessage, recomputeVotesFromMap, markReadNow]);
 
   const applyOgaDelta = useCallback(
     (payload: {
@@ -698,19 +746,35 @@ export default function OgaPassOgaPage() {
     if (!el) return;
     el.scrollTop = el.scrollHeight;
     hasInitialScrolledRef.current = true;
-  }, [fetching, messages.length]);
+    nearBottomRef.current = true;
+  }, [fetching, lastMsgSig]);
 
   useEffect(() => {
-    if (!hasInitialScrolledRef.current) return;
-    const el = feedRef.current;
-    if (!el) return;
-    const raf = window.requestAnimationFrame(() => {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (!hasInitialScrolledRef.current || !lastMsgSig) return;
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (forceScrollRef.current || nearBottomRef.current || lastMessage?.user_id === userId) {
+          forceScrollRef.current = false;
+          const el = feedRef.current;
+          if (el) {
+            nearBottomRef.current = true;
+            setHasUnread(false);
+            el.scrollTop = el.scrollHeight;
+          }
+        } else {
+          setHasUnread(true);
+        }
+      });
     });
-    return () => window.cancelAnimationFrame(raf);
-  }, [messages.length]);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [lastMsgSig, lastMessage?.user_id, userId]);
 
   useEffect(() => {
+    if (!nearBottomRef.current) return;
     const el = feedRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
@@ -930,6 +994,7 @@ export default function OgaPassOgaPage() {
         )
       );
     } else {
+      forceScrollRef.current = true;
       setMessages((prev) => [
         ...prev.slice(-59),
         {
@@ -1023,6 +1088,7 @@ export default function OgaPassOgaPage() {
         )
       );
     } else {
+      forceScrollRef.current = true;
       setMessages((prev) => [
         ...prev.slice(-59),
         {
@@ -1162,6 +1228,30 @@ export default function OgaPassOgaPage() {
     await sendChatMessage(input);
   };
 
+  const tickSecondsLeft =
+    oga?.status === "active" && msLeft != null ? Math.ceil(msLeft / 1000) : null;
+  useEffect(() => {
+    if (
+      oga?.status !== "active" ||
+      tickSecondsLeft == null ||
+      tickSecondsLeft > 5 ||
+      tickSecondsLeft <= 0 ||
+      reduceMotion ||
+      !haptics
+    ) {
+      if (tickSecondsLeft == null || tickSecondsLeft > 5) lastTickSecRef.current = null;
+      return;
+    }
+    if (lastTickSecRef.current !== tickSecondsLeft) {
+      lastTickSecRef.current = tickSecondsLeft;
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // ignore
+      }
+    }
+  }, [oga?.status, tickSecondsLeft, reduceMotion, haptics]);
+
   if (loading || !user || fetching) {
     return (
       <main className="flex min-h-[100dvh] items-center justify-center bg-paper text-ink">
@@ -1211,6 +1301,7 @@ export default function OgaPassOgaPage() {
   const timerBarClass = isUrgent ? "bg-danger" : isWarning ? "bg-amber-500" : "bg-accent";
   const activeWallpaperLabel =
     ARENA_WALLPAPERS.find((wp) => wp.id === wallpaper)?.label || "Wallpaper";
+
   const bubbleAnim = reduceMotion
     ? {}
     : {
@@ -1224,18 +1315,12 @@ export default function OgaPassOgaPage() {
       style={viewport ? { top: viewport.offsetTop, height: viewport.height } : { top: 0, height: "100dvh" }}
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
     >
-      <EdgeTimerRing
-        active={Boolean(oga?.status === "active" && secondsLeft != null)}
-        progressPct={timerPct}
-        secondsLeft={secondsLeft}
-        hapticsEnabled={haptics}
-      />
       {/* Header matching mockup */}
       <header className="relative z-20 w-full shrink-0 border-b border-hairline bg-paper px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => router.replace("/?tab=arena")}
+            onClick={() => void handleBack()}
             aria-label="Back to Arenas"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink hover:bg-chip active:scale-95"
           >
@@ -1308,18 +1393,20 @@ export default function OgaPassOgaPage() {
           </span>
           <span
             aria-label={secondsLeft != null ? `${secondsLeft} seconds remaining` : "Timer idle"}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[13px] leading-none font-extrabold tabular-nums transition-colors ${timerPillClass}`}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-sm leading-none font-extrabold tabular-nums transition-colors ${timerPillClass}`}
           >
-            <HugeiconsIcon icon={Timer01Icon} size={14} />
+            <HugeiconsIcon icon={Timer01Icon} size={15} />
             <span>{secondsLeft != null ? `${secondsLeft}s` : "--"}</span>
           </span>
         </div>
         {oga?.status === "active" && (
-          <div className="h-1.5 w-full overflow-hidden bg-chip">
-            <div
-              className={`h-full transition-[width] duration-100 ease-linear ${timerBarClass}`}
-              style={{ width: `${timerPct}%` }}
-            />
+          <div className="px-3.5 pb-2">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-chip">
+              <div
+                className={`h-full rounded-full transition-[width] duration-100 ease-linear ${timerBarClass}`}
+                style={{ width: `${timerPct}%` }}
+              />
+            </div>
           </div>
         )}
       </div>
@@ -1328,6 +1415,12 @@ export default function OgaPassOgaPage() {
       <div data-wallpaper={wallpaper} className="arena-whatsapp-bg relative min-h-0 w-full flex-1">
         <div
           ref={feedRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const near = el.scrollHeight - el.scrollTop - el.clientHeight < 220;
+            nearBottomRef.current = near;
+            if (near) setHasUnread(false);
+          }}
           className="custom-scrollbar h-full w-full overflow-y-auto overscroll-contain px-2.5 py-2.5 sm:px-5"
         >
           <ol className="flex flex-col gap-1.5 pb-2">
@@ -1375,7 +1468,7 @@ export default function OgaPassOgaPage() {
                   </svg>
                 </span>
               ) : null;
-              const reactionPad = reactions.length > 0 ? "mb-3" : "";
+              const reactionPad = reactions.length > 0 ? "mb-2.5" : "";
 
               const dateStampEl = showDayStamp ? (
                 <div className="my-2 flex w-full justify-center">
@@ -1400,11 +1493,37 @@ export default function OgaPassOgaPage() {
                         void handleReact(msg.id, em);
                         setActionMsgId(null);
                       }}
-                      className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-chip active:scale-90"
+                      className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-chip active:scale-90"
                     >
-                      <AnimatedEmoji emoji={em} size={26} />
+                      <AnimatedEmoji emoji={em} size={24} animateOnceMs={0} />
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    aria-label="More reactions"
+                    onClick={() => {
+                      const targetId = msg.id;
+                      setActionMsgId(null);
+                      setReactTargetMsgId(targetId);
+                      setEmojiOpen(true);
+                    }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chip text-ink transition-transform hover:bg-accent-tint active:scale-90"
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </button>
                   <button
                     type="button"
                     onClick={async () => {
@@ -1427,20 +1546,20 @@ export default function OgaPassOgaPage() {
               ) : null;
 
               const reactionRow = reactions.length > 0 ? (
-                <div className={`relative z-10 -mt-3 flex flex-wrap gap-1 ${isMine ? "justify-end pr-2" : "justify-start pl-[40px]"}`}>
+                <div className={`relative z-10 -mt-2.5 flex flex-wrap gap-1 ${isMine ? "justify-end pr-2" : "justify-start pl-[40px]"}`}>
                   {reactions.map(([em, us]) => (
                     <button
                       key={em}
                       type="button"
                       onClick={() => canReact && void handleReact(msg.id, em)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 leading-none font-bold shadow-sm ring-2 ring-paper/85 ${
+                      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 leading-none font-bold shadow-sm ring-2 ring-paper/85 ${
                         us.includes(user.id)
                           ? "border-accent/60 bg-accent-tint text-ink"
                           : "border-hairline bg-surface-raised text-ink"
                       }`}
                     >
-                      <AnimatedEmoji emoji={em} size={22} />
-                      {us.length > 1 && <span className="text-[11.5px] font-extrabold tabular-nums">{us.length}</span>}
+                      <AnimatedEmoji emoji={em} size={18} animateOnceMs={3200} />
+                      {us.length > 1 && <span className="text-[11px] font-extrabold tabular-nums">{us.length}</span>}
                     </button>
                   ))}
                 </div>
@@ -1670,6 +1789,20 @@ export default function OgaPassOgaPage() {
             Copied
           </div>
         )}
+        {hasUnread && (
+          <button
+            type="button"
+            onClick={() => {
+              const el = feedRef.current;
+              if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+              nearBottomRef.current = true;
+              setHasUnread(false);
+            }}
+            className="absolute bottom-2 left-1/2 min-h-10 -translate-x-1/2 rounded-full bg-ink px-4 text-xs font-extrabold text-paper shadow-md"
+          >
+            New messages ↓
+          </button>
+        )}
       </div>
 
       {/* Bottom Controls */}
@@ -1778,23 +1911,24 @@ export default function OgaPassOgaPage() {
           </button>
         )}
 
-        {oga?.status === "active" && secondsLeft != null && (
-          <div className="flex items-center justify-between">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold tabular-nums ${timerPillClass}`}
-            >
-              {secondsLeft}s left
-            </span>
-          </div>
-        )}
-
         <EmojiPickerSheet
           open={emojiOpen}
+          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
           onPick={(emoji) => {
+            if (reactTargetMsgId) {
+              const target = reactTargetMsgId;
+              setReactTargetMsgId(null);
+              setEmojiOpen(false);
+              void handleReact(target, emoji);
+              return;
+            }
             setInput((cur) => `${cur}${emoji}`.slice(0, 140));
             inputRef.current?.focus();
           }}
-          onClose={() => setEmojiOpen(false)}
+          onClose={() => {
+            setReactTargetMsgId(null);
+            setEmojiOpen(false);
+          }}
         />
 
         {replyTarget && (

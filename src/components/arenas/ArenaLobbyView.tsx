@@ -17,6 +17,7 @@ import { HandleSheet } from "@/components/arenas/HandleSheet";
 import { type ArenaRoom } from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
+import { getLocalArenaReadAt } from "@/lib/arenaReadState";
 
 type LobbyTab = "games" | "chats";
 type GameMode = "oga" | "race" | "word_rush";
@@ -47,13 +48,20 @@ interface SummaryLatestMessage {
   body: string;
   kind: string;
   created_at: string;
+  gameMode?: GameMode;
 }
 
 interface LobbyRoom extends ArenaRoom {
   latestMessage: SummaryLatestMessage | null;
+  latestOga?: SummaryLatestMessage | null;
+  latestRace?: SummaryLatestMessage | null;
+  latestWordRush?: SummaryLatestMessage | null;
   activeOga: SummaryActiveOga | null;
   activeRace: SummaryActiveRace | null;
   activeWordRush: SummaryActiveWordRush | null;
+  unreadOga?: number;
+  unreadRace?: number;
+  unreadWordRush?: number;
   unreadCount: number;
 }
 
@@ -135,6 +143,37 @@ function initialChar(handle?: string | null): string {
 
 function isRoomLive(r: LobbyRoom): boolean {
   return Boolean(r.activeOga || r.activeRace || r.activeWordRush);
+}
+
+function getEffectiveUnread(
+  roomId: string,
+  mode: GameMode,
+  serverUnread: number,
+  latestCreatedAt?: string | null
+): number {
+  if (serverUnread <= 0) return 0;
+  const localReadAt = getLocalArenaReadAt(roomId, mode);
+  if (localReadAt <= 0) return serverUnread;
+  if (!latestCreatedAt) return 0;
+  const msgMs = Date.parse(latestCreatedAt);
+  if (!Number.isFinite(msgMs)) return 0;
+  return msgMs <= localReadAt ? 0 : serverUnread;
+}
+
+function modeShortLabel(mode?: GameMode): string {
+  if (mode === "oga") return "Oga";
+  if (mode === "word_rush") return "Word Rush";
+  return "Speed Race";
+}
+
+function inferMessageMode(msg?: SummaryLatestMessage | null): GameMode {
+  if (msg?.gameMode === "oga" || msg?.gameMode === "race" || msg?.gameMode === "word_rush") {
+    return msg.gameMode;
+  }
+  const kind = msg?.kind || "";
+  if (kind.startsWith("oga_")) return "oga";
+  if (kind.startsWith("wr_")) return "word_rush";
+  return "race";
 }
 
 export function ArenaLobbyView({
@@ -289,14 +328,20 @@ export function ArenaLobbyView({
   };
 
   const openRoomFromChats = (room: LobbyRoom) => {
+    if (chatFilter === "oga" || chatFilter === "race" || chatFilter === "word_rush") {
+      navigateToRoom(chatFilter, room.slug);
+      return;
+    }
+    if (room.latestMessage) {
+      navigateToRoom(inferMessageMode(room.latestMessage), room.slug);
+      return;
+    }
     if (room.activeOga) {
       navigateToRoom("oga", room.slug);
     } else if (room.activeWordRush) {
       navigateToRoom("word_rush", room.slug);
     } else if (room.activeRace) {
       navigateToRoom("race", room.slug);
-    } else if (chatFilter === "oga" || chatFilter === "race" || chatFilter === "word_rush") {
-      navigateToRoom(chatFilter, room.slug);
     } else {
       navigateToRoom("oga", room.slug);
     }
@@ -334,12 +379,79 @@ export function ArenaLobbyView({
   const ogaRoomCount = rooms.filter((r) => r.mode !== "type").length;
   const raceRoomCount = rooms.filter((r) => r.mode !== "mcq").length;
 
-  const filteredChatRooms = rooms.filter((r) => {
-    if (chatFilter === "all") return true;
-    if (chatFilter === "oga") return Boolean(r.activeOga) || r.mode !== "type";
-    if (chatFilter === "race") return Boolean(r.activeRace) || r.mode !== "mcq";
-    return true;
-  });
+  const getModeData = (room: LobbyRoom, filter: "all" | GameMode) => {
+    if (filter === "oga") {
+      const latest = room.latestOga ?? null;
+      const unread = getEffectiveUnread(room.id, "oga", room.unreadOga ?? 0, latest?.created_at);
+      const live = Boolean(room.activeOga);
+      const preview = room.activeOga
+        ? `Oga Bot: ${shortHandle(room.activeOga.player_handle)} is on Q${room.activeOga.q_index} for ${room.activeOga.points} pts`
+        : latest
+          ? `${shortHandle(latest.handle)}: ${latest.body}`
+          : "No Oga Pass Oga messages yet.";
+      return { latest, unread, live, preview };
+    }
+    if (filter === "race") {
+      const latest = room.latestRace ?? null;
+      const unread = getEffectiveUnread(room.id, "race", room.unreadRace ?? 0, latest?.created_at);
+      const live = Boolean(room.activeRace);
+      const preview = latest
+        ? `${shortHandle(latest.handle)}: ${latest.body}`
+        : "No Speed Race messages yet.";
+      return { latest, unread, live, preview };
+    }
+    if (filter === "word_rush") {
+      const latest = room.latestWordRush ?? null;
+      const unread = getEffectiveUnread(
+        room.id,
+        "word_rush",
+        room.unreadWordRush ?? 0,
+        latest?.created_at
+      );
+      const live = Boolean(room.activeWordRush);
+      const preview = room.activeWordRush
+        ? `Word Rush · Round ${room.activeWordRush.round_number} of ${room.activeWordRush.total_rounds}`
+        : latest
+          ? `${shortHandle(latest.handle)}: ${latest.body}`
+          : "No Word Rush messages yet.";
+      return { latest, unread, live, preview };
+    }
+    const latest = room.latestMessage ?? null;
+    const unread =
+      getEffectiveUnread(room.id, "oga", room.unreadOga ?? 0, room.latestOga?.created_at) +
+      getEffectiveUnread(room.id, "race", room.unreadRace ?? 0, room.latestRace?.created_at) +
+      getEffectiveUnread(
+        room.id,
+        "word_rush",
+        room.unreadWordRush ?? 0,
+        room.latestWordRush?.created_at
+      );
+    const live = isRoomLive(room);
+    const preview = room.activeOga
+      ? `Oga · ${shortHandle(room.activeOga.player_handle)} is on Q${room.activeOga.q_index} for ${room.activeOga.points} pts`
+      : room.activeWordRush
+        ? `Word Rush · Round ${room.activeWordRush.round_number} of ${room.activeWordRush.total_rounds}`
+        : latest
+          ? `${modeShortLabel(inferMessageMode(latest))} · ${shortHandle(latest.handle)}: ${latest.body}`
+          : "Seat is free. Start a game.";
+    return { latest, unread, live, preview };
+  };
+
+  const filteredChatRooms = rooms
+    .filter((r) => {
+      if (chatFilter === "all") return true;
+      if (chatFilter === "oga") return Boolean(r.activeOga) || r.mode !== "type";
+      if (chatFilter === "race") return Boolean(r.activeRace) || r.mode !== "mcq";
+      return true;
+    })
+    .sort((a, b) => {
+      const da = getModeData(a, chatFilter);
+      const db = getModeData(b, chatFilter);
+      if (da.live !== db.live) return Number(db.live) - Number(da.live);
+      const ta = da.latest?.created_at ? Date.parse(da.latest.created_at) : 0;
+      const tb = db.latest?.created_at ? Date.parse(db.latest.created_at) : 0;
+      return tb - ta;
+    });
 
   const pickerCategories = [
     "All",
@@ -936,14 +1048,7 @@ export function ArenaLobbyView({
                   short: room.category.slice(0, 3).toUpperCase(),
                   bg: "#1C1B19",
                 };
-                const live = isRoomLive(room);
-                const preview = room.activeOga
-                  ? `Oga Bot: ${shortHandle(room.activeOga.player_handle)} is on Q${room.activeOga.q_index} for ${room.activeOga.points} pts`
-                  : room.activeWordRush
-                    ? `Word Rush · Round ${room.activeWordRush.round_number} of ${room.activeWordRush.total_rounds}`
-                    : room.latestMessage
-                      ? `${shortHandle(room.latestMessage.handle)}: ${room.latestMessage.body}`
-                      : "Seat is free. Start a game.";
+                const { latest, unread, live, preview } = getModeData(room, chatFilter);
                 return (
                   <li key={room.id}>
                     <button
@@ -980,11 +1085,11 @@ export function ArenaLobbyView({
                         >
                           {live
                             ? "LIVE"
-                            : formatRelTime(room.latestMessage?.created_at)}
+                            : formatRelTime(latest?.created_at)}
                         </span>
-                        {room.unreadCount > 0 && (
+                        {unread > 0 && (
                           <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10px] font-extrabold text-on-accent tabular-nums">
-                            {room.unreadCount > 99 ? "99+" : room.unreadCount}
+                            {unread > 99 ? "99+" : unread}
                           </span>
                         )}
                       </span>

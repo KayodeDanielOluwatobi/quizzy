@@ -1,6 +1,32 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AnimatedEmoji } from "./AnimatedEmoji";
+
+const RECENT_STORAGE_KEY = "sability_recent_emojis";
+const MAX_RECENT = 16;
+
+function readRecentEmojis(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, MAX_RECENT);
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentEmojis(list: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(list.slice(0, MAX_RECENT)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface EmojiCategory {
   id: string;
@@ -157,15 +183,29 @@ const CATEGORIES: readonly EmojiCategory[] = [
 
 export function EmojiPickerSheet({
   open,
+  title = "Emojis",
   onPick,
   onClose,
 }: {
   open: boolean;
+  title?: string;
   onPick: (emoji: string) => void;
   onClose: () => void;
 }) {
-  const [activeTab, setActiveTab] = useState<string>("smileys");
+  const [recent, setRecent] = useState<string[]>(() => readRecentEmojis());
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    readRecentEmojis().length > 0 ? "recent" : "smileys"
+  );
   const [query, setQuery] = useState("");
+
+  const handleSelect = (emoji: string) => {
+    setRecent((prev) => {
+      const next = [emoji, ...prev.filter((item) => item !== emoji)].slice(0, MAX_RECENT);
+      saveRecentEmojis(next);
+      return next;
+    });
+    onPick(emoji);
+  };
 
   const visibleEmojis = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -182,26 +222,32 @@ export function EmojiPickerSheet({
       }
       return out;
     }
+    if (activeTab === "recent") {
+      return recent;
+    }
     return (
       CATEGORIES.find((c) => c.id === activeTab)?.emojis.map((e) => e.char) ||
       CATEGORIES[0].emojis.map((e) => e.char)
     );
-  }, [activeTab, query]);
+  }, [activeTab, query, recent]);
 
   if (!open) return null;
 
   return (
     <div
       role="dialog"
-      aria-label="Emoji picker"
-      className="mb-2 overflow-hidden rounded-[16px] border border-hairline bg-surface-raised shadow-lg"
+      aria-label={title}
+      className="relative z-[70] mb-2 overflow-hidden rounded-[16px] border border-hairline bg-surface-raised shadow-lg"
     >
       <div className="flex items-center gap-1.5 border-b border-hairline px-2 py-1.5">
+        <span className="hidden shrink-0 pl-1 text-[11px] font-extrabold text-muted-ink sm:inline">
+          {title}
+        </span>
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search emoji..."
+          placeholder={title === "Emojis" ? "Search emoji..." : `${title}...`}
           aria-label="Search emoji"
           className="h-8 min-w-0 flex-1 rounded-full bg-chip px-3 text-xs font-medium text-ink placeholder:text-muted-ink focus:outline-none"
         />
@@ -218,6 +264,31 @@ export function EmojiPickerSheet({
 
       {!query.trim() && (
         <div className="flex items-center gap-1 border-b border-hairline px-2 py-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("recent")}
+            onMouseDown={(e) => e.preventDefault()}
+            title="Recent"
+            aria-label="Recent emojis"
+            className={`flex h-8 flex-1 items-center justify-center rounded-lg text-sm transition-colors ${
+              activeTab === "recent" ? "bg-accent-tint text-ink" : "text-muted-ink hover:bg-chip"
+            }`}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <polyline points="12 7 12 12 15.5 14" />
+            </svg>
+          </button>
           {CATEGORIES.map((cat) => {
             const active = activeTab === cat.id;
             return (
@@ -227,33 +298,36 @@ export function EmojiPickerSheet({
                 onClick={() => setActiveTab(cat.id)}
                 onMouseDown={(e) => e.preventDefault()}
                 title={cat.label}
+                aria-label={cat.label}
                 className={`flex h-8 flex-1 items-center justify-center rounded-lg text-base transition-colors ${
                   active ? "bg-accent-tint" : "hover:bg-chip"
                 }`}
               >
-                <span aria-hidden="true">{cat.icon}</span>
+                <AnimatedEmoji emoji={cat.icon} size={20} animateOnceMs={0} />
               </button>
             );
           })}
         </div>
       )}
 
-      <div className="custom-scrollbar grid max-h-44 grid-cols-8 gap-0.5 overflow-y-auto p-1.5 sm:grid-cols-10">
+      <div className="custom-scrollbar grid max-h-48 grid-cols-7 gap-0.5 overflow-y-auto p-1.5 sm:grid-cols-9">
         {visibleEmojis.length === 0 ? (
-          <p className="col-span-full py-4 text-center text-xs font-semibold text-muted-ink">
-            No matching emoji
+          <p className="col-span-full py-5 text-center text-xs font-semibold text-muted-ink">
+            {activeTab === "recent" && !query.trim()
+              ? "Pick an emoji to see it here"
+              : "No matching emoji"}
           </p>
         ) : (
           visibleEmojis.map((char, i) => (
             <button
               key={`${char}-${i}`}
               type="button"
-              onClick={() => onPick(char)}
+              onClick={() => handleSelect(char)}
               onMouseDown={(e) => e.preventDefault()}
-              aria-label={`Insert ${char}`}
-              className="flex h-9 w-full items-center justify-center rounded-lg text-xl transition-transform hover:bg-chip active:scale-90"
+              aria-label={`Select ${char}`}
+              className="flex h-10 w-full items-center justify-center rounded-lg transition-transform hover:bg-chip active:scale-90"
             >
-              {char}
+              <AnimatedEmoji emoji={char} size={26} animateOnceMs={0} />
             </button>
           ))
         )}

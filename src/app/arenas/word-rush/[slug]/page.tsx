@@ -7,7 +7,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, Loading03Icon, SentIcon } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { AnimatedEmoji } from "@/components/arenas/AnimatedEmoji";
-import { EdgeTimerRing } from "@/components/arenas/EdgeTimerRing";
 import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
 import { Leaderboard } from "@/components/arenas/Leaderboard";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
@@ -23,6 +22,7 @@ import {
 } from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
+import { recordLocalArenaRead } from "@/lib/arenaReadState";
 
 interface WrRoom {
   id: string;
@@ -135,12 +135,19 @@ export default function WordRushPage() {
   const [msLeft, setMsLeft] = useState<number | null>(null);
   const [wallpaper, setWallpaper] = useState<ArenaWallpaper>("doodle");
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [reactTargetMsgId, setReactTargetMsgId] = useState<string | null>(null);
   const [replyTarget, setReplyTarget] = useState<ArenaReplyRef | null>(null);
   const [actionMsgId, setActionMsgId] = useState<string | null>(null);
+  const [hasUnread, setHasUnread] = useState(false);
 
   const feedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const hasScrolledRef = useRef(false);
+  const nearBottomRef = useRef(true);
+  const forceScrollRef = useRef(false);
+  const roomIdRef = useRef<string | null>(null);
+  const lastReadSentAtRef = useRef(0);
+  const lastTickSecRef = useRef<number | null>(null);
   const clockOffsetRef = useRef(0);
   const tempSeqRef = useRef(0);
   const userId = user?.id ?? null;
@@ -216,16 +223,57 @@ export default function WordRushPage() {
     return () => window.clearTimeout(t);
   }, [loadState]);
 
+  const markReadNow = useCallback((rid: string | null | undefined, force = false) => {
+    if (!rid || !userId) return;
+    recordLocalArenaRead(rid, "word_rush");
+    const now = Date.now();
+    if (!force && now - lastReadSentAtRef.current < 1500) return;
+    lastReadSentAtRef.current = now;
+    void supabase.rpc("arena_mark_room_read", { p_room_id: rid, p_mode: "word_rush" });
+  }, [userId]);
+
+  const handleBack = useCallback(async () => {
+    const rid = roomIdRef.current;
+    if (rid) {
+      recordLocalArenaRead(rid, "word_rush");
+      try {
+        await Promise.race([
+          supabase.rpc("arena_mark_room_read", { p_room_id: rid, p_mode: "word_rush" }),
+          new Promise((resolve) => setTimeout(resolve, 400)),
+        ]);
+      } catch {
+        // ignore and navigate
+      }
+    }
+    router.replace("/?tab=arena");
+  }, [router]);
+
+  const lastMessage = messages[messages.length - 1];
+  const lastMsgSig = lastMessage ? `${lastMessage.id}:${lastMessage.created_at}` : "";
+
+  useEffect(() => {
+    roomIdRef.current = room?.id ?? null;
+  }, [room?.id]);
+
   useEffect(() => {
     if (!room?.id || !userId) return;
-    const roomId = room.id;
-    const id = window.setTimeout(() => {
-      void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
-    }, 350);
-    return () => {
-      window.clearTimeout(id);
+    markReadNow(room.id, false);
+  }, [room?.id, userId, lastMsgSig, markReadNow]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && roomIdRef.current) {
+        markReadNow(roomIdRef.current, true);
+      }
     };
-  }, [room?.id, userId, messages.length]);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      if (roomIdRef.current) {
+        markReadNow(roomIdRef.current, true);
+      }
+    };
+  }, [markReadNow]);
 
   useEffect(() => {
     if (!room?.id || !userId) return;
@@ -339,17 +387,32 @@ export default function WordRushPage() {
     if (!el) return;
     el.scrollTop = el.scrollHeight;
     hasScrolledRef.current = true;
-  }, [fetching, view, messages.length]);
+    nearBottomRef.current = true;
+  }, [fetching, view, lastMsgSig]);
 
   useEffect(() => {
-    if (!hasScrolledRef.current || view !== "chat") return;
-    const el = feedRef.current;
-    if (!el) return;
-    const raf = window.requestAnimationFrame(() => {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (!hasScrolledRef.current || view !== "chat" || !lastMsgSig) return;
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (forceScrollRef.current || nearBottomRef.current || lastMessage?.user_id === userId) {
+          forceScrollRef.current = false;
+          const el = feedRef.current;
+          if (el) {
+            nearBottomRef.current = true;
+            setHasUnread(false);
+            el.scrollTop = el.scrollHeight;
+          }
+        } else {
+          setHasUnread(true);
+        }
+      });
     });
-    return () => window.cancelAnimationFrame(raf);
-  }, [messages.length, view]);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [lastMsgSig, lastMessage?.user_id, userId, view]);
 
   const cycleWallpaper = () => {
     const idx = ARENA_WALLPAPERS.findIndex((wp) => wp.id === wallpaper);
@@ -474,6 +537,7 @@ export default function WordRushPage() {
     triggerHaptic("tap", haptics);
 
     const tempId = `temp-${++tempSeqRef.current}`;
+    forceScrollRef.current = true;
     setMessages((prev) => [
       ...prev.slice(-59),
       {
@@ -540,6 +604,30 @@ export default function WordRushPage() {
     }
   };
 
+  const tickSecondsLeft =
+    session?.status === "active" && msLeft != null ? Math.ceil(msLeft / 1000) : null;
+  useEffect(() => {
+    if (
+      session?.status !== "active" ||
+      tickSecondsLeft == null ||
+      tickSecondsLeft > 5 ||
+      tickSecondsLeft <= 0 ||
+      reduceMotion ||
+      !haptics
+    ) {
+      if (tickSecondsLeft == null || tickSecondsLeft > 5) lastTickSecRef.current = null;
+      return;
+    }
+    if (lastTickSecRef.current !== tickSecondsLeft) {
+      lastTickSecRef.current = tickSecondsLeft;
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // ignore
+      }
+    }
+  }, [session?.status, tickSecondsLeft, reduceMotion, haptics]);
+
   if (loading || !user || fetching) {
     return (
       <main className="flex min-h-[100dvh] items-center justify-center bg-paper text-ink">
@@ -579,18 +667,11 @@ export default function WordRushPage() {
       style={viewport ? { top: viewport.offsetTop, height: viewport.height } : { top: 0, height: "100dvh" }}
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
     >
-      <EdgeTimerRing
-        active={isActive}
-        progressPct={progressPct}
-        secondsLeft={secondsLeft}
-        hapticsEnabled={haptics}
-      />
-
       <header className="relative z-20 w-full shrink-0 border-b border-hairline bg-paper px-2 py-2 pt-[max(0.45rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => router.replace("/?tab=arena")}
+            onClick={() => void handleBack()}
             aria-label="Back to Arena"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink hover:bg-chip active:scale-95"
           >
@@ -657,6 +738,38 @@ export default function WordRushPage() {
         </div>
       </header>
 
+      {isActive && secondsLeft != null && (
+        <div className="relative z-10 w-full shrink-0 border-b border-hairline bg-surface px-3.5 py-2">
+          <div className="flex items-center justify-between gap-2 text-xs font-extrabold tabular-nums">
+            <span className="truncate text-muted-ink">
+              Round {session.round_number} of {session.total_rounds}
+              {session?.streak_count && session.streak_count >= 2 && session.streak_handle
+                ? ` · 🔥 ${session.streak_handle} (${session.streak_count}x)`
+                : ""}
+            </span>
+            <span
+              className={`shrink-0 rounded-full px-3 py-1 text-sm leading-none font-extrabold tabular-nums transition-colors ${
+                isUrgent
+                  ? `bg-danger text-white shadow-sm ${reduceMotion ? "" : "animate-pulse"}`
+                  : isAmber
+                    ? "bg-amber-500 text-[#14130F] shadow-xs"
+                    : "bg-accent text-on-accent shadow-xs"
+              }`}
+            >
+              {secondsLeft}s
+            </span>
+          </div>
+          <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-chip">
+            <div
+              className={`h-full rounded-full transition-[width] duration-150 ease-linear ${
+                isUrgent ? "bg-danger" : isAmber ? "bg-amber-500" : "bg-accent"
+              }`}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       {isActive && session?.current_clue && (
         <div className="relative z-10 w-full shrink-0 border-b border-hairline bg-surface px-3.5 py-2.5">
           <div className="flex items-start justify-between gap-2">
@@ -687,6 +800,13 @@ export default function WordRushPage() {
       <div data-wallpaper={wallpaper} className="arena-whatsapp-bg relative min-h-0 w-full flex-1">
         <div
           ref={feedRef}
+          onScroll={(e) => {
+            if (view !== "chat") return;
+            const el = e.currentTarget;
+            const near = el.scrollHeight - el.scrollTop - el.clientHeight < 220;
+            nearBottomRef.current = near;
+            if (near) setHasUnread(false);
+          }}
           className="custom-scrollbar h-full w-full overflow-y-auto overscroll-contain px-2.5 py-2.5 sm:px-5"
         >
           {view === "board" ? (
@@ -723,7 +843,7 @@ export default function WordRushPage() {
                     key={msg.clientKey ?? msg.id}
                     initial={reduceMotion ? false : { opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`relative flex flex-col ${isMine ? "items-end" : "items-start"} ${reactions.length > 0 ? "mb-3" : ""}`}
+                    className={`relative flex flex-col ${isMine ? "items-end" : "items-start"} ${reactions.length > 0 ? "mb-2.5" : ""}`}
                   >
                     {showStamp && (
                       <div className="my-2 flex w-full justify-center">
@@ -747,11 +867,37 @@ export default function WordRushPage() {
                               void handleReact(msg.id, em);
                               setActionMsgId(null);
                             }}
-                            className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-chip active:scale-90"
+                            className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-chip active:scale-90"
                           >
-                            <AnimatedEmoji emoji={em} size={26} />
+                            <AnimatedEmoji emoji={em} size={24} animateOnceMs={0} />
                           </button>
                         ))}
+                        <button
+                          type="button"
+                          aria-label="More reactions"
+                          onClick={() => {
+                            const targetId = msg.id;
+                            setActionMsgId(null);
+                            setReactTargetMsgId(targetId);
+                            setEmojiOpen(true);
+                          }}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chip text-ink transition-transform hover:bg-accent-tint active:scale-90"
+                        >
+                          <svg
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <line x1="12" y1="5" x2="12" y2="19" />
+                            <line x1="5" y1="12" x2="19" y2="12" />
+                          </svg>
+                        </button>
                       </div>
                     )}
                     <div
@@ -794,20 +940,20 @@ export default function WordRushPage() {
                       </div>
                     </div>
                     {reactions.length > 0 && (
-                      <div className={`relative z-10 -mt-3 flex flex-wrap gap-1 ${isMine ? "justify-end pr-2" : "justify-start pl-2"}`}>
+                      <div className={`relative z-10 -mt-2.5 flex flex-wrap gap-1 ${isMine ? "justify-end pr-2" : "justify-start pl-2"}`}>
                         {reactions.map(([em, us]) => (
                           <button
                             key={em}
                             type="button"
                             onClick={() => void handleReact(msg.id, em)}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 leading-none font-bold shadow-sm ring-2 ring-paper/85 ${
+                            className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 leading-none font-bold shadow-sm ring-2 ring-paper/85 ${
                               us.includes(user.id)
                                 ? "border-accent/60 bg-accent-tint text-ink"
                                 : "border-hairline bg-surface-raised text-ink"
                             }`}
                           >
-                            <AnimatedEmoji emoji={em} size={22} />
-                            {us.length > 1 && <span className="text-[11.5px] font-extrabold tabular-nums">{us.length}</span>}
+                            <AnimatedEmoji emoji={em} size={18} animateOnceMs={3200} />
+                            {us.length > 1 && <span className="text-[11px] font-extrabold tabular-nums">{us.length}</span>}
                           </button>
                         ))}
                       </div>
@@ -818,6 +964,20 @@ export default function WordRushPage() {
             </ol>
           )}
         </div>
+        {view === "chat" && hasUnread && (
+          <button
+            type="button"
+            onClick={() => {
+              const el = feedRef.current;
+              if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+              nearBottomRef.current = true;
+              setHasUnread(false);
+            }}
+            className="absolute bottom-2 left-1/2 min-h-10 -translate-x-1/2 rounded-full bg-ink px-4 text-xs font-extrabold text-paper shadow-md"
+          >
+            New messages ↓
+          </button>
+        )}
       </div>
 
       <footer className="relative z-20 w-full shrink-0 space-y-2 border-t border-hairline bg-paper px-3 pt-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
@@ -825,27 +985,6 @@ export default function WordRushPage() {
           <p role="alert" className="rounded-xl bg-danger-tint px-3 py-1.5 text-xs font-bold text-danger">
             {errorMsg}
           </p>
-        )}
-
-        {isActive && secondsLeft != null && (
-          <div className="flex items-center justify-between">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold tabular-nums ${
-                isUrgent
-                  ? `bg-danger text-white ${reduceMotion ? "" : "animate-pulse"}`
-                  : isAmber
-                    ? "bg-amber-500 text-[#14130F]"
-                    : "bg-accent text-on-accent"
-              }`}
-            >
-              {secondsLeft}s left
-            </span>
-            {session?.streak_count && session.streak_count >= 2 && session.streak_handle && (
-              <span className="text-[11px] font-extrabold text-muted-ink">
-                🔥 {session.streak_handle} ({session.streak_count}x)
-              </span>
-            )}
-          </div>
         )}
 
         {view === "chat" && !isActive && (
@@ -862,11 +1001,22 @@ export default function WordRushPage() {
 
         <EmojiPickerSheet
           open={emojiOpen}
+          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
           onPick={(emoji) => {
+            if (reactTargetMsgId) {
+              const target = reactTargetMsgId;
+              setReactTargetMsgId(null);
+              setEmojiOpen(false);
+              void handleReact(target, emoji);
+              return;
+            }
             setInput((cur) => `${cur}${emoji}`.slice(0, 140));
             inputRef.current?.focus();
           }}
-          onClose={() => setEmojiOpen(false)}
+          onClose={() => {
+            setReactTargetMsgId(null);
+            setEmojiOpen(false);
+          }}
         />
 
         <form onSubmit={handleSend} className="flex items-center gap-1.5">

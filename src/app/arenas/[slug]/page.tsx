@@ -12,8 +12,8 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
+import { recordLocalArenaRead } from "@/lib/arenaReadState";
 import { ChatFeed } from "@/components/arenas/ChatFeed";
-import { EdgeTimerRing } from "@/components/arenas/EdgeTimerRing";
 import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
 import { Leaderboard } from "@/components/arenas/Leaderboard";
@@ -73,6 +73,7 @@ export default function ArenaRoomPage() {
   const [startingRound, setStartingRound] = useState(false);
   const [wallpaper, setWallpaper] = useState<ArenaWallpaper>("doodle");
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [reactTargetMsgId, setReactTargetMsgId] = useState<string | null>(null);
   const [replyTarget, setReplyTarget] = useState<ArenaReplyRef | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
   const [botThinking, setBotThinking] = useState(false);
@@ -83,9 +84,13 @@ export default function ArenaRoomPage() {
   const feedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const atBottomRef = useRef(true);
+  const forceScrollRef = useRef(false);
   const hasInitialScrolledRef = useRef(false);
   const initialCapturedRef = useRef(false);
   const lastTopRef = useRef(0);
+  const roomIdRef = useRef<string | null>(null);
+  const lastReadSentAtRef = useRef(0);
+  const lastTickSecRef = useRef<number | null>(null);
   const clockOffsetRef = useRef(0);
   const requestRef = useRef(0);
   const tempSeqRef = useRef(0);
@@ -360,22 +365,63 @@ export default function ArenaRoomPage() {
     []
   );
 
+  const markReadNow = useCallback((rid: string | null | undefined, force = false) => {
+    if (!rid || !userId) return;
+    recordLocalArenaRead(rid, "race");
+    const now = Date.now();
+    if (!force && now - lastReadSentAtRef.current < 1500) return;
+    lastReadSentAtRef.current = now;
+    void supabase.rpc("arena_mark_room_read", { p_room_id: rid, p_mode: "race" });
+  }, [userId]);
+
+  const handleBack = useCallback(async () => {
+    const rid = roomIdRef.current;
+    if (rid) {
+      recordLocalArenaRead(rid, "race");
+      try {
+        await Promise.race([
+          supabase.rpc("arena_mark_room_read", { p_room_id: rid, p_mode: "race" }),
+          new Promise((resolve) => setTimeout(resolve, 400)),
+        ]);
+      } catch {
+        // ignore and navigate
+      }
+    }
+    router.replace("/?tab=arena");
+  }, [router]);
+
+  const lastMessage = messages[messages.length - 1];
+  const lastMsgSig = lastMessage ? `${lastMessage.id}:${lastMessage.created_at}` : "";
+
+  useEffect(() => {
+    roomIdRef.current = room?.id ?? null;
+  }, [room?.id]);
+
   useEffect(() => {
     if (!room?.id || !userId) return;
-    const roomId = room.id;
-    const id = window.setTimeout(() => {
-      void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
-    }, 350);
-    return () => {
-      window.clearTimeout(id);
+    markReadNow(room.id, false);
+  }, [room?.id, userId, lastMsgSig, markReadNow]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && roomIdRef.current) {
+        markReadNow(roomIdRef.current, true);
+      }
     };
-  }, [room?.id, userId, messages.length]);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      if (roomIdRef.current) {
+        markReadNow(roomIdRef.current, true);
+      }
+    };
+  }, [markReadNow]);
 
   // Realtime: broadcast, INSERT, UPDATE (reactions), scores, and presence
   useEffect(() => {
     if (!room?.id || !userId) return;
     const roomId = room.id;
-    void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
+    markReadNow(roomId, true);
 
     const channel = supabase
       .channel(`arena:${room.id}`, {
@@ -545,7 +591,7 @@ export default function ArenaRoomPage() {
       setTypingHandles([]);
       void supabase.removeChannel(channel);
     };
-  }, [room?.id, userId, myHandle, mergeMessage, syncTypingHandles]);
+  }, [room?.id, userId, myHandle, mergeMessage, syncTypingHandles, markReadNow]);
 
   // Countdown synced to server clock; pauses cleanly after 2 consecutive timeouts
   useEffect(() => {
@@ -649,22 +695,32 @@ export default function ArenaRoomPage() {
     el.scrollTop = el.scrollHeight;
     hasInitialScrolledRef.current = true;
     atBottomRef.current = true;
-  }, [fetching, view, messages.length]);
+  }, [fetching, view, lastMsgSig]);
 
-  // Smooth-scroll only for new messages arriving AFTER initial load
-  const lastMessage = messages[messages.length - 1];
-  const lastMessageKey = lastMessage ? (lastMessage.clientKey ?? lastMessage.id) : "";
+  // Auto-scroll reliably on new messages (never depends on capped messages.length)
   useEffect(() => {
-    if (!hasInitialScrolledRef.current || view !== "chat" || !lastMessageKey) return;
-    const id = window.requestAnimationFrame(() => {
-      if (atBottomRef.current || lastMessage?.user_id === userId) {
-        scrollToBottom("smooth");
-      } else {
-        setHasUnread(true);
-      }
+    if (!hasInitialScrolledRef.current || view !== "chat" || !lastMsgSig) return;
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (forceScrollRef.current || atBottomRef.current || lastMessage?.user_id === userId) {
+          forceScrollRef.current = false;
+          const el = feedRef.current;
+          if (el) {
+            atBottomRef.current = true;
+            setHasUnread(false);
+            el.scrollTop = el.scrollHeight;
+          }
+        } else {
+          setHasUnread(true);
+        }
+      });
     });
-    return () => window.cancelAnimationFrame(id);
-  }, [lastMessageKey, lastMessage?.user_id, userId, view, scrollToBottom]);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [lastMsgSig, lastMessage?.user_id, userId, view]);
 
   // Keep latest message pinned above the virtual keyboard whenever viewport shrinks
   useEffect(() => {
@@ -861,7 +917,8 @@ export default function ArenaRoomPage() {
         retryText: cleaned,
       };
       setMessages((prev) => [...prev.slice(-59), optimisticMsg]);
-      scrollToBottom("smooth");
+      forceScrollRef.current = true;
+      scrollToBottom("auto");
 
       if (channelRef.current) {
         void channelRef.current.send({
@@ -1025,6 +1082,23 @@ export default function ArenaRoomPage() {
     }
   };
 
+  const tickSecondsLeft =
+    round && msLeft?.roundId === round.id ? Math.ceil(msLeft.ms / 1000) : null;
+  useEffect(() => {
+    if (!round || tickSecondsLeft == null || tickSecondsLeft > 5 || tickSecondsLeft <= 0 || reduceMotion || !haptics) {
+      if (tickSecondsLeft == null || tickSecondsLeft > 5) lastTickSecRef.current = null;
+      return;
+    }
+    if (lastTickSecRef.current !== tickSecondsLeft) {
+      lastTickSecRef.current = tickSecondsLeft;
+      try {
+        navigator.vibrate?.(18);
+      } catch {
+        // ignore
+      }
+    }
+  }, [round, tickSecondsLeft, reduceMotion, haptics]);
+
   if (loading || !user || fetching) {
     return (
       <main className="flex min-h-[100dvh] items-center justify-center bg-paper text-ink">
@@ -1064,17 +1138,11 @@ export default function ArenaRoomPage() {
       }
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
     >
-      <EdgeTimerRing
-        active={Boolean(round && secondsLeft != null)}
-        progressPct={progressPct}
-        secondsLeft={secondsLeft}
-        hapticsEnabled={haptics}
-      />
       <header className="relative z-20 w-full shrink-0 border-b border-hairline bg-paper px-2 py-1.5 pt-[max(0.4rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => router.replace("/arenas")}
+            onClick={() => void handleBack()}
             aria-label="Back to arenas"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-chip active:scale-95"
           >
@@ -1164,28 +1232,32 @@ export default function ArenaRoomPage() {
         </div>
       </header>
 
-      {/* Slim live round countdown bar */}
+      {/* Conspicuous live round countdown bar */}
       {round && secondsLeft != null && (
-        <div className="w-full shrink-0 border-b border-hairline bg-surface px-3 py-1">
-          <div className="flex items-center justify-between text-[11px] font-bold">
-            <span className="text-muted-ink">
+        <div className="w-full shrink-0 border-b border-hairline bg-surface px-3.5 py-2">
+          <div className="flex items-center justify-between gap-2 text-xs font-bold">
+            <span className="truncate text-muted-ink">
               {roundNumber ? `Round #${roundNumber}` : "Live round"}
               <span className="ml-1.5 opacity-75">
                 · Fast-Type · Endless
               </span>
             </span>
             <span
-              className={`tabular-nums font-extrabold ${
-                isUrgent ? "text-danger" : "text-ink"
+              className={`shrink-0 rounded-full px-3 py-1 text-sm leading-none font-extrabold tabular-nums transition-colors ${
+                isUrgent
+                  ? `bg-danger text-white shadow-sm ${reduceMotion ? "" : "animate-pulse"}`
+                  : isAmber
+                    ? "bg-amber-500 text-[#14130F] shadow-xs"
+                    : "bg-accent text-on-accent shadow-xs"
               }`}
             >
-              {secondsLeft}s left
+              {secondsLeft}s
             </span>
           </div>
-          <div className="mt-1 h-[2.5px] w-full overflow-hidden rounded-full bg-chip">
+          <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-chip">
             <div
               className={`h-full rounded-full transition-[width] duration-200 ease-linear ${
-                isUrgent ? "bg-danger" : "bg-accent"
+                isUrgent ? "bg-danger" : isAmber ? "bg-amber-500" : "bg-accent"
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -1204,7 +1276,7 @@ export default function ArenaRoomPage() {
             if (view !== "chat") return;
             const el = e.currentTarget;
             const nearBottom =
-              el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+              el.scrollHeight - el.scrollTop - el.clientHeight < 220;
             if (nearBottom) {
               atBottomRef.current = true;
               setHasUnread(false);
@@ -1239,6 +1311,10 @@ export default function ArenaRoomPage() {
                 inputRef.current?.focus();
               }}
               onReact={(msgId, emoji) => void handleReact(msgId, emoji)}
+              onOpenEmojiReact={(msgId) => {
+                setReactTargetMsgId(msgId);
+                setEmojiOpen(true);
+              }}
               onCopied={() => {
                 triggerHaptic("tap", haptics);
                 setCopiedToast(true);
@@ -1273,22 +1349,6 @@ export default function ArenaRoomPage() {
           </p>
         )}
 
-        {view === "chat" && round && secondsLeft != null && (
-          <div className="mb-1.5 flex items-center justify-between">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold tabular-nums ${
-                isUrgent
-                  ? `bg-danger text-white ${reduceMotion ? "" : "animate-pulse"}`
-                  : isAmber
-                    ? "bg-amber-500 text-[#14130F]"
-                    : "bg-accent text-on-accent"
-              }`}
-            >
-              {secondsLeft}s left
-            </span>
-          </div>
-        )}
-
         {view === "chat" && !round && !needsHandle && (
           <button
             type="button"
@@ -1302,11 +1362,22 @@ export default function ArenaRoomPage() {
 
         <EmojiPickerSheet
           open={emojiOpen}
+          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
           onPick={(emoji) => {
+            if (reactTargetMsgId) {
+              const target = reactTargetMsgId;
+              setReactTargetMsgId(null);
+              setEmojiOpen(false);
+              void handleReact(target, emoji);
+              return;
+            }
             handleInputChange(`${input}${emoji}`.slice(0, 140));
             inputRef.current?.focus();
           }}
-          onClose={() => setEmojiOpen(false)}
+          onClose={() => {
+            setReactTargetMsgId(null);
+            setEmojiOpen(false);
+          }}
         />
 
         {replyTarget && (

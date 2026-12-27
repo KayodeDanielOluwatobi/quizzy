@@ -36,19 +36,27 @@ export function AnimatedEmoji({
 }) {
   const reduceMotion = useReducedMotion();
   const [failedEmoji, setFailedEmoji] = useState<string | null>(null);
+  const [fadingKey, setFadingKey] = useState<string | null>(null);
   const [settledKey, setSettledKey] = useState<string | null>(null);
   const code = toNotoCodepoint(emoji);
   const currentKey = `${emoji}:${code}`;
 
   useEffect(() => {
     if (reduceMotion || !code || animateOnceMs <= 0) return;
-    const t = window.setTimeout(() => {
-      setSettledKey(currentKey);
+    let unmountTimer: number | undefined;
+    const fadeTimer = window.setTimeout(() => {
+      setFadingKey(currentKey);
+      unmountTimer = window.setTimeout(() => {
+        setSettledKey(currentKey);
+      }, 550);
     }, animateOnceMs);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      if (unmountTimer !== undefined) window.clearTimeout(unmountTimer);
+    };
   }, [animateOnceMs, code, currentKey, reduceMotion]);
 
-  const showFallback = Boolean(reduceMotion) || !code || failedEmoji === emoji;
+  const showFallback = !code || failedEmoji === emoji;
 
   if (showFallback) {
     return (
@@ -62,21 +70,82 @@ export function AnimatedEmoji({
     );
   }
 
-  const ext = animateOnceMs > 0 && settledKey === currentKey ? "png" : "webp";
+  const staticUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.png`;
+  const animatedUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.webp`;
+
+  if (reduceMotion) {
+    return (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={staticUrl}
+        alt={emoji}
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailedEmoji(emoji)}
+        className={`inline-block shrink-0 object-contain select-none ${className}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+
+  if (animateOnceMs <= 0) {
+    return (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={animatedUrl}
+        alt={emoji}
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailedEmoji(emoji)}
+        className={`inline-block shrink-0 object-contain select-none ${className}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+
+  const isFading = fadingKey === currentKey;
+  const isSettled = settledKey === currentKey;
 
   return (
-    /* eslint-disable-next-line @next/next/no-img-element */
-    <img
-      src={`https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.${ext}`}
-      alt={emoji}
-      width={size}
-      height={size}
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      onError={() => setFailedEmoji(emoji)}
-      className={`inline-block shrink-0 object-contain select-none ${className}`}
+    <span
+      className={`relative inline-flex shrink-0 items-center justify-center select-none ${className}`}
       style={{ width: size, height: size }}
-    />
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={staticUrl}
+        alt={emoji}
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailedEmoji(emoji)}
+        className="h-full w-full object-contain opacity-100 select-none"
+      />
+      {!isSettled && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={animatedUrl}
+          alt=""
+          aria-hidden="true"
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailedEmoji(emoji)}
+          className={`pointer-events-none absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ease-out select-none ${
+            isFading ? "opacity-0" : "opacity-100"
+          }`}
+        />
+      )}
+    </span>
   );
 }
