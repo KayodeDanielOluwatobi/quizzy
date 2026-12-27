@@ -811,6 +811,35 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
       studyTracks: ["secondary"],
     },
   },
+  ...Object.fromEntries(
+    (["WAEC", "NECO"] as const).flatMap((body) =>
+      [
+        ["ENG", "Use of English", "/icons/courses/jamb-eng.webp"],
+        ["MTH", "Mathematics", "/icons/courses/jamb-mth.webp"],
+        ["PHY", "Physics", "/icons/courses/jamb-phy.webp"],
+        ["CHM", "Chemistry", "/icons/courses/jamb-chm.webp"],
+        ["BIO", "Biology", "/icons/courses/jamb-bio.webp"],
+        ["ECO", "Economics", "/icons/courses/jamb-eco.webp"],
+        ["GOV", "Government", undefined],
+        ["COM", "Commerce", undefined],
+        ["ACC", "Accounting", undefined],
+        ["LIT", "Literature-in-English", undefined],
+        ["GEO", "Geography", undefined],
+        ["CRS", "CRS", undefined],
+      ].map(([sub, label, icon]) => [
+        `${body} ${sub}`,
+        {
+          title: `${label} (${body})`,
+          format: "cbt" as const,
+          deptBadge: sub,
+          ...(icon ? { icon } : {}),
+          eligibility: {
+            studyTracks: ["secondary"] as ("university" | "secondary" | "scholarship")[],
+          },
+        },
+      ])
+    )
+  ),
 };
 
 export function getCourseMeta(code: string, fallbackTitle: string): CourseMeta {
@@ -858,10 +887,28 @@ function matchesEligibilityRule(
   return true;
 }
 
+export function getSecondaryExamFlags(examTargets?: string[] | null): {
+  jamb: boolean;
+  waec: boolean;
+  neco: boolean;
+  hasExplicit: boolean;
+} {
+  const list = Array.isArray(examTargets) ? examTargets : [];
+  const joined = list.join(" ");
+  const jamb = /jamb|utme/i.test(joined);
+  const waec = /waec|wassce/i.test(joined);
+  const neco = /neco/i.test(joined);
+  if (!jamb && !waec && !neco) {
+    return { jamb: true, waec: true, neco: true, hasExplicit: false };
+  }
+  return { jamb, waec, neco, hasExplicit: true };
+}
+
 export function isCourseEligibleForProfile(
   code: string,
   profile: {
     study_track?: "university" | "secondary" | "scholarship";
+    exam_targets?: string[] | null;
     school?: string;
     department?: string;
     level?: string;
@@ -870,6 +917,14 @@ export function isCourseEligibleForProfile(
   const meta = COURSE_METADATA[code];
   const rule = meta?.eligibility;
   const track = profile?.study_track || "university";
+  if (track === "secondary") {
+    if (!rule?.studyTracks?.includes("secondary")) return false;
+    const flags = getSecondaryExamFlags(profile?.exam_targets);
+    if (code.startsWith("JAMB ")) return flags.jamb;
+    if (code.startsWith("WAEC ")) return flags.waec;
+    if (code.startsWith("NECO ")) return flags.neco;
+    return true;
+  }
   if (track !== "university") {
     return Boolean(rule?.studyTracks?.includes(track));
   }

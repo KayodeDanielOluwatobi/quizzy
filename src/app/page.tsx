@@ -49,6 +49,7 @@ import {
   CHOWDECK_GREETINGS,
   buildWhatsAppRequestUrl,
   getCourseMeta,
+  getSecondaryExamFlags,
   isCourseEligibleForProfile,
 } from "@/lib/brand";
 import {
@@ -999,32 +1000,89 @@ export default function HomePage() {
               </motion.div>
             )}
 
-            {/* JAMB /400 Mock (above the fold for secondary students) */}
-            {profile.study_track === "secondary" && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("tap", profile.haptics_enabled);
-                  router.push("/jamb-mock");
-                }}
-                data-squircle className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
-              >
-                <div className="min-w-0">
-                  <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
-                    /400 Mock
-                  </span>
-                  <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
-                    JAMB Simulator
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-muted-ink">
-                    4 subjects &amp; predicted UTME score
-                  </p>
+            {/* Secondary Exam Simulators (above the fold, filtered by exam_targets) */}
+            {profile.study_track === "secondary" && (() => {
+              const examFlags = getSecondaryExamFlags(profile.exam_targets);
+              return (
+                <div className="space-y-2.5">
+                  {examFlags.jamb && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic("tap", profile.haptics_enabled);
+                        router.push("/jamb-mock");
+                      }}
+                      data-squircle className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
+                    >
+                      <div className="min-w-0">
+                        <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
+                          /400 Mock
+                        </span>
+                        <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
+                          JAMB Simulator
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-muted-ink">
+                          4 subjects &amp; predicted UTME score
+                        </p>
+                      </div>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">
+                        <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+                      </span>
+                    </button>
+                  )}
+                  {examFlags.waec && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic("tap", profile.haptics_enabled);
+                        router.push("/ssce-mock?body=WAEC");
+                      }}
+                      data-squircle className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
+                    >
+                      <div className="min-w-0">
+                        <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
+                          A1 - F9 · WAEC
+                        </span>
+                        <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
+                          WAEC (WASSCE) Simulator
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-muted-ink">
+                          Objective (A-E) + Theory marking scheme
+                        </p>
+                      </div>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">
+                        <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+                      </span>
+                    </button>
+                  )}
+                  {examFlags.neco && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic("tap", profile.haptics_enabled);
+                        router.push("/ssce-mock?body=NECO");
+                      }}
+                      data-squircle className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
+                    >
+                      <div className="min-w-0">
+                        <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
+                          A1 - F9 · NECO
+                        </span>
+                        <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
+                          NECO (SSCE) Simulator
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-muted-ink">
+                          Objective (A-E) + Theory marking scheme
+                        </p>
+                      </div>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">
+                        <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+                      </span>
+                    </button>
+                  )}
                 </div>
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
-                </span>
-              </button>
-            )}
+              );
+            })()}
 
             {/* Swipeable 4-Card Smoked-Glass Hero Carousel */}
             <HomeHeroCarousel

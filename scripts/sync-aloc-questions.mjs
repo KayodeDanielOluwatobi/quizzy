@@ -206,6 +206,7 @@ async function main() {
   const limit = Math.max(1, Math.min(15, Number(parseArg("limit", "15")) || 15));
   const pages = Math.max(1, Math.min(10, Number(parseArg("pages", "1")) || 1));
   const delayMs = Math.max(0, Number(parseArg("delay", "2200")) || 2200);
+  const mirrorSections = process.argv.includes("--mirror-sections");
 
   const bodies = bodiesArg
     .split(",")
@@ -297,6 +298,76 @@ async function main() {
   console.log(
     `SUMMARY fetched=${totalFetched} upserted=${totalUpserted} skipped=${totalSkipped} errors=${totalErrors}`
   );
+
+  if (mirrorSections) {
+    const bodyValues = bodies.map((b) => BODY_MAP[b]).filter(Boolean);
+    for (const examBody of bodyValues) {
+      const { data: eqRows, error: eqErr } = await supabase
+        .from("exam_questions")
+        .select("external_id, subject_code, stem, options, correct_index, explanation")
+        .eq("exam_body", examBody)
+        .limit(1000);
+      if (eqErr) {
+        console.log(`[MIRROR_ERR] ${examBody}: ${eqErr.message}`);
+        continue;
+      }
+      const grouped = new Map();
+      for (const row of eqRows || []) {
+        const opts = Array.isArray(row.options) ? row.options.map((o) => String(o)) : [];
+        const corrIdx = Number(row.correct_index);
+        if (opts.length < 2 || !Number.isFinite(corrIdx) || corrIdx < 0 || corrIdx >= opts.length) {
+          continue;
+        }
+        const sub = String(row.subject_code || "").toUpperCase();
+        const list = grouped.get(sub) || [];
+        list.push({
+          id: row.external_id,
+          type: "mcq",
+          question: String(row.stem || ""),
+          options: opts,
+          correct: opts[corrIdx],
+          ...(row.explanation ? { explanation: String(row.explanation) } : {}),
+        });
+        grouped.set(sub, list);
+      }
+
+      let mirroredCount = 0;
+      for (const [sub, questions] of grouped.entries()) {
+        if (questions.length === 0) continue;
+        const courseCode = `${examBody} ${sub}`;
+        const sectionTitle = `${examBody} Past Questions`;
+        const { data: existing } = await supabase
+          .from("course_sections")
+          .select("id")
+          .eq("course_code", courseCode)
+          .eq("section_title", sectionTitle)
+          .limit(1)
+          .maybeSingle();
+
+        if (existing?.id) {
+          const { error: updErr } = await supabase
+            .from("course_sections")
+            .update({ questions })
+            .eq("id", existing.id);
+          if (updErr) {
+            console.log(`[MIRROR_UPD_ERR] ${courseCode}: ${updErr.message}`);
+          } else {
+            mirroredCount += 1;
+          }
+        } else {
+          const { error: insErr } = await supabase
+            .from("course_sections")
+            .insert({ course_code: courseCode, section_title: sectionTitle, questions });
+          if (insErr) {
+            console.log(`[MIRROR_INS_ERR] ${courseCode}: ${insErr.message}`);
+          } else {
+            mirroredCount += 1;
+          }
+        }
+      }
+      console.log(`[MIRROR_OK] ${examBody}: ${mirroredCount} course_sections updated`);
+    }
+  }
 }
 
 main().catch((err) => {
