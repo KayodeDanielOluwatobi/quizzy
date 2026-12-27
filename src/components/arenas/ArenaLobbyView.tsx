@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -326,6 +327,12 @@ export function ArenaLobbyView({
   const featuredWatchers = featuredLiveRoom
     ? watcherCounts[featuredLiveRoom.id] || 0
     : 0;
+
+  const liveOgaCount = rooms.filter((r) => Boolean(r.activeOga)).length;
+  const liveRaceCount = rooms.filter((r) => Boolean(r.activeRace)).length;
+  const liveWrCount = rooms.filter((r) => Boolean(r.activeWordRush)).length;
+  const ogaRoomCount = rooms.filter((r) => r.mode !== "type").length;
+  const raceRoomCount = rooms.filter((r) => r.mode !== "mcq").length;
 
   const filteredChatRooms = rooms.filter((r) => {
     if (chatFilter === "all") return true;
@@ -750,7 +757,7 @@ export function ArenaLobbyView({
           {topThree.length > 0 && (
             <section
               data-squircle
-              className="overflow-hidden rounded-[24px] border border-hairline bg-surface-raised p-4 pb-0"
+              className="overflow-hidden rounded-[24px] border border-hairline bg-surface-raised p-4"
             >
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-extrabold text-ink">
@@ -783,7 +790,7 @@ export function ArenaLobbyView({
                       {shortHandle(slot.entry.handle)}
                     </span>
                     <div
-                      className={`flex w-full flex-col items-center justify-center rounded-t-[14px] px-1 ${slot.barClass}`}
+                      className={`flex w-full flex-col items-center justify-center rounded-[16px] px-1 ${slot.barClass}`}
                     >
                       <span className="font-display text-lg leading-none font-extrabold tabular-nums">
                         {slot.rank}
@@ -841,13 +848,50 @@ export function ArenaLobbyView({
             </div>
           )}
 
-          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+          <div className="grid grid-cols-2 gap-2.5">
             {(
               [
-                { id: "all", label: "All" },
-                { id: "oga", label: "Oga Pass Oga" },
-                { id: "race", label: "Speed Race" },
-                { id: "word_rush", label: "Word Rush" },
+                {
+                  id: "all",
+                  label: "All games",
+                  sub: `${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`,
+                  icon: "🎮",
+                  bg: "#14130F",
+                  fg: "#FFFFFF",
+                },
+                {
+                  id: "oga",
+                  label: "Oga Pass Oga",
+                  sub:
+                    liveOgaCount > 0
+                      ? `${liveOgaCount} live now`
+                      : `${ogaRoomCount} ${ogaRoomCount === 1 ? "room" : "rooms"}`,
+                  icon: "🪜",
+                  bg: "#E8202E",
+                  fg: "#FFFFFF",
+                },
+                {
+                  id: "race",
+                  label: "Speed Race",
+                  sub:
+                    liveRaceCount > 0
+                      ? `${liveRaceCount} live now`
+                      : `${raceRoomCount} ${raceRoomCount === 1 ? "room" : "rooms"}`,
+                  icon: "⚡",
+                  bg: "#00C2FF",
+                  fg: "#14130F",
+                },
+                {
+                  id: "word_rush",
+                  label: "Word Rush",
+                  sub:
+                    liveWrCount > 0
+                      ? `${liveWrCount} live now`
+                      : `${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`,
+                  icon: "🔤",
+                  bg: "#FFC83D",
+                  fg: "#14130F",
+                },
               ] as const
             ).map((f) => {
               const active = chatFilter === f.id;
@@ -856,14 +900,26 @@ export function ArenaLobbyView({
                   key={f.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setChatFilter(f.id)}
-                  className={`min-h-9 shrink-0 rounded-full border px-3.5 text-xs font-bold transition-colors ${
-                    active
-                      ? "border-ink bg-ink text-paper"
-                      : "border-hairline bg-surface-raised text-ink"
+                  onClick={() => {
+                    triggerHaptic("tap", haptics);
+                    setChatFilter(f.id);
+                  }}
+                  style={{ backgroundColor: f.bg, color: f.fg }}
+                  className={`flex min-h-[58px] items-center gap-2.5 rounded-[18px] px-3.5 py-2.5 text-left shadow-sm transition-transform active:scale-[0.97] ${
+                    active ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "opacity-92 hover:opacity-100"
                   }`}
                 >
-                  {f.label}
+                  <span aria-hidden="true" className="shrink-0 text-xl leading-none">
+                    {f.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-display text-[13px] leading-tight font-extrabold">
+                      {f.label}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10.5px] leading-none font-semibold opacity-85">
+                      {f.sub}
+                    </span>
+                  </span>
                 </button>
               );
             })}
@@ -960,230 +1016,236 @@ export function ArenaLobbyView({
         </div>
       )}
 
-      <AnimatePresence>
-        {pickerMode && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setPickerMode(null)}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
-          >
-            <motion.div
-              initial={reduceMotion ? false : { y: 40, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={reduceMotion ? undefined : { y: 40, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              data-squircle
-              className="max-h-[82dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-[24px] border border-hairline bg-paper p-4 shadow-xl"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-extrabold text-ink">
-                  {pickerMode === "oga"
-                    ? "Pick a room · Oga Pass Oga"
-                    : pickerMode === "word_rush"
-                      ? "Pick a room · Word Rush"
-                      : "Pick a room · Speed Race"}
-                </h2>
-                <button
-                  type="button"
+      {typeof document !== "undefined" &&
+        createPortal(
+          <>
+            <AnimatePresence>
+              {pickerMode && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
                   onClick={() => setPickerMode(null)}
-                  aria-label="Close room picker"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
+                  className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 px-3 pt-3 pb-[92px] sm:items-center sm:pb-4"
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} size={16} />
-                </button>
-              </div>
-
-              {pickerCategories.length > 2 && (
-                <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
-                  {pickerCategories.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setPickerCat(cat)}
-                      className={`min-h-8 shrink-0 rounded-full border px-3 text-[11px] font-bold ${
-                        activePickerCat === cat
-                          ? "border-ink bg-ink text-paper"
-                          : "border-hairline bg-surface-raised text-ink"
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <ul className="space-y-2">
-                {pickerRooms.map((room) => {
-                  const badge = ROOM_BADGES[room.slug] || {
-                    short: room.category.slice(0, 3).toUpperCase(),
-                    bg: "#1C1B19",
-                  };
-                  const live = isRoomLive(room);
-                  return (
-                    <li key={room.id}>
+                  <motion.div
+                    initial={reduceMotion ? false : { y: 40, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={reduceMotion ? undefined : { y: 40, opacity: 0 }}
+                    onClick={(e) => e.stopPropagation()}
+                    data-squircle
+                    className="max-h-[76dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-[24px] border border-hairline bg-paper p-4 shadow-xl"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="font-display text-lg font-extrabold text-ink">
+                        {pickerMode === "oga"
+                          ? "Pick a room · Oga Pass Oga"
+                          : pickerMode === "word_rush"
+                            ? "Pick a room · Word Rush"
+                            : "Pick a room · Speed Race"}
+                      </h2>
                       <button
                         type="button"
-                        onClick={() => navigateToRoom(pickerMode, room.slug)}
-                        className="flex w-full items-center gap-3 rounded-[16px] border border-hairline bg-surface-raised p-3 text-left transition-colors hover:border-ink/25 active:scale-[0.98]"
+                        onClick={() => setPickerMode(null)}
+                        aria-label="Close room picker"
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
                       >
-                        <span
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-[11px] font-extrabold text-white"
-                          style={{ backgroundColor: badge.bg }}
-                        >
-                          {badge.short}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5">
-                            <span className="truncate font-display text-sm font-extrabold text-ink">
-                              {room.name}
-                            </span>
-                            {live && (
-                              <span className="rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-extrabold text-on-accent">
-                                LIVE
-                              </span>
-                            )}
-                            {room.is_pro_only && (
-                              <span className="rounded bg-ink px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
-                                PRO
-                              </span>
-                            )}
-                          </span>
-                          <span className="block truncate text-[11px] text-muted-ink">
-                            {room.description}
-                          </span>
-                        </span>
-                        <HugeiconsIcon
-                          icon={ArrowRight01Icon}
-                          size={16}
-                          className="shrink-0 text-muted-ink"
-                        />
+                        <HugeiconsIcon icon={Cancel01Icon} size={16} />
                       </button>
-                    </li>
-                  );
-                })}
-              </ul>
+                    </div>
 
-              <Link
-                href="/support"
-                className="flex min-h-10 w-full items-center justify-center rounded-full border border-hairline bg-surface text-xs font-bold text-ink"
-              >
-                Request a room
-              </Link>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                    {pickerCategories.length > 2 && (
+                      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+                        {pickerCategories.map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setPickerCat(cat)}
+                            className={`min-h-8 shrink-0 rounded-full border px-3 text-[11px] font-bold ${
+                              activePickerCat === cat
+                                ? "border-ink bg-ink text-paper"
+                                : "border-hairline bg-surface-raised text-ink"
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
-      <AnimatePresence>
-        {howToMode && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setHowToMode(null)}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
-          >
-            <motion.div
-              initial={reduceMotion ? false : { y: 30, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={reduceMotion ? undefined : { y: 30, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              data-squircle
-              className="w-full max-w-md space-y-3 rounded-[24px] border border-hairline bg-paper p-5 shadow-xl"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-extrabold text-ink">
-                  {GAME_HOW_TO[howToMode].title}
-                </h2>
-                <button
-                  type="button"
+                    <ul className="space-y-2">
+                      {pickerRooms.map((room) => {
+                        const badge = ROOM_BADGES[room.slug] || {
+                          short: room.category.slice(0, 3).toUpperCase(),
+                          bg: "#1C1B19",
+                        };
+                        const live = isRoomLive(room);
+                        return (
+                          <li key={room.id}>
+                            <button
+                              type="button"
+                              onClick={() => navigateToRoom(pickerMode, room.slug)}
+                              className="flex w-full items-center gap-3 rounded-[16px] border border-hairline bg-surface-raised p-3 text-left transition-colors hover:border-ink/25 active:scale-[0.98]"
+                            >
+                              <span
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-[11px] font-extrabold text-white"
+                                style={{ backgroundColor: badge.bg }}
+                              >
+                                {badge.short}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-center gap-1.5">
+                                  <span className="truncate font-display text-sm font-extrabold text-ink">
+                                    {room.name}
+                                  </span>
+                                  {live && (
+                                    <span className="rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-extrabold text-on-accent">
+                                      LIVE
+                                    </span>
+                                  )}
+                                  {room.is_pro_only && (
+                                    <span className="rounded bg-ink px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
+                                      PRO
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="block truncate text-[11px] text-muted-ink">
+                                  {room.description}
+                                </span>
+                              </span>
+                              <HugeiconsIcon
+                                icon={ArrowRight01Icon}
+                                size={16}
+                                className="shrink-0 text-muted-ink"
+                              />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    <Link
+                      href="/support"
+                      className="flex min-h-10 w-full items-center justify-center rounded-full border border-hairline bg-surface text-xs font-bold text-ink"
+                    >
+                      Request a room
+                    </Link>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {howToMode && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
                   onClick={() => setHowToMode(null)}
-                  aria-label="Close"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
+                  className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 px-3 pt-3 pb-[92px] sm:items-center sm:pb-4"
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} size={16} />
-                </button>
-              </div>
-              <ul className="space-y-2 text-xs leading-relaxed text-muted-ink">
-                {GAME_HOW_TO[howToMode].points.map((pt, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[10px] font-extrabold text-ink">
-                      {i + 1}
-                    </span>
-                    <span className="font-semibold text-ink/90">{pt}</span>
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                onClick={() => {
-                  const m = howToMode;
-                  setHowToMode(null);
-                  setPickerMode(m);
-                }}
-                className="min-h-11 w-full rounded-full bg-accent text-xs font-extrabold text-on-accent"
-              >
-                Pick a room &amp; play
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {leadersOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setLeadersOpen(false)}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
-          >
-            <motion.div
-              initial={reduceMotion ? false : { y: 30, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={reduceMotion ? undefined : { y: 30, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              data-squircle
-              className="max-h-[75dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-[24px] border border-hairline bg-paper p-5 shadow-xl"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-extrabold text-ink">
-                  This week&apos;s Ogas
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setLeadersOpen(false)}
-                  aria-label="Close leaderboard"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
-                >
-                  <HugeiconsIcon icon={Cancel01Icon} size={16} />
-                </button>
-              </div>
-              <ul className="divide-y divide-hairline">
-                {weeklyLeaders.map((l, i) => (
-                  <li
-                    key={l.user_id}
-                    className="flex items-center justify-between py-2.5 text-sm"
+                  <motion.div
+                    initial={reduceMotion ? false : { y: 30, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={reduceMotion ? undefined : { y: 30, opacity: 0 }}
+                    onClick={(e) => e.stopPropagation()}
+                    data-squircle
+                    className="w-full max-w-md space-y-3 rounded-[24px] border border-hairline bg-paper p-5 shadow-xl"
                   >
-                    <span className="flex items-center gap-2.5">
-                      <span className="w-5 font-display text-xs font-extrabold text-muted-ink tabular-nums">
-                        #{i + 1}
-                      </span>
-                      <span className="font-bold text-ink">{l.handle}</span>
-                    </span>
-                    <span className="font-display text-xs font-extrabold text-accent tabular-nums">
-                      {l.points} pts
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </motion.div>
-          </motion.div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="font-display text-lg font-extrabold text-ink">
+                        {GAME_HOW_TO[howToMode].title}
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setHowToMode(null)}
+                        aria-label="Close"
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
+                      >
+                        <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                      </button>
+                    </div>
+                    <ul className="space-y-2 text-xs leading-relaxed text-muted-ink">
+                      {GAME_HOW_TO[howToMode].points.map((pt, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[10px] font-extrabold text-ink">
+                            {i + 1}
+                          </span>
+                          <span className="font-semibold text-ink/90">{pt}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const m = howToMode;
+                        setHowToMode(null);
+                        setPickerMode(m);
+                      }}
+                      className="min-h-11 w-full rounded-full bg-accent text-xs font-extrabold text-on-accent"
+                    >
+                      Pick a room &amp; play
+                    </button>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {leadersOpen && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setLeadersOpen(false)}
+                  className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 px-3 pt-3 pb-[92px] sm:items-center sm:pb-4"
+                >
+                  <motion.div
+                    initial={reduceMotion ? false : { y: 30, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={reduceMotion ? undefined : { y: 30, opacity: 0 }}
+                    onClick={(e) => e.stopPropagation()}
+                    data-squircle
+                    className="max-h-[72dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-[24px] border border-hairline bg-paper p-5 shadow-xl"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="font-display text-lg font-extrabold text-ink">
+                        This week&apos;s Ogas
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setLeadersOpen(false)}
+                        aria-label="Close leaderboard"
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
+                      >
+                        <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                      </button>
+                    </div>
+                    <ul className="divide-y divide-hairline">
+                      {weeklyLeaders.map((l, i) => (
+                        <li
+                          key={l.user_id}
+                          className="flex items-center justify-between py-2.5 text-sm"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <span className="w-5 font-display text-xs font-extrabold text-muted-ink tabular-nums">
+                              #{i + 1}
+                            </span>
+                            <span className="font-bold text-ink">{l.handle}</span>
+                          </span>
+                          <span className="font-display text-xs font-extrabold text-accent tabular-nums">
+                            {l.points} pts
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </>,
+          document.body
         )}
-      </AnimatePresence>
 
       <HandleSheet
         open={sheetOpen}

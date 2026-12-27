@@ -424,10 +424,22 @@ export default function OgaPassOgaPage() {
     return [...prev.slice(-59), { ...incoming, clientKey: incoming.clientKey ?? incoming.id }];
   }, []);
 
+  useEffect(() => {
+    if (!room?.id || !user?.id) return;
+    const roomId = room.id;
+    const id = window.setTimeout(() => {
+      void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
+    }, 350);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [room?.id, user?.id, messages.length]);
+
   // Delta-only Realtime subscriptions: zero full-state HTTP reloads on game actions
   useEffect(() => {
     if (!room?.id || !user?.id) return;
-    void supabase.rpc("arena_mark_room_read", { p_room_id: room.id });
+    const roomId = room.id;
+    void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
     const channel = supabase
       .channel(`oga:${room.id}`, { config: { presence: { key: user.id } } })
       .on("broadcast", { event: "oga_fast_chat" }, ({ payload }) => {

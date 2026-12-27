@@ -360,10 +360,22 @@ export default function ArenaRoomPage() {
     []
   );
 
+  useEffect(() => {
+    if (!room?.id || !userId) return;
+    const roomId = room.id;
+    const id = window.setTimeout(() => {
+      void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
+    }, 350);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [room?.id, userId, messages.length]);
+
   // Realtime: broadcast, INSERT, UPDATE (reactions), scores, and presence
   useEffect(() => {
     if (!room?.id || !userId) return;
-    void supabase.rpc("arena_mark_room_read", { p_room_id: room.id });
+    const roomId = room.id;
+    void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
 
     const channel = supabase
       .channel(`arena:${room.id}`, {

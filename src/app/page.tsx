@@ -852,7 +852,7 @@ export default function HomePage() {
       />
 
       {/* Main Content */}
-      <main className="relative z-10 mx-auto w-full max-w-md flex-1 px-5 pt-6 pb-36">
+      <main className="relative mx-auto w-full max-w-md flex-1 px-5 pt-6 pb-36">
         {/* Top Greeting Header (hidden on Profile & Arena tabs which have their own headers) */}
         {tab !== "profile" && tab !== "arena" && (
           <header className="mb-6 flex items-center justify-between gap-3">

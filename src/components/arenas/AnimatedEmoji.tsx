@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 
 const KNOWN_NOTO_CODES: Record<string, string> = {
@@ -26,15 +26,28 @@ function toNotoCodepoint(emoji: string): string {
 export function AnimatedEmoji({
   emoji,
   size = 22,
+  animateOnceMs = 3200,
   className = "",
 }: {
   emoji: string;
   size?: number;
+  animateOnceMs?: number;
   className?: string;
 }) {
   const reduceMotion = useReducedMotion();
   const [failedEmoji, setFailedEmoji] = useState<string | null>(null);
+  const [settledKey, setSettledKey] = useState<string | null>(null);
   const code = toNotoCodepoint(emoji);
+  const currentKey = `${emoji}:${code}`;
+
+  useEffect(() => {
+    if (reduceMotion || !code || animateOnceMs <= 0) return;
+    const t = window.setTimeout(() => {
+      setSettledKey(currentKey);
+    }, animateOnceMs);
+    return () => window.clearTimeout(t);
+  }, [animateOnceMs, code, currentKey, reduceMotion]);
+
   const showFallback = Boolean(reduceMotion) || !code || failedEmoji === emoji;
 
   if (showFallback) {
@@ -49,10 +62,12 @@ export function AnimatedEmoji({
     );
   }
 
+  const ext = animateOnceMs > 0 && settledKey === currentKey ? "png" : "webp";
+
   return (
     /* eslint-disable-next-line @next/next/no-img-element */
     <img
-      src={`https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.webp`}
+      src={`https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.${ext}`}
       alt={emoji}
       width={size}
       height={size}

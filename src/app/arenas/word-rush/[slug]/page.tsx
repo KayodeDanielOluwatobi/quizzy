@@ -218,6 +218,17 @@ export default function WordRushPage() {
 
   useEffect(() => {
     if (!room?.id || !userId) return;
+    const roomId = room.id;
+    const id = window.setTimeout(() => {
+      void supabase.rpc("arena_mark_room_read", { p_room_id: roomId });
+    }, 350);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [room?.id, userId, messages.length]);
+
+  useEffect(() => {
+    if (!room?.id || !userId) return;
     const ch = supabase
       .channel(`wr:${room.id}`)
       .on(
