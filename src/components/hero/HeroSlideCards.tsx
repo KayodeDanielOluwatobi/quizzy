@@ -316,7 +316,7 @@ function GlassCardShell({
       }}
       onTouchEnd={() => dotGridRef.current?.leave()}
       onTouchCancel={() => dotGridRef.current?.leave()}
-      className="relative isolate flex h-full min-h-[192px] w-full flex-col justify-between overflow-hidden rounded-[30px] px-4 py-3.5 text-white [transform:translateZ(0)]"
+      className="relative isolate flex h-full min-h-[164px] w-full flex-col justify-between overflow-hidden rounded-[30px] px-4 py-3 text-white [transform:translateZ(0)]"
       style={{
         background: "#000000",
         clipPath: clipPathD ? `path('${clipPathD}')` : undefined,

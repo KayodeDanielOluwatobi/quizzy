@@ -40,6 +40,7 @@ export default function SettingsPage() {
     updateProfile,
     applyAccentPreview,
     applyThemePreview,
+    resolvedTheme,
   } = useAuth();
 
   const isIos = useSyncExternalStore(subscribeNoop, getIsIos, () => false);
@@ -226,6 +227,13 @@ export default function SettingsPage() {
                   const active =
                     profile.accent_color.toLowerCase() ===
                     swatch.hex.toLowerCase();
+                  const isDark = resolvedTheme === "dark";
+                  const fillHex =
+                    isDark && swatch.darkHex ? swatch.darkHex : swatch.hex;
+                  const tickColor =
+                    isDark && swatch.darkOnAccent
+                      ? swatch.darkOnAccent
+                      : swatch.onAccent;
                   return (
                     <button
                       key={swatch.id}
@@ -236,18 +244,18 @@ export default function SettingsPage() {
                         updateProfile({ accent_color: swatch.hex });
                       }}
                       aria-label={`Set accent color to ${swatch.name}`}
-                      className={`flex h-9 w-9 items-center justify-center rounded-full transition-transform active:scale-90 ${
+                      className={`flex h-9 w-9 items-center justify-center rounded-full border border-ink/15 transition-transform active:scale-90 ${
                         active
                           ? "ring-2 ring-ink ring-offset-2 ring-offset-surface-raised"
                           : ""
                       }`}
-                      style={{ backgroundColor: swatch.hex }}
+                      style={{ backgroundColor: fillHex }}
                     >
                       {active && (
                         <HugeiconsIcon
                           icon={Tick02Icon}
                           size={15}
-                          style={{ color: swatch.onAccent }}
+                          style={{ color: tickColor }}
                         />
                       )}
                     </button>
@@ -259,22 +267,25 @@ export default function SettingsPage() {
 
           {/* Card 2: Feedback and feel */}
           <section data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
-            <div className="flex items-center justify-between gap-3 p-4">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={profile.pidgin_mode}
+              aria-label="Toggle Pidgin mode"
+              onClick={() => {
+                triggerHaptic("tap", profile.haptics_enabled);
+                updateProfile({ pidgin_mode: !profile.pidgin_mode });
+              }}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-chip/40 active:bg-chip/60"
+            >
               <div>
                 <p className="text-sm font-bold text-ink">Pidgin mode</p>
                 <p className="text-xs text-muted-ink">
                   Feedback with a little naija flavor
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={profile.pidgin_mode}
-                aria-label="Toggle Pidgin mode"
-                onClick={() => {
-                  triggerHaptic("tap", profile.haptics_enabled);
-                  updateProfile({ pidgin_mode: !profile.pidgin_mode });
-                }}
+              <span
+                aria-hidden="true"
                 className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors ${
                   profile.pidgin_mode
                     ? "border-transparent bg-accent"
@@ -288,29 +299,32 @@ export default function SettingsPage() {
                       : "left-[3px] bg-white"
                   }`}
                 />
-              </button>
-            </div>
+              </span>
+            </button>
 
             {!isIos && (
-              <div className="flex items-center justify-between gap-3 p-4">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={profile.haptics_enabled}
+                aria-label="Toggle haptics"
+                onClick={() => {
+                  const nextVal = !profile.haptics_enabled;
+                  if (nextVal) {
+                    triggerHaptic("correct", true);
+                  }
+                  updateProfile({ haptics_enabled: nextVal });
+                }}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-chip/40 active:bg-chip/60"
+              >
                 <div>
                   <p className="text-sm font-bold text-ink">Haptics</p>
                   <p className="text-xs text-muted-ink">
                     Subtle vibration on answers (Android)
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={profile.haptics_enabled}
-                  aria-label="Toggle haptics"
-                  onClick={() => {
-                    const nextVal = !profile.haptics_enabled;
-                    if (nextVal) {
-                      triggerHaptic("correct", true);
-                    }
-                    updateProfile({ haptics_enabled: nextVal });
-                  }}
+                <span
+                  aria-hidden="true"
                   className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors ${
                     profile.haptics_enabled
                       ? "border-transparent bg-accent"
@@ -324,8 +338,8 @@ export default function SettingsPage() {
                         : "left-[3px] bg-white"
                     }`}
                   />
-                </button>
-              </div>
+                </span>
+              </button>
             )}
 
             <Link
@@ -336,7 +350,7 @@ export default function SettingsPage() {
               <div>
                 <p className="text-sm font-bold text-ink">Notifications</p>
                 <p className="text-xs text-muted-ink">
-                  Streaks, exams, classes, quiet hours
+                  Streaks, exams, classes &amp; reminders
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -363,7 +377,14 @@ export default function SettingsPage() {
               </div>
             </Link>
 
-            <div className="flex items-center justify-between gap-3 p-4">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={analyticsEnabled}
+              aria-label="Toggle anonymous usage analytics"
+              onClick={handleToggleAnalytics}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-chip/40 active:bg-chip/60"
+            >
               <div>
                 <p className="text-sm font-bold text-ink">
                   Help improve Sability
@@ -372,12 +393,8 @@ export default function SettingsPage() {
                   Anonymous usage stats (never names, emails, or answers)
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={analyticsEnabled}
-                aria-label="Toggle anonymous usage analytics"
-                onClick={handleToggleAnalytics}
+              <span
+                aria-hidden="true"
                 className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors ${
                   analyticsEnabled
                     ? "border-transparent bg-accent"
@@ -391,8 +408,8 @@ export default function SettingsPage() {
                       : "left-[3px] bg-white"
                   }`}
                 />
-              </button>
-            </div>
+              </span>
+            </button>
           </section>
 
           {/* Card 3: Legal & Support */}

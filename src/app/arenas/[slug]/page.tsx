@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
@@ -12,6 +13,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
 import { ChatFeed } from "@/components/arenas/ChatFeed";
+import { EdgeTimerRing } from "@/components/arenas/EdgeTimerRing";
 import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
 import { Leaderboard } from "@/components/arenas/Leaderboard";
@@ -44,6 +46,7 @@ export default function ArenaRoomPage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug || "");
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
   const { user, session, profile, loading, refreshProfile } = useAuth();
   const userId = user?.id ?? null;
 
@@ -69,7 +72,6 @@ export default function ArenaRoomPage() {
   const [muteBusy, setMuteBusy] = useState(false);
   const [startingRound, setStartingRound] = useState(false);
   const [wallpaper, setWallpaper] = useState<ArenaWallpaper>("doodle");
-  const [wallpaperMenuOpen, setWallpaperMenuOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<ArenaReplyRef | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
@@ -127,9 +129,11 @@ export default function ArenaRoomPage() {
     return () => window.clearTimeout(t);
   }, []);
 
-  const pickWallpaper = (next: ArenaWallpaper) => {
+  const cycleWallpaper = () => {
+    const idx = ARENA_WALLPAPERS.findIndex((wp) => wp.id === wallpaper);
+    const next = ARENA_WALLPAPERS[(idx + 1) % ARENA_WALLPAPERS.length].id;
     setWallpaper(next);
-    setWallpaperMenuOpen(false);
+    triggerHaptic("tap", haptics);
     try {
       localStorage.setItem(WALLPAPER_STORAGE_KEY, next);
     } catch {
@@ -359,6 +363,7 @@ export default function ArenaRoomPage() {
   // Realtime: broadcast, INSERT, UPDATE (reactions), scores, and presence
   useEffect(() => {
     if (!room?.id || !userId) return;
+    void supabase.rpc("arena_mark_room_read", { p_room_id: room.id });
 
     const channel = supabase
       .channel(`arena:${room.id}`, {
@@ -801,6 +806,14 @@ export default function ArenaRoomPage() {
   const submitGuess = async (text: string, retryTempId?: string) => {
     const cleaned = text.trim();
     if (!cleaned || !userId) return;
+    if (!retryTempId && /^\/start(\s|$)/i.test(cleaned)) {
+      setInput("");
+      setReplyTarget(null);
+      setEmojiOpen(false);
+      clearTyping();
+      void handleStartRound();
+      return;
+    }
     clearTyping();
     triggerHaptic("tap", haptics);
     setErrorMsg(null);
@@ -1026,6 +1039,9 @@ export default function ArenaRoomPage() {
       ? Math.max(0, Math.min(100, (activeMsLeft / roundDurationMs) * 100))
       : 0;
   const isUrgent = secondsLeft != null && secondsLeft <= 5;
+  const isAmber = secondsLeft != null && secondsLeft <= 10 && !isUrgent;
+  const activeWallpaperLabel =
+    ARENA_WALLPAPERS.find((wp) => wp.id === wallpaper)?.label || "Wallpaper";
 
   return (
     <div
@@ -1036,6 +1052,12 @@ export default function ArenaRoomPage() {
       }
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
     >
+      <EdgeTimerRing
+        active={Boolean(round && secondsLeft != null)}
+        progressPct={progressPct}
+        secondsLeft={secondsLeft}
+        hapticsEnabled={haptics}
+      />
       <header className="relative z-20 w-full shrink-0 border-b border-hairline bg-paper px-2 py-1.5 pt-[max(0.4rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-1.5">
           <button
@@ -1099,9 +1121,9 @@ export default function ArenaRoomPage() {
 
           <button
             type="button"
-            onClick={() => setWallpaperMenuOpen((v) => !v)}
-            aria-label="Choose wallpaper"
-            title="Chat wallpaper"
+            onClick={cycleWallpaper}
+            aria-label="Switch wallpaper"
+            title={`Wallpaper: ${activeWallpaperLabel} (tap to switch)`}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-colors active:scale-95"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -1128,29 +1150,10 @@ export default function ArenaRoomPage() {
             ) : null}
           </button>
         </div>
-
-        {wallpaperMenuOpen && (
-          <div className="mt-2 flex items-center justify-between gap-1.5 rounded-2xl border border-hairline bg-surface-raised p-1.5 shadow-sm">
-            {ARENA_WALLPAPERS.map((wp) => (
-              <button
-                key={wp.id}
-                type="button"
-                onClick={() => pickWallpaper(wp.id)}
-                className={`flex-1 rounded-xl py-1.5 text-[11px] font-extrabold transition-colors ${
-                  wallpaper === wp.id
-                    ? "bg-accent text-on-accent"
-                    : "text-muted-ink hover:bg-chip hover:text-ink"
-                }`}
-              >
-                {wp.label}
-              </button>
-            ))}
-          </div>
-        )}
       </header>
 
-      {/* Slim live round countdown bar OR paused Start banner */}
-      {round && secondsLeft != null ? (
+      {/* Slim live round countdown bar */}
+      {round && secondsLeft != null && (
         <div className="w-full shrink-0 border-b border-hairline bg-surface px-3 py-1">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="text-muted-ink">
@@ -1175,20 +1178,6 @@ export default function ArenaRoomPage() {
               style={{ width: `${progressPct}%` }}
             />
           </div>
-        </div>
-      ) : (
-        <div className="flex w-full shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-3 py-2">
-          <span className="text-[11.5px] font-bold text-muted-ink">
-            No live question right now. Chat freely or start a round.
-          </span>
-          <button
-            type="button"
-            disabled={startingRound}
-            onClick={() => void handleStartRound()}
-            className="accent-transition shrink-0 rounded-full bg-accent px-3.5 py-1.5 text-xs font-extrabold text-on-accent active:scale-95 disabled:opacity-50"
-          >
-            {startingRound ? "Starting..." : "Start Speed Race"}
-          </button>
         </div>
       )}
 
@@ -1272,6 +1261,33 @@ export default function ArenaRoomPage() {
           </p>
         )}
 
+        {view === "chat" && round && secondsLeft != null && (
+          <div className="mb-1.5 flex items-center justify-between">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold tabular-nums ${
+                isUrgent
+                  ? `bg-danger text-white ${reduceMotion ? "" : "animate-pulse"}`
+                  : isAmber
+                    ? "bg-amber-500 text-[#14130F]"
+                    : "bg-accent text-on-accent"
+              }`}
+            >
+              {secondsLeft}s left
+            </span>
+          </div>
+        )}
+
+        {view === "chat" && !round && !needsHandle && (
+          <button
+            type="button"
+            disabled={startingRound}
+            onClick={() => void handleStartRound()}
+            className="accent-transition mb-2 min-h-[56px] w-full rounded-full bg-accent text-sm font-extrabold text-on-accent shadow-sm active:scale-[0.98] disabled:opacity-50"
+          >
+            {startingRound ? "Starting Speed Race..." : "Start Speed Race"}
+          </button>
+        )}
+
         <EmojiPickerSheet
           open={emojiOpen}
           onPick={(emoji) => {
@@ -1351,7 +1367,7 @@ export default function ArenaRoomPage() {
               }}
               onBlur={clearTyping}
               aria-label="Your answer or message"
-              placeholder={round ? "Type your answer..." : "Chat or rant to the bot..."}
+              placeholder={round ? "Type your answer..." : "Chat, rant, or type /start..."}
               maxLength={140}
               autoComplete="off"
               enterKeyHint="send"

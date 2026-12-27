@@ -24,9 +24,6 @@ interface PrefState {
   exams_enabled: boolean;
   weak_topic_enabled: boolean;
   marketing_enabled: boolean;
-  quiet_hours_start: string;
-  quiet_hours_end: string;
-  daily_cap: number;
   timezone: string;
 }
 
@@ -38,9 +35,6 @@ const DEFAULT_PREFS: PrefState = {
   exams_enabled: true,
   weak_topic_enabled: true,
   marketing_enabled: false,
-  quiet_hours_start: "22:00",
-  quiet_hours_end: "07:00",
-  daily_cap: 2,
   timezone: "Africa/Lagos",
 };
 
@@ -58,19 +52,22 @@ function ToggleRow({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 p-4">
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+      className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-chip/40 active:bg-chip/60 disabled:cursor-not-allowed disabled:opacity-45"
+    >
       <div className="min-w-0">
         <p className="text-sm font-bold text-ink">{label}</p>
         <p className="text-xs text-muted-ink">{description}</p>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        disabled={disabled}
-        onClick={onToggle}
-        className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-45 ${
+      <span
+        aria-hidden="true"
+        className={`accent-transition relative h-7 w-12 shrink-0 rounded-full border transition-colors ${
           checked
             ? "border-transparent bg-accent"
             : "border-hairline bg-chip"
@@ -81,8 +78,8 @@ function ToggleRow({
             checked ? "left-[23px] bg-on-accent" : "left-[3px] bg-white"
           }`}
         />
-      </button>
-    </div>
+      </span>
+    </button>
   );
 }
 
@@ -125,7 +122,7 @@ export default function NotificationPreferencesPage() {
     supabase
       .from("notification_preferences")
       .select(
-        "enabled, classes_enabled, assignments_enabled, streak_enabled, exams_enabled, weak_topic_enabled, marketing_enabled, quiet_hours_start, quiet_hours_end, daily_cap, timezone"
+        "enabled, classes_enabled, assignments_enabled, streak_enabled, exams_enabled, weak_topic_enabled, marketing_enabled, timezone"
       )
       .eq("user_id", user.id)
       .maybeSingle()
@@ -141,9 +138,6 @@ export default function NotificationPreferencesPage() {
             exams_enabled: Boolean(data.exams_enabled),
             weak_topic_enabled: Boolean(data.weak_topic_enabled),
             marketing_enabled: Boolean(data.marketing_enabled),
-            quiet_hours_start: String(data.quiet_hours_start || "22:00"),
-            quiet_hours_end: String(data.quiet_hours_end || "07:00"),
-            daily_cap: Number(data.daily_cap || 2),
             timezone: String(data.timezone || "Africa/Lagos"),
           });
           if (rowEnabled !== profileNotifEnabled) {
@@ -459,82 +453,6 @@ export default function NotificationPreferencesPage() {
               });
             }}
           />
-        </section>
-
-        {/* Quiet hours & Daily cap */}
-        <section data-squircle className="space-y-4 rounded-[20px] border border-hairline bg-surface-raised p-4">
-          <div className="space-y-2">
-            <p className="text-sm font-bold text-ink">Quiet hours</p>
-            <p className="text-xs text-muted-ink">
-              We will not send alerts during this window ({prefs.timezone}).
-            </p>
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <label className="space-y-1">
-                <span className="text-[11px] font-semibold text-muted-ink">
-                  From
-                </span>
-                <input
-                  type="time"
-                  value={prefs.quiet_hours_start}
-                  disabled={!prefs.enabled}
-                  onChange={(e) => {
-                    void savePrefs({
-                      ...prefs,
-                      quiet_hours_start: e.target.value,
-                    });
-                  }}
-                  className="w-full rounded-[12px] border border-hairline bg-paper px-3 py-2 text-sm font-bold text-ink focus:border-ink focus:outline-none disabled:opacity-50"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-[11px] font-semibold text-muted-ink">
-                  Until
-                </span>
-                <input
-                  type="time"
-                  value={prefs.quiet_hours_end}
-                  disabled={!prefs.enabled}
-                  onChange={(e) => {
-                    void savePrefs({
-                      ...prefs,
-                      quiet_hours_end: e.target.value,
-                    });
-                  }}
-                  className="w-full rounded-[12px] border border-hairline bg-paper px-3 py-2 text-sm font-bold text-ink focus:border-ink focus:outline-none disabled:opacity-50"
-                />
-              </label>
-            </div>
-          </div>
-
-          <div className="space-y-2 border-t border-hairline pt-4">
-            <p className="text-sm font-bold text-ink">Daily cap</p>
-            <p className="text-xs text-muted-ink">
-              Maximum push reminders allowed per day.
-            </p>
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              {[1, 2, 3].map((cap) => {
-                const active = prefs.daily_cap === cap;
-                return (
-                  <button
-                    key={cap}
-                    type="button"
-                    disabled={!prefs.enabled}
-                    onClick={() => {
-                      triggerHaptic("tap", haptics);
-                      void savePrefs({ ...prefs, daily_cap: cap });
-                    }}
-                    className={`rounded-full border py-2 text-xs font-extrabold transition-colors disabled:opacity-45 ${
-                      active
-                        ? "border-ink bg-ink text-paper"
-                        : "border-hairline bg-paper text-ink hover:border-ink/30"
-                    }`}
-                  >
-                    {cap} / day
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </section>
       </div>
     </main>

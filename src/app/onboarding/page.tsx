@@ -55,6 +55,7 @@ export default function OnboardingPage() {
     googleName,
     updateProfile,
     applyAccentPreview,
+    resolvedTheme,
   } = useAuth();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -1097,6 +1098,13 @@ export default function OnboardingPage() {
                       {ACCENT_SWATCHES.map((swatch) => {
                         const active =
                           accentColor.toLowerCase() === swatch.hex.toLowerCase();
+                        const isDark = resolvedTheme === "dark";
+                        const fillHex =
+                          isDark && swatch.darkHex ? swatch.darkHex : swatch.hex;
+                        const tickColor =
+                          isDark && swatch.darkOnAccent
+                            ? swatch.darkOnAccent
+                            : swatch.onAccent;
                         return (
                           <motion.button
                             key={swatch.id}
@@ -1104,18 +1112,18 @@ export default function OnboardingPage() {
                             whileTap={{ scale: 0.9 }}
                             onClick={() => handleSelectColor(swatch.hex)}
                             aria-label={`Select ${swatch.name}`}
-                            className={`flex h-10 w-10 items-center justify-center rounded-full transition-all ${
+                            className={`flex h-10 w-10 items-center justify-center rounded-full border border-ink/15 transition-all ${
                               active
                                 ? "ring-2 ring-ink ring-offset-2 ring-offset-paper"
                                 : ""
                             }`}
-                            style={{ backgroundColor: swatch.hex }}
+                            style={{ backgroundColor: fillHex }}
                           >
                             {active && (
                               <HugeiconsIcon
                                 icon={Tick02Icon}
                                 size={16}
-                                style={{ color: swatch.onAccent }}
+                                style={{ color: tickColor }}
                               />
                             )}
                           </motion.button>

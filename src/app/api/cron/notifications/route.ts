@@ -23,9 +23,6 @@ interface PrefRow {
   exams_enabled: boolean;
   weak_topic_enabled: boolean;
   marketing_enabled: boolean;
-  quiet_hours_start: string;
-  quiet_hours_end: string;
-  daily_cap: number;
   timezone: string;
 }
 
@@ -56,47 +53,6 @@ function isTypeAllowed(type: string, pref?: PrefRow): boolean {
   }
 }
 
-function parseMinutes(hhmm: string): number | null {
-  const match = hhmm.match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-  const h = Number(match[1]);
-  const m = Number(match[2]);
-  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
-  return h * 60 + m;
-}
-
-function isInQuietHours(now: Date, pref?: PrefRow): boolean {
-  if (!pref) return false;
-  const start = parseMinutes(pref.quiet_hours_start);
-  const end = parseMinutes(pref.quiet_hours_end);
-  if (start === null || end === null || start === end) return false;
-
-  let localHour = now.getUTCHours();
-  let localMinute = now.getUTCMinutes();
-  try {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: pref.timezone || "Africa/Lagos",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).formatToParts(now);
-    const hPart = parts.find((p) => p.type === "hour")?.value;
-    const mPart = parts.find((p) => p.type === "minute")?.value;
-    if (hPart && mPart) {
-      localHour = Number(hPart) % 24;
-      localMinute = Number(mPart);
-    }
-  } catch {
-    // Fallback to UTC if timezone string is unrecognized
-  }
-
-  const current = localHour * 60 + localMinute;
-  if (start < end) {
-    return current >= start && current < end;
-  }
-  return current >= start || current < end;
-}
-
 async function runDispatch(req: Request) {
   const cronSecret = process.env.CRON_SECRET?.trim();
   const authHeader = req.headers.get("authorization") || "";
@@ -119,7 +75,6 @@ async function runDispatch(req: Request) {
 
   const now = new Date();
   const nowIso = now.toISOString();
-  const dayAgoIso = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
 
   await adminClient
     .from("profiles")
@@ -311,27 +266,21 @@ async function runDispatch(req: Request) {
 
   const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
   const hasPaymentRow = rows.some((r) => r.type === "payment");
-  const [{ data: prefRows }, { data: recentLogs }, activePremiumRes] =
-    await Promise.all([
-      adminClient
-        .from("notification_preferences")
-        .select(
-          "user_id, enabled, classes_enabled, assignments_enabled, streak_enabled, exams_enabled, weak_topic_enabled, marketing_enabled, quiet_hours_start, quiet_hours_end, daily_cap, timezone"
-        )
-        .in("user_id", userIds),
-      adminClient
-        .from("notification_log")
-        .select("user_id")
-        .in("user_id", userIds)
-        .gte("sent_at", dayAgoIso),
-      hasPaymentRow
-        ? adminClient
-            .from("profiles")
-            .select("id, plan, plan_renews_at")
-            .in("id", userIds)
-            .eq("plan", "premium")
-        : Promise.resolve({ data: [] }),
-    ]);
+  const [{ data: prefRows }, activePremiumRes] = await Promise.all([
+    adminClient
+      .from("notification_preferences")
+      .select(
+        "user_id, enabled, classes_enabled, assignments_enabled, streak_enabled, exams_enabled, weak_topic_enabled, marketing_enabled, timezone"
+      )
+      .in("user_id", userIds),
+    hasPaymentRow
+      ? adminClient
+          .from("profiles")
+          .select("id, plan, plan_renews_at")
+          .in("id", userIds)
+          .eq("plan", "premium")
+      : Promise.resolve({ data: [] }),
+  ]);
 
   const activePremiumUsers = new Set<string>();
   ((activePremiumRes.data || []) as Array<{
@@ -350,11 +299,6 @@ async function runDispatch(req: Request) {
   const prefMap = new Map<string, PrefRow>();
   ((prefRows || []) as PrefRow[]).forEach((p) => prefMap.set(p.user_id, p));
 
-  const dailyCounts = new Map<string, number>();
-  ((recentLogs || []) as { user_id: string }[]).forEach((entry) => {
-    dailyCounts.set(entry.user_id, (dailyCounts.get(entry.user_id) || 0) + 1);
-  });
-
   let sent = 0;
   let pushedDevices = 0;
   let prunedDevices = 0;
@@ -363,8 +307,6 @@ async function runDispatch(req: Request) {
 
   for (const row of rows) {
     const pref = prefMap.get(row.user_id);
-    const cap = pref?.daily_cap ?? 2;
-    const countToday = dailyCounts.get(row.user_id) || 0;
 
     if (row.type === "payment" && activePremiumUsers.has(row.user_id)) {
       await adminClient
@@ -375,20 +317,10 @@ async function runDispatch(req: Request) {
       continue;
     }
 
-    if (!isTypeAllowed(row.type, pref) || countToday >= cap) {
+    if (!isTypeAllowed(row.type, pref)) {
       await adminClient
         .from("scheduled_notifications")
         .update({ status: "cancelled", locked_at: null })
-        .eq("id", row.id);
-      skipped += 1;
-      continue;
-    }
-
-    if (isInQuietHours(now, pref)) {
-      // Leave pending for the next cron tick outside quiet hours
-      await adminClient
-        .from("scheduled_notifications")
-        .update({ locked_at: null })
         .eq("id", row.id);
       skipped += 1;
       continue;
@@ -465,7 +397,6 @@ async function runDispatch(req: Request) {
       })
       .eq("id", row.id);
 
-    dailyCounts.set(row.user_id, countToday + 1);
     sent += 1;
   }
 

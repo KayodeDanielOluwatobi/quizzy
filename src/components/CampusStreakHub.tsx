@@ -384,7 +384,14 @@ export function CampusStreakHub({
             >
               {activeTab === "campus" ? (
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3 rounded-[14px] border border-hairline bg-paper px-3.5 py-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={optedIn}
+            aria-label="Opt in to campus streak leaderboard"
+            onClick={handleToggleOptIn}
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[14px] border border-hairline bg-paper px-3.5 py-2.5 text-left transition-colors hover:bg-chip/40 active:bg-chip/60"
+          >
             <div className="min-w-0">
               <p className="text-xs font-bold text-ink">
                 Show my first name on {schoolShort} board
@@ -393,12 +400,8 @@ export function CampusStreakHub({
                 Opt-in only. Never shares your email or answers.
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={optedIn}
-              aria-label="Opt in to campus streak leaderboard"
-              onClick={handleToggleOptIn}
+            <span
+              aria-hidden="true"
               className={`accent-transition relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
                 optedIn
                   ? "border-transparent bg-accent"
@@ -410,8 +413,8 @@ export function CampusStreakHub({
                   optedIn ? "translate-x-[18px] bg-on-accent" : "translate-x-0 bg-white"
                 }`}
               />
-            </button>
-          </div>
+            </span>
+          </button>
 
           {loadingLb ? (
             <div className="flex justify-center py-6">

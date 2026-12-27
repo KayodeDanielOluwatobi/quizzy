@@ -1,215 +1,430 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  Cancel01Icon,
   Loading03Icon,
-  UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
-import { CourseIcon } from "@/components/CourseIcon";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
 import { type ArenaRoom } from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
 
-const CATEGORIES = ["All", "General", "Science", "English", "University"];
+type LobbyTab = "games" | "chats";
+type GameMode = "oga" | "race" | "word_rush";
 
-const ROOM_ICONS: Record<string, { icon: string; badge: string }> = {
-  "general-knowledge": { icon: "/icons/courses/arena-gk.webp", badge: "GK" },
-  "physics-lab": { icon: "/icons/courses/jamb-phy.webp", badge: "PHY" },
-  "chemistry-clash": { icon: "/icons/courses/jamb-chm.webp", badge: "CHM" },
-  "english-lexis": { icon: "/icons/courses/jamb-eng.webp", badge: "ENG" },
-  "biology-sprint": { icon: "/icons/courses/jamb-bio.webp", badge: "BIO" },
-  "futa-biochem": { icon: "/icons/courses/bch-301.webp", badge: "BCH" },
-};
-
-interface ActiveOgaRow {
+interface SummaryActiveOga {
   room_id: string;
   player_handle: string | null;
   q_index: number;
   points: number;
+  safe_points: number;
+  question_ends_at: string | null;
   status: string;
 }
 
-export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: boolean }) {
+interface SummaryActiveRace {
+  id: string;
+  ends_at: string;
+}
+
+interface SummaryActiveWordRush {
+  round_number: number;
+  total_rounds: number;
+  round_ends_at: string;
+}
+
+interface SummaryLatestMessage {
+  handle: string;
+  body: string;
+  kind: string;
+  created_at: string;
+}
+
+interface LobbyRoom extends ArenaRoom {
+  latestMessage: SummaryLatestMessage | null;
+  activeOga: SummaryActiveOga | null;
+  activeRace: SummaryActiveRace | null;
+  activeWordRush: SummaryActiveWordRush | null;
+  unreadCount: number;
+}
+
+interface WeeklyLeader {
+  user_id: string;
+  handle: string;
+  points: number;
+  wins: number;
+}
+
+const ROOM_BADGES: Record<string, { short: string; bg: string }> = {
+  "physics-lab": { short: "PHY", bg: "#E11D74" },
+  "general-knowledge": { short: "GK", bg: "#1C1B19" },
+  "chemistry-clash": { short: "CHM", bg: "#0D9488" },
+  "english-lexis": { short: "ENG", bg: "#8B5E2E" },
+  "biology-sprint": { short: "BIO", bg: "#4F46E5" },
+  "futa-biochem": { short: "BCH", bg: "#6D28D9" },
+};
+
+const GAME_HOW_TO: Record<GameMode, { title: string; points: string[] }> = {
+  oga: {
+    title: "How to play Oga Pass Oga",
+    points: [
+      "One player takes the seat for 20 graded multiple-choice questions (20s each).",
+      "Checkpoints at Q4, Q9, Q14, and Q19 lock in your safe points.",
+      "Use 50:50, Ask the Room (watchers vote live!), or Walk away with your points.",
+      "Watchers chat freely, vote during Ask the Room, and queue to play next.",
+    ],
+  },
+  race: {
+    title: "How to play Speed Race",
+    points: [
+      "Everyone plays at once in the room chat.",
+      "Fastest correct answer takes +10 pts and +10 XP.",
+      "Unlimited guesses per round, just type fast and accurately.",
+      "Tap Start Speed Race or type /start anytime the room is quiet.",
+    ],
+  },
+  word_rush: {
+    title: "How to play Word Rush",
+    points: [
+      "The bot posts a clue, the first letter, and blank spaces.",
+      "15 rounds per match, 30 seconds each.",
+      "First student to type the exact word takes +20 pts and builds a streak.",
+      "Stuck? Unlock 1 hint per round for 10 points from your room score.",
+    ],
+  },
+};
+
+const CHECKPOINTS = new Set([4, 9, 14, 19]);
+
+function routeForMode(mode: GameMode, slug: string): string {
+  if (mode === "oga") return `/arenas/oga/${slug}`;
+  if (mode === "word_rush") return `/arenas/word-rush/${slug}`;
+  return `/arenas/${slug}`;
+}
+
+function formatRelTime(iso?: string | null): string {
+  if (!iso) return "";
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) return "now";
+  const mins = Math.floor(ms / 60_000);
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  return `${Math.floor(hrs / 24)}d`;
+}
+
+function shortHandle(handle?: string | null): string {
+  const clean = (handle || "Player").replace(/^@+/, "").trim();
+  return clean.split(/\s+/)[0] || "Player";
+}
+
+function initialChar(handle?: string | null): string {
+  const clean = (handle || "P").replace(/^@+/, "").trim();
+  return Array.from(clean)[0]?.toUpperCase() || "P";
+}
+
+function isRoomLive(r: LobbyRoom): boolean {
+  return Boolean(r.activeOga || r.activeRace || r.activeWordRush);
+}
+
+export function ArenaLobbyView({
+  showBackButton = false,
+}: {
+  showBackButton?: boolean;
+}) {
   const router = useRouter();
   const { user, session, profile, loading, refreshProfile } = useAuth();
   const reduceMotion = useReducedMotion();
-  const [rooms, setRooms] = useState<ArenaRoom[]>([]);
-  const [activeOga, setActiveOga] = useState<Record<string, ActiveOgaRow>>({});
+
+  const [lobbyTab, setLobbyTab] = useState<LobbyTab>("games");
+  const [tabInitialized, setTabInitialized] = useState(false);
+  const [rooms, setRooms] = useState<LobbyRoom[]>([]);
+  const [weeklyLeaders, setWeeklyLeaders] = useState<WeeklyLeader[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [category, setCategory] = useState("All");
-  const [arenaMode, setArenaMode] = useState<"oga" | "race">("oga");
+  const [chatFilter, setChatFilter] = useState<"all" | GameMode>("all");
+  const [pickerMode, setPickerMode] = useState<GameMode | null>(null);
+  const [pickerCat, setPickerCat] = useState("All");
+  const [howToMode, setHowToMode] = useState<GameMode | null>(null);
+  const [leadersOpen, setLeadersOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [pendingSlug, setPendingSlug] = useState<string | null>(null);
+  const [pendingRoute, setPendingRoute] = useState<string | null>(null);
+  const [watcherCounts, setWatcherCounts] = useState<Record<string, number>>({});
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const clockOffsetRef = useRef(0);
 
   const haptics = Boolean(profile?.haptics_enabled);
   const username = profile?.username;
+  const userId = user?.id ?? null;
 
-  const loadRooms = useCallback(() => {
-    return Promise.all([
-      supabase
-        .from("arena_rooms")
-        .select("id, slug, name, description, category, mode, track_scope, is_pro_only")
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("arena_oga_sessions")
-        .select("room_id, player_handle, q_index, points, status")
-        .eq("status", "active"),
-    ]).then(([roomRes, ogaRes]) => {
-      if (roomRes.error) return setStatus("error");
-      setRooms((roomRes.data || []) as ArenaRoom[]);
-      const map: Record<string, ActiveOgaRow> = {};
-      for (const row of (ogaRes.data || []) as ActiveOgaRow[]) {
-        map[row.room_id] = row;
+  const loadSummary = useCallback(async () => {
+    const { data, error } = await supabase.rpc("arena_lobby_summary");
+    const payload = (data || {}) as {
+      ok?: boolean;
+      arenaSeen?: boolean;
+      rooms?: LobbyRoom[];
+      weeklyLeaders?: WeeklyLeader[];
+      serverTime?: string;
+    };
+    if (error || payload.ok === false) {
+      setStatus("error");
+      return;
+    }
+    if (payload.serverTime) {
+      clockOffsetRef.current = Date.parse(payload.serverTime) - Date.now();
+    }
+    setRooms(Array.isArray(payload.rooms) ? payload.rooms : []);
+    setWeeklyLeaders(
+      Array.isArray(payload.weeklyLeaders) ? payload.weeklyLeaders : []
+    );
+    setStatus("ready");
+
+    if (!tabInitialized && userId) {
+      const storageKey = `sability_arena_seen_${userId}`;
+      let seenLocal = false;
+      try {
+        seenLocal = localStorage.getItem(storageKey) === "1";
+      } catch {
+        // ignore storage errors
       }
-      setActiveOga(map);
-      setStatus("ready");
-    });
-  }, []);
+      const seen = Boolean(payload.arenaSeen) || seenLocal;
+      setLobbyTab(seen ? "chats" : "games");
+      setTabInitialized(true);
+      if (!seen) {
+        try {
+          localStorage.setItem(storageKey, "1");
+        } catch {
+          // ignore
+        }
+        void supabase.rpc("arena_mark_seen");
+      }
+    }
+  }, [tabInitialized, userId]);
 
   useEffect(() => {
-    void loadRooms();
-  }, [loadRooms]);
+    if (!userId) return;
+    const t = window.setTimeout(() => {
+      void loadSummary();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [loadSummary, userId]);
 
-  // Live "who is playing" updates in the lobby
   useEffect(() => {
-    if (!user?.id) return;
+    if (!userId) return;
     const channel = supabase
-      .channel("arena-lobby-oga-status")
+      .channel("arena-hub-realtime")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "arena_oga_sessions" },
-        () => {
-          void supabase
-            .from("arena_oga_sessions")
-            .select("room_id, player_handle, q_index, points, status")
-            .eq("status", "active")
-            .then(({ data }) => {
-              const map: Record<string, ActiveOgaRow> = {};
-              for (const row of (data || []) as ActiveOgaRow[]) {
-                map[row.room_id] = row;
-              }
-              setActiveOga(map);
-            });
-        }
+        () => void loadSummary()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "arena_word_rush_sessions" },
+        () => void loadSummary()
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "arena_messages" },
+        () => void loadSummary()
       )
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [userId, loadSummary]);
 
-  const openSheet = (slug: string | null) => {
+  const featuredLiveRoom = useMemo(
+    () => rooms.find((r) => r.activeOga?.status === "active") || null,
+    [rooms]
+  );
+
+  useEffect(() => {
+    if (!featuredLiveRoom?.activeOga?.question_ends_at) return;
+    const id = setInterval(() => {
+      setNowMs(Date.now() + clockOffsetRef.current);
+    }, 500);
+    return () => clearInterval(id);
+  }, [featuredLiveRoom?.activeOga?.question_ends_at]);
+
+  useEffect(() => {
+    const roomId = featuredLiveRoom?.id;
+    if (!roomId || !userId) return;
+    const ch = supabase.channel(`oga:${roomId}`, {
+      config: { presence: { key: `lobby-${userId}` } },
+    });
+    ch.on("presence", { event: "sync" }, () => {
+      const count = Object.keys(ch.presenceState()).length;
+      setWatcherCounts((prev) => ({ ...prev, [roomId]: count }));
+    }).subscribe();
+    return () => {
+      void supabase.removeChannel(ch);
+    };
+  }, [featuredLiveRoom?.id, userId]);
+
+  const openHandleSheet = (nextRoute: string | null) => {
     triggerHaptic("tap", haptics);
-    setPendingSlug(slug);
+    setPendingRoute(nextRoute);
     setSheetOpen(true);
   };
 
-  const openRoom = (room: ArenaRoom) => {
+  const navigateToRoom = (mode: GameMode, slug: string) => {
     triggerHaptic("tap", haptics);
-    if (!username) return openSheet(room.slug);
-    router.push(arenaMode === "oga" ? `/arenas/oga/${room.slug}` : `/arenas/${room.slug}`);
+    const dest = routeForMode(mode, slug);
+    if (!username) {
+      openHandleSheet(dest);
+      return;
+    }
+    setPickerMode(null);
+    router.push(dest);
+  };
+
+  const openRoomFromChats = (room: LobbyRoom) => {
+    if (room.activeOga) {
+      navigateToRoom("oga", room.slug);
+    } else if (room.activeWordRush) {
+      navigateToRoom("word_rush", room.slug);
+    } else if (room.activeRace) {
+      navigateToRoom("race", room.slug);
+    } else if (chatFilter === "oga" || chatFilter === "race" || chatFilter === "word_rush") {
+      navigateToRoom(chatFilter, room.slug);
+    } else {
+      navigateToRoom("oga", room.slug);
+    }
   };
 
   if (loading || !user) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
-        <HugeiconsIcon icon={Loading03Icon} size={28} className="animate-spin text-accent" />
+        <HugeiconsIcon
+          icon={Loading03Icon}
+          size={28}
+          className="animate-spin text-accent"
+        />
       </div>
     );
   }
 
-  const userTrack = profile?.study_track || "university";
-  const trackRooms = rooms.filter(
-    (r) => r.track_scope === "all" || r.track_scope === userTrack
-  );
-  const availableCategories = [
+  const liveOgaRooms = rooms.filter((r) => r.activeOga?.status === "active");
+  const featuredOga = featuredLiveRoom?.activeOga ?? null;
+  const featuredEndsMs = featuredOga?.question_ends_at
+    ? Date.parse(featuredOga.question_ends_at)
+    : 0;
+  const featuredSecsLeft = featuredEndsMs
+    ? Math.max(0, Math.ceil((featuredEndsMs - nowMs) / 1000))
+    : null;
+  const featuredRingPct =
+    featuredSecsLeft != null ? Math.max(0, Math.min(100, (featuredSecsLeft / 20) * 100)) : 0;
+  const featuredWatchers = featuredLiveRoom
+    ? watcherCounts[featuredLiveRoom.id] || 0
+    : 0;
+
+  const filteredChatRooms = rooms.filter((r) => {
+    if (chatFilter === "all") return true;
+    if (chatFilter === "oga") return Boolean(r.activeOga) || r.mode !== "type";
+    if (chatFilter === "race") return Boolean(r.activeRace) || r.mode !== "mcq";
+    return true;
+  });
+
+  const pickerCategories = [
     "All",
-    ...CATEGORIES.slice(1).filter((cat) =>
-      trackRooms.some((r) => r.category.toLowerCase() === cat.toLowerCase())
-    ),
+    ...Array.from(new Set(rooms.map((r) => r.category).filter(Boolean))),
   ];
-  const activeCategory = availableCategories.includes(category) ? category : "All";
-  const visible =
-    activeCategory === "All"
-      ? trackRooms
-      : trackRooms.filter(
-          (r) => r.category.toLowerCase() === activeCategory.toLowerCase()
-        );
+  const activePickerCat = pickerCategories.includes(pickerCat) ? pickerCat : "All";
+  const pickerRooms = [...rooms]
+    .filter(
+      (r) =>
+        activePickerCat === "All" ||
+        r.category.toLowerCase() === activePickerCat.toLowerCase()
+    )
+    .sort((a, b) => Number(isRoomLive(b)) - Number(isRoomLive(a)));
+
+  const topThree = weeklyLeaders.slice(0, 3);
+  const podiumOrder =
+    topThree.length === 3
+      ? [
+          { rank: 2, entry: topThree[1], barClass: "h-20 bg-card-strong text-white" },
+          { rank: 1, entry: topThree[0], barClass: "h-28 bg-accent text-on-accent" },
+          { rank: 3, entry: topThree[2], barClass: "h-16 bg-ink/55 text-white" },
+        ]
+      : topThree.map((entry, idx) => ({
+          rank: idx + 1,
+          entry,
+          barClass:
+            idx === 0
+              ? "h-24 bg-accent text-on-accent"
+              : idx === 1
+                ? "h-20 bg-card-strong text-white"
+                : "h-16 bg-ink/55 text-white",
+        }));
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        {showBackButton ? (
-          <Link
-            href="/?tab=arena"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-hairline bg-surface-raised px-5 py-2.5 text-sm font-bold text-ink shadow-xs transition-colors hover:bg-chip active:scale-95"
-          >
-            <HugeiconsIcon icon={ArrowLeft01Icon} size={18} strokeWidth={2.1} />
-            <span>Back</span>
-          </Link>
-        ) : (
-          <p className="flex items-center gap-2 text-xs font-extrabold text-muted-ink">
-            <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-accent" />
-            Live Arena
-          </p>
-        )}
-        {username && (
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {showBackButton && (
+            <Link
+              href="/?tab=arena"
+              aria-label="Back"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink active:scale-95"
+            >
+              <HugeiconsIcon icon={ArrowLeft01Icon} size={18} />
+            </Link>
+          )}
+          <h1 className="font-display text-[30px] leading-none font-extrabold tracking-tight text-ink">
+            Arena
+          </h1>
+        </div>
+        {username ? (
           <button
             type="button"
-            onClick={() => openSheet(null)}
-            aria-label={`Your handle is @${username}. Change it`}
-            className="flex min-h-10 min-w-0 items-center gap-2 rounded-full border border-accent bg-accent-tint pr-3 pl-1"
+            onClick={() => openHandleSheet(null)}
+            aria-label={`Your handle is @${username}. Edit`}
+            className="inline-flex min-h-10 max-w-[55%] shrink-0 items-center gap-1 rounded-full border border-hairline bg-surface-raised px-3.5 text-xs font-extrabold text-ink shadow-xs transition-colors hover:bg-chip active:scale-95"
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent font-display text-xs font-extrabold text-on-accent">
-              @
-            </span>
-            <span className="truncate text-xs font-extrabold text-ink">{username}</span>
-            <span className="shrink-0 text-[10px] font-bold text-muted-ink">Edit</span>
+            <span className="truncate">@{username}</span>
+            <span className="shrink-0 text-muted-ink">· Edit</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => openHandleSheet(null)}
+            className="min-h-10 shrink-0 rounded-full bg-accent px-4 text-xs font-extrabold text-on-accent active:scale-95"
+          >
+            Claim @handle
           </button>
         )}
-      </div>
-
-      <header>
-        <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink">
-          Quiz Arenas
-        </h1>
-        <p className="mt-1 text-xs leading-relaxed text-muted-ink">
-          {arenaMode === "oga"
-            ? "Oga Pass Oga: 20 graded questions, 20s each, checkpoints at Q4, Q9, Q14 & Q19. Watch, chat, vote, or join the queue."
-            : "Speed Race: group fast-type battle. Unlimited tries, first right answer takes +10 pts."}
-        </p>
       </header>
 
-      {/* Mode Switcher */}
       <div
         role="group"
-        aria-label="Arena mode"
+        aria-label="Arena view"
         className="relative isolate grid grid-cols-2 rounded-full bg-chip p-1"
       >
         {(
           [
-            { id: "oga", label: "Oga Pass Oga" },
-            { id: "race", label: "Speed Race" },
+            { id: "games", label: "Games" },
+            { id: "chats", label: "Chats" },
           ] as const
-        ).map((tab) => {
-          const active = arenaMode === tab.id;
+        ).map((item) => {
+          const active = lobbyTab === item.id;
           return (
             <button
-              key={tab.id}
+              key={item.id}
               type="button"
               aria-pressed={active}
               onClick={() => {
                 if (active) return;
                 triggerHaptic("tap", haptics);
-                setArenaMode(tab.id);
+                setLobbyTab(item.id);
               }}
               className={`relative z-10 min-h-10 rounded-full px-3 text-xs font-extrabold transition-colors duration-200 ${
                 active ? "text-paper" : "text-muted-ink hover:text-ink"
@@ -217,7 +432,7 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
             >
               {active && (
                 <motion.span
-                  layoutId="arena-mode-pill"
+                  layoutId="arena-lobby-tab-pill"
                   transition={
                     reduceMotion
                       ? { duration: 0 }
@@ -226,79 +441,58 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
                   className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-ink shadow-xs"
                 />
               )}
-              {tab.label}
+              {item.label}
             </button>
           );
         })}
       </div>
 
       {!username && (
-        <motion.section
-          initial={reduceMotion ? false : { y: 10, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 320, damping: 24 }}
-          data-squircle className="rounded-[20px] bg-accent p-4 text-on-accent"
+        <section
+          data-squircle
+          className="rounded-[22px] bg-accent p-4 text-on-accent"
         >
           <h2 className="font-display text-lg leading-tight font-extrabold">
             Claim your @handle to join in
           </h2>
           <p className="mt-1 text-xs font-semibold">
-            Your name on the chat and leaderboard, like @tobi_phy🔥
+            Your name in live matches and the weekly leaderboard.
           </p>
           <button
             type="button"
-            onClick={() => openSheet(null)}
+            onClick={() => openHandleSheet(null)}
             className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-paper text-xs font-extrabold text-ink active:scale-[0.98]"
           >
             Claim my @handle
             <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
           </button>
-        </motion.section>
-      )}
-
-      {availableCategories.length > 2 && (
-        <div
-          role="group"
-          aria-label="Room categories"
-          className="no-scrollbar -mx-5 flex scroll-px-5 gap-2 overflow-x-auto px-5"
-        >
-          {availableCategories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              aria-pressed={activeCategory === cat}
-              onClick={() => setCategory(cat)}
-              className={`min-h-10 shrink-0 rounded-full border px-3.5 text-xs font-bold transition-colors ${
-                activeCategory === cat
-                  ? "border-ink bg-ink text-paper"
-                  : "border-hairline bg-surface-raised text-ink"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        </section>
       )}
 
       {status === "loading" && (
-        <div aria-label="Loading rooms" className="space-y-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="skeleton-shimmer h-24 rounded-[18px]" />
-          ))}
+        <div aria-label="Loading arena" className="space-y-3">
+          <div className="skeleton-shimmer h-40 rounded-[24px]" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="skeleton-shimmer h-44 rounded-[22px]" />
+            <div className="skeleton-shimmer h-44 rounded-[22px]" />
+          </div>
         </div>
       )}
 
       {status === "error" && (
         <div
           role="alert"
-          data-squircle className="rounded-[18px] border border-hairline bg-surface-raised p-5 text-center"
+          data-squircle
+          className="rounded-[20px] border border-hairline bg-surface-raised p-5 text-center"
         >
-          <p className="text-sm font-bold text-ink">Rooms did not load. Check your data.</p>
+          <p className="text-sm font-bold text-ink">
+            Could not load Arena right now. Check your connection.
+          </p>
           <button
             type="button"
             onClick={() => {
               setStatus("loading");
-              void loadRooms();
+              void loadSummary();
             }}
             className="mt-3 min-h-11 rounded-full bg-accent px-6 text-xs font-extrabold text-on-accent"
           >
@@ -307,102 +501,704 @@ export function ArenaLobbyView({ showBackButton = false }: { showBackButton?: bo
         </div>
       )}
 
-      {status === "ready" && visible.length === 0 && (
-        <p className="py-8 text-center text-xs text-muted-ink">
-          No rooms here yet. Request one below.
-        </p>
-      )}
-
-      <ul className="space-y-2.5">
-        {visible.map((room, index) => {
-          const visual = ROOM_ICONS[room.slug];
-          const fallbackBadge = room.category.slice(0, 3).toUpperCase();
-          const liveOga = activeOga[room.id];
-          return (
-            <motion.li
-              key={room.id}
-              initial={reduceMotion ? false : { y: 8, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: Math.min(index, 6) * 0.03 }}
+      {status === "ready" && lobbyTab === "games" && (
+        <div className="space-y-5">
+          {featuredLiveRoom && featuredOga && (
+            <section
+              data-squircle
+              className="relative overflow-hidden rounded-[26px] bg-card-strong p-4 text-white shadow-lg"
             >
-              <button
-                type="button"
-                onClick={() => openRoom(room)}
-                data-squircle className="flex w-full items-center gap-3.5 rounded-[18px] border border-hairline bg-surface-raised p-3.5 text-left shadow-xs transition-colors hover:border-ink/25 active:scale-[0.98]"
-              >
-                <CourseIcon
-                  icon={visual?.icon}
-                  deptBadge={visual?.badge ?? fallbackBadge}
-                  alt={room.name}
-                  size="md"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-start justify-between gap-2">
-                    <span className="font-display text-[15px] leading-tight font-extrabold text-ink">
-                      {room.name}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-14 -right-12 h-44 w-44 rounded-full opacity-55 blur-3xl"
+                style={{ backgroundColor: "var(--accent)" }}
+              />
+              <div className="relative space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-on-accent uppercase">
+                    <span className="h-1.5 w-1.5 rounded-full bg-current motion-safe:animate-pulse" />
+                    LIVE
+                  </span>
+                  <span className="truncate text-[11px] font-bold text-white/85">
+                    {featuredLiveRoom.name}
+                    {featuredWatchers > 0
+                      ? ` · ${featuredWatchers} watching`
+                      : ""}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate font-display text-2xl leading-tight font-extrabold">
+                      {shortHandle(featuredOga.player_handle)} is on fire
+                    </h2>
+                    <p className="mt-0.5 text-xs font-semibold text-white/75">
+                      Question {featuredOga.q_index} · playing for{" "}
+                      {featuredOga.points} pts
+                    </p>
+                  </div>
+                  <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+                    <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r="26"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.16)"
+                        strokeWidth="5"
+                      />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r="26"
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeDasharray={163.36}
+                        strokeDashoffset={
+                          163.36 * (1 - featuredRingPct / 100)
+                        }
+                        style={{ transition: "stroke-dashoffset 450ms linear" }}
+                      />
+                    </svg>
+                    <span className="absolute font-display text-lg font-extrabold tabular-nums">
+                      {featuredSecsLeft ?? "--"}
                     </span>
-                    {room.is_pro_only && (
-                      <span className="shrink-0 rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-extrabold text-paper">
-                        PRO
-                      </span>
-                    )}
-                  </span>
-                  <span className="mt-0.5 block text-xs leading-snug text-muted-ink">
-                    {arenaMode === "oga" && liveOga?.player_handle
-                      ? `${liveOga.player_handle} is playing · Q${liveOga.q_index}/20 · ${liveOga.points} pts`
-                      : arenaMode === "oga"
-                        ? "Open turn · Step up to play"
-                        : room.description}
-                  </span>
-                  <span className="mt-1.5 flex flex-wrap gap-1.5 text-[10.5px] font-bold">
+                  </div>
+                </div>
+
+                <div
+                  aria-label={`Question ${featuredOga.q_index} of 20`}
+                  className="flex h-4 items-center gap-[3px]"
+                >
+                  {Array.from({ length: 20 }, (_, i) => {
+                    const isCheckpoint = CHECKPOINTS.has(i);
+                    const passed = i < featuredOga.q_index - 1;
+                    const current = i === featuredOga.q_index - 1;
+                    return (
+                      <span
+                        key={i}
+                        className={`flex-1 rounded-[2px] transition-colors ${
+                          isCheckpoint ? "h-4" : "h-2"
+                        } ${
+                          current
+                            ? "bg-white"
+                            : passed
+                              ? "bg-accent"
+                              : "bg-white/25"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigateToRoom("oga", featuredLiveRoom.slug)}
+                  className="min-h-12 w-full rounded-full bg-white text-sm font-extrabold text-[#14130F] shadow-sm transition-transform active:scale-[0.98]"
+                >
+                  Watch and vote
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className="space-y-3">
+            <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
+              Pick your battle
+            </h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div
+                data-squircle
+                style={{ backgroundColor: "#E8202E", color: "#FFFFFF" }}
+                className="flex min-h-[210px] flex-col justify-between rounded-[24px] p-4 shadow-sm"
+              >
+                <div>
+                  <div className="mb-3 flex h-12 items-end gap-1" aria-hidden="true">
+                    {[14, 22, 30, 38, 46].map((h, i) => (
+                      <span
+                        key={i}
+                        className="w-4 rounded-t-[4px]"
+                        style={{ height: h, backgroundColor: "#FFE055" }}
+                      />
+                    ))}
+                  </div>
+                  <h3 className="font-display text-[20px] leading-[1.08] font-extrabold">
+                    Oga Pass Oga
+                  </h3>
+                  <p className="mt-1.5 text-[11.5px] leading-snug font-semibold text-white/90">
+                    20 questions. One seat.
+                  </p>
+                  <p className="mt-2 text-[10px] font-extrabold text-white/85">
+                    Take turns
+                  </p>
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("tap", haptics);
+                      setPickerMode("oga");
+                    }}
+                    className="min-h-10 flex-1 rounded-full bg-white text-xs font-extrabold text-[#14130F] active:scale-95"
+                  >
+                    Play
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="How to play Oga Pass Oga"
+                    onClick={() => setHowToMode("oga")}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/60 text-sm font-extrabold text-white active:scale-95"
+                  >
+                    ?
+                  </button>
+                </div>
+              </div>
+
+              <div
+                data-squircle
+                style={{ backgroundColor: "#00C2FF", color: "#14130F" }}
+                className="flex min-h-[210px] flex-col justify-between rounded-[24px] p-4 shadow-sm"
+              >
+                <div>
+                  <div className="mb-3 flex h-12 items-center" aria-hidden="true">
+                    <svg width="36" height="44" viewBox="0 0 24 24" fill="#14130F">
+                      <path d="M13 2 3 14h8l-1 8 10-12h-8l1-8z" />
+                    </svg>
+                  </div>
+                  <h3 className="font-display text-[20px] leading-[1.08] font-extrabold">
+                    Speed Race
+                  </h3>
+                  <p className="mt-1.5 text-[11.5px] leading-snug font-semibold text-[#14130F]/85">
+                    Fastest correct answer wins.
+                  </p>
+                  <p className="mt-2 text-[10px] font-extrabold text-[#14130F]/80">
+                    Everyone at once
+                  </p>
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("tap", haptics);
+                      setPickerMode("race");
+                    }}
+                    className="min-h-10 flex-1 rounded-full bg-white text-xs font-extrabold text-[#14130F] active:scale-95"
+                  >
+                    Play
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="How to play Speed Race"
+                    onClick={() => setHowToMode("race")}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#14130F]/45 text-sm font-extrabold text-[#14130F] active:scale-95"
+                  >
+                    ?
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div
+              data-squircle
+              style={{ backgroundColor: "#FFC83D", color: "#14130F" }}
+              className="rounded-[24px] p-4 shadow-sm"
+            >
+              <div className="mb-3 flex items-center gap-1.5" aria-hidden="true">
+                <span className="flex h-11 w-9 -rotate-3 items-center justify-center rounded-[9px] bg-white font-display text-lg font-extrabold text-[#14130F] shadow-xs">
+                  Z
+                </span>
+                <span className="flex h-11 w-9 rotate-2 items-center justify-center rounded-[9px] bg-white font-display text-lg font-extrabold text-[#14130F] shadow-xs">
+                  E
+                </span>
+                <span className="h-11 w-9 -rotate-2 rounded-[9px] bg-[#14130F]" />
+                <span className="h-11 w-9 rotate-3 rounded-[9px] bg-[#14130F]" />
+              </div>
+              <h3 className="font-display text-[21px] leading-tight font-extrabold">
+                Word Rush
+              </h3>
+              <p className="mt-1 text-xs font-semibold text-[#14130F]/85">
+                Clue, first letter, blanks. Beat the clock.
+              </p>
+              <p className="mt-1.5 text-[10.5px] font-extrabold text-[#14130F]/75">
+                NEW · 15 rounds · 30s each
+              </p>
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("tap", haptics);
+                    setPickerMode("word_rush");
+                  }}
+                  className="min-h-11 flex-1 rounded-full bg-white text-xs font-extrabold text-[#14130F] active:scale-[0.98]"
+                >
+                  Play
+                </button>
+                <button
+                  type="button"
+                  aria-label="How to play Word Rush"
+                  onClick={() => setHowToMode("word_rush")}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#14130F]/45 text-sm font-extrabold text-[#14130F] active:scale-95"
+                >
+                  ?
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {topThree.length > 0 && (
+            <section
+              data-squircle
+              className="overflow-hidden rounded-[24px] border border-hairline bg-surface-raised p-4 pb-0"
+            >
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-extrabold text-ink">
+                  This week&apos;s Ogas
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setLeadersOpen(true)}
+                  className="rounded-full bg-chip px-3.5 py-1.5 text-[11px] font-bold text-ink hover:bg-accent-tint"
+                >
+                  See all
+                </button>
+              </div>
+              <div className="flex items-end justify-center gap-2.5">
+                {podiumOrder.map((slot) => (
+                  <div
+                    key={slot.entry.user_id}
+                    className="flex flex-1 flex-col items-center"
+                  >
                     <span
-                      className={`rounded-full px-2 py-0.5 ${
-                        arenaMode === "oga" && liveOga?.player_handle
+                      className={`mb-1 flex h-10 w-10 items-center justify-center rounded-full font-display text-sm font-extrabold ${
+                        slot.rank === 1
                           ? "bg-accent text-on-accent"
-                          : "bg-accent-tint text-ink"
+                          : "bg-card-strong text-white"
                       }`}
                     >
-                      {arenaMode === "oga"
-                        ? liveOga?.player_handle
-                          ? "Live turn"
-                          : "Oga Pass Oga"
-                        : "Speed Race"}
+                      {initialChar(slot.entry.handle)}
                     </span>
-                    <span className="rounded-full bg-chip px-2 py-0.5 text-muted-ink">
-                      {room.category}
+                    <span className="mb-1.5 max-w-[84px] truncate text-[11px] font-bold text-ink">
+                      {shortHandle(slot.entry.handle)}
+                    </span>
+                    <div
+                      className={`flex w-full flex-col items-center justify-center rounded-t-[14px] px-1 ${slot.barClass}`}
+                    >
+                      <span className="font-display text-lg leading-none font-extrabold tabular-nums">
+                        {slot.rank}
+                      </span>
+                      <span className="mt-1 text-[10px] font-bold opacity-90 tabular-nums">
+                        {slot.entry.points} pts
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {status === "ready" && lobbyTab === "chats" && (
+        <div className="space-y-4">
+          {(liveOgaRooms.length > 0 || weeklyLeaders.length > 0) && (
+            <div className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
+              {liveOgaRooms.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => navigateToRoom("oga", r.slug)}
+                  className="flex w-[64px] shrink-0 flex-col items-center gap-1"
+                >
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full border-[2.5px] border-accent p-0.5">
+                    <span className="flex h-full w-full items-center justify-center rounded-full bg-card-strong font-display text-sm font-extrabold text-white">
+                      {initialChar(r.activeOga?.player_handle)}
                     </span>
                   </span>
-                </span>
-                <HugeiconsIcon icon={ArrowRight01Icon} size={18} className="shrink-0 text-muted-ink" />
-              </button>
-            </motion.li>
-          );
-        })}
-      </ul>
+                  <span className="w-full truncate text-center text-[10.5px] font-bold text-ink">
+                    {shortHandle(r.activeOga?.player_handle)} · Q
+                    {r.activeOga?.q_index}
+                  </span>
+                </button>
+              ))}
+              {weeklyLeaders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setLeadersOpen(true)}
+                  className="flex w-[68px] shrink-0 flex-col items-center gap-1"
+                >
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-hairline p-0.5">
+                    <span className="flex h-full w-full items-center justify-center rounded-full bg-card-strong font-display text-xs font-extrabold text-white">
+                      #1
+                    </span>
+                  </span>
+                  <span className="w-full truncate text-center text-[10.5px] font-bold text-muted-ink">
+                    Top players
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
 
-      <div data-squircle className="flex items-center justify-between gap-3 rounded-[18px] border border-hairline bg-surface px-4 py-3 text-xs">
-        <span className="flex items-center gap-2 font-semibold text-muted-ink">
-          <HugeiconsIcon icon={UserGroupIcon} size={18} />
-          Want a room for your course?
-        </span>
-        <Link href="/support" className="flex shrink-0 items-center font-extrabold text-ink underline">
-          Request it
-        </Link>
-      </div>
+          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "oga", label: "Oga Pass Oga" },
+                { id: "race", label: "Speed Race" },
+                { id: "word_rush", label: "Word Rush" },
+              ] as const
+            ).map((f) => {
+              const active = chatFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setChatFilter(f.id)}
+                  className={`min-h-9 shrink-0 rounded-full border px-3.5 text-xs font-bold transition-colors ${
+                    active
+                      ? "border-ink bg-ink text-paper"
+                      : "border-hairline bg-surface-raised text-ink"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredChatRooms.length === 0 ? (
+            <p className="py-10 text-center text-xs font-semibold text-muted-ink">
+              No rooms match this filter yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {filteredChatRooms.map((room) => {
+                const badge = ROOM_BADGES[room.slug] || {
+                  short: room.category.slice(0, 3).toUpperCase(),
+                  bg: "#1C1B19",
+                };
+                const live = isRoomLive(room);
+                const preview = room.activeOga
+                  ? `Oga Bot: ${shortHandle(room.activeOga.player_handle)} is on Q${room.activeOga.q_index} for ${room.activeOga.points} pts`
+                  : room.activeWordRush
+                    ? `Word Rush · Round ${room.activeWordRush.round_number} of ${room.activeWordRush.total_rounds}`
+                    : room.latestMessage
+                      ? `${shortHandle(room.latestMessage.handle)}: ${room.latestMessage.body}`
+                      : "Seat is free. Start a game.";
+                return (
+                  <li key={room.id}>
+                    <button
+                      type="button"
+                      onClick={() => openRoomFromChats(room)}
+                      className="flex w-full items-center gap-3 py-3 text-left transition-opacity active:opacity-75"
+                    >
+                      <span
+                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-xs font-extrabold text-white shadow-xs"
+                        style={{ backgroundColor: badge.bg }}
+                      >
+                        {badge.short}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate font-display text-[15px] font-extrabold text-ink">
+                            {room.name}
+                          </span>
+                          {room.is_pro_only && (
+                            <span className="shrink-0 rounded bg-ink px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
+                              PRO
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs text-muted-ink">
+                          {preview}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <span
+                          className={`text-[10.5px] font-extrabold tabular-nums ${
+                            live ? "text-accent" : "text-muted-ink"
+                          }`}
+                        >
+                          {live
+                            ? "LIVE"
+                            : formatRelTime(room.latestMessage?.created_at)}
+                        </span>
+                        {room.unreadCount > 0 && (
+                          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10px] font-extrabold text-on-accent tabular-nums">
+                            {room.unreadCount > 99 ? "99+" : room.unreadCount}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <Link
+              href="/support"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-hairline bg-surface-raised px-5 text-xs font-bold text-ink hover:bg-chip"
+            >
+              Request a room
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("tap", haptics);
+                setLobbyTab("games");
+              }}
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-accent px-5 text-xs font-extrabold text-on-accent shadow-sm active:scale-95"
+            >
+              + Start a game
+            </button>
+          </div>
+        </div>
+      )}
+
+      <AnimatePresence>
+        {pickerMode && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setPickerMode(null)}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+          >
+            <motion.div
+              initial={reduceMotion ? false : { y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={reduceMotion ? undefined : { y: 40, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              data-squircle
+              className="max-h-[82dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-[24px] border border-hairline bg-paper p-4 shadow-xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-extrabold text-ink">
+                  {pickerMode === "oga"
+                    ? "Pick a room · Oga Pass Oga"
+                    : pickerMode === "word_rush"
+                      ? "Pick a room · Word Rush"
+                      : "Pick a room · Speed Race"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setPickerMode(null)}
+                  aria-label="Close room picker"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                </button>
+              </div>
+
+              {pickerCategories.length > 2 && (
+                <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+                  {pickerCategories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setPickerCat(cat)}
+                      className={`min-h-8 shrink-0 rounded-full border px-3 text-[11px] font-bold ${
+                        activePickerCat === cat
+                          ? "border-ink bg-ink text-paper"
+                          : "border-hairline bg-surface-raised text-ink"
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <ul className="space-y-2">
+                {pickerRooms.map((room) => {
+                  const badge = ROOM_BADGES[room.slug] || {
+                    short: room.category.slice(0, 3).toUpperCase(),
+                    bg: "#1C1B19",
+                  };
+                  const live = isRoomLive(room);
+                  return (
+                    <li key={room.id}>
+                      <button
+                        type="button"
+                        onClick={() => navigateToRoom(pickerMode, room.slug)}
+                        className="flex w-full items-center gap-3 rounded-[16px] border border-hairline bg-surface-raised p-3 text-left transition-colors hover:border-ink/25 active:scale-[0.98]"
+                      >
+                        <span
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-[11px] font-extrabold text-white"
+                          style={{ backgroundColor: badge.bg }}
+                        >
+                          {badge.short}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate font-display text-sm font-extrabold text-ink">
+                              {room.name}
+                            </span>
+                            {live && (
+                              <span className="rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-extrabold text-on-accent">
+                                LIVE
+                              </span>
+                            )}
+                            {room.is_pro_only && (
+                              <span className="rounded bg-ink px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
+                                PRO
+                              </span>
+                            )}
+                          </span>
+                          <span className="block truncate text-[11px] text-muted-ink">
+                            {room.description}
+                          </span>
+                        </span>
+                        <HugeiconsIcon
+                          icon={ArrowRight01Icon}
+                          size={16}
+                          className="shrink-0 text-muted-ink"
+                        />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <Link
+                href="/support"
+                className="flex min-h-10 w-full items-center justify-center rounded-full border border-hairline bg-surface text-xs font-bold text-ink"
+              >
+                Request a room
+              </Link>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {howToMode && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setHowToMode(null)}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+          >
+            <motion.div
+              initial={reduceMotion ? false : { y: 30, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={reduceMotion ? undefined : { y: 30, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              data-squircle
+              className="w-full max-w-md space-y-3 rounded-[24px] border border-hairline bg-paper p-5 shadow-xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-extrabold text-ink">
+                  {GAME_HOW_TO[howToMode].title}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setHowToMode(null)}
+                  aria-label="Close"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                </button>
+              </div>
+              <ul className="space-y-2 text-xs leading-relaxed text-muted-ink">
+                {GAME_HOW_TO[howToMode].points.map((pt, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[10px] font-extrabold text-ink">
+                      {i + 1}
+                    </span>
+                    <span className="font-semibold text-ink/90">{pt}</span>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => {
+                  const m = howToMode;
+                  setHowToMode(null);
+                  setPickerMode(m);
+                }}
+                className="min-h-11 w-full rounded-full bg-accent text-xs font-extrabold text-on-accent"
+              >
+                Pick a room &amp; play
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {leadersOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLeadersOpen(false)}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+          >
+            <motion.div
+              initial={reduceMotion ? false : { y: 30, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={reduceMotion ? undefined : { y: 30, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              data-squircle
+              className="max-h-[75dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-[24px] border border-hairline bg-paper p-5 shadow-xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-extrabold text-ink">
+                  This week&apos;s Ogas
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setLeadersOpen(false)}
+                  aria-label="Close leaderboard"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-chip text-ink"
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                </button>
+              </div>
+              <ul className="divide-y divide-hairline">
+                {weeklyLeaders.map((l, i) => (
+                  <li
+                    key={l.user_id}
+                    className="flex items-center justify-between py-2.5 text-sm"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-5 font-display text-xs font-extrabold text-muted-ink tabular-nums">
+                        #{i + 1}
+                      </span>
+                      <span className="font-bold text-ink">{l.handle}</span>
+                    </span>
+                    <span className="font-display text-xs font-extrabold text-accent tabular-nums">
+                      {l.points} pts
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <HandleSheet
         open={sheetOpen}
         initial={username || (profile?.preferred_name ?? "").slice(0, 14)}
         token={session?.access_token}
-        submitLabel={pendingSlug ? "Save and enter" : "Save handle"}
+        submitLabel={pendingRoute ? "Save and enter" : "Save handle"}
         onClose={() => setSheetOpen(false)}
         onSaved={async () => {
           await refreshProfile();
           setSheetOpen(false);
-          if (pendingSlug) {
-            router.push(
-              arenaMode === "oga" ? `/arenas/oga/${pendingSlug}` : `/arenas/${pendingSlug}`
-            );
+          if (pendingRoute) {
+            const dest = pendingRoute;
+            setPendingRoute(null);
+            setPickerMode(null);
+            router.push(dest);
           }
         }}
       />

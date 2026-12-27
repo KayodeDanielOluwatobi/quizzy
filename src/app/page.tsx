@@ -852,7 +852,7 @@ export default function HomePage() {
       />
 
       {/* Main Content */}
-      <main className="relative z-10 mx-auto w-full max-w-md flex-1 px-5 pt-6 pb-28">
+      <main className="relative z-10 mx-auto w-full max-w-md flex-1 px-5 pt-6 pb-36">
         {/* Top Greeting Header (hidden on Profile & Arena tabs which have their own headers) */}
         {tab !== "profile" && tab !== "arena" && (
           <header className="mb-6 flex items-center justify-between gap-3">
@@ -960,6 +960,45 @@ export default function HomePage() {
               </AnimatePresence>
             </div>
 
+            {/* Continue Card (first on Home) */}
+            {continueCourse && (
+              <motion.div
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 300, damping: 26 }}
+                onClick={() => launchQuiz(continueCourse, "tutor", 45)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") launchQuiz(continueCourse, "tutor", 45);
+                }}
+                data-squircle className="flex cursor-pointer items-center justify-between gap-4 rounded-[18px] border border-hairline bg-surface p-4 shadow-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-muted-ink">
+                    {continueCheckpoint
+                      ? `Continue · Q${continueCheckpoint.currentIdx + 1} of ${continueCheckpoint.totalQuestions}`
+                      : "Continue"}
+                  </p>
+                  <p className="mt-0.5 truncate font-display text-[17px] font-bold text-ink">
+                    {continueCourse.code} · {continueCourse.title}
+                  </p>
+                  <p className="truncate text-[11px] text-muted-ink">
+                    {continueCheckpoint?.sectionTitle || lastSectionTitle}
+                  </p>
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-chip">
+                    <div
+                      className="h-full rounded-full bg-accent accent-transition"
+                      style={{ width: `${Math.max(8, continuePct)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="accent-transition flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm">
+                  <HugeiconsIcon icon={PlayIcon} size={20} />
+                </div>
+              </motion.div>
+            )}
+
             {/* Swipeable 4-Card Smoked-Glass Hero Carousel */}
             <HomeHeroCarousel
               userId={user.id}
@@ -1030,45 +1069,6 @@ export default function HomePage() {
                 switchTab("progress");
               }}
             />
-
-            {/* Continue Card */}
-            {continueCourse && (
-              <motion.div
-                whileTap={{ scale: 0.98 }}
-                transition={{ type: "spring", stiffness: 300, damping: 26 }}
-                onClick={() => launchQuiz(continueCourse, "tutor", 45)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") launchQuiz(continueCourse, "tutor", 45);
-                }}
-                data-squircle className="flex cursor-pointer items-center justify-between gap-4 rounded-[18px] border border-hairline bg-surface p-4 shadow-xs"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-muted-ink">
-                    {continueCheckpoint
-                      ? `Continue · Q${continueCheckpoint.currentIdx + 1} of ${continueCheckpoint.totalQuestions}`
-                      : "Continue"}
-                  </p>
-                  <p className="mt-0.5 truncate font-display text-[17px] font-bold text-ink">
-                    {continueCourse.code} · {continueCourse.title}
-                  </p>
-                  <p className="truncate text-[11px] text-muted-ink">
-                    {continueCheckpoint?.sectionTitle || lastSectionTitle}
-                  </p>
-                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-chip">
-                    <div
-                      className="h-full rounded-full bg-accent accent-transition"
-                      style={{ width: `${Math.max(8, continuePct)}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="accent-transition flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm">
-                  <HugeiconsIcon icon={PlayIcon} size={20} />
-                </div>
-              </motion.div>
-            )}
 
             {/* Your Courses (horizontal card strip above Live Quiz Race) */}
             <section className="space-y-3 pt-1">
@@ -1656,6 +1656,55 @@ export default function HomePage() {
               </div>
             </div>
 
+            {/* Go Premium Teaser Card (above links) */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("tap", profile.haptics_enabled);
+                router.push("/subscription");
+              }}
+              data-squircle className="relative w-full overflow-hidden rounded-[24px] bg-card-strong p-5 text-left text-[#F4F1EC] shadow-lg transition-transform active:scale-[0.98]"
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full opacity-55 blur-3xl"
+                style={{ backgroundColor: "var(--accent-on-dark)" }}
+              />
+              <div className="relative">
+                <p className="font-display text-2xl font-extrabold leading-tight tracking-tight">
+                  {profile.plan === "premium" ? "You’re Premium" : "Walk into that exam ready."}
+                </p>
+                {profile.plan === "premium" ? (
+                  <p className="mt-2 text-xs text-[#F4F1EC]/75">
+                    {profile.plan_renews_at
+                      ? `Valid until ${formatShortDate(profile.plan_renews_at)} · No auto-debit`
+                      : "All premium features are unlocked."}
+                  </p>
+                ) : (
+                  <span className="mt-3 flex flex-wrap gap-2">
+                    {["Unlimited practice", "Unlimited mocks", "Ad-free study"].map((perk) => (
+                      <span
+                        key={perk}
+                        className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold"
+                      >
+                        {perk}
+                      </span>
+                    ))}
+                  </span>
+                )}
+                <span
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-extrabold"
+                  style={{
+                    backgroundColor: "var(--accent-on-dark)",
+                    color: "var(--on-accent-dark)",
+                  }}
+                >
+                  {profile.plan === "premium" ? "Manage plan" : "Go Premium"}
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+                </span>
+              </div>
+            </button>
+
             {/* Grouped Navigation List */}
             <div data-squircle className="divide-y divide-hairline overflow-hidden rounded-[20px] border border-hairline bg-surface-raised">
               <button
@@ -1751,55 +1800,6 @@ export default function HomePage() {
                 />
               </a>
             </div>
-
-            {/* Go Premium Teaser Card */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("tap", profile.haptics_enabled);
-                router.push("/subscription");
-              }}
-              data-squircle className="relative w-full overflow-hidden rounded-[24px] bg-card-strong p-5 text-left text-[#F4F1EC] shadow-lg transition-transform active:scale-[0.98]"
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full opacity-45 blur-3xl"
-                style={{ backgroundColor: "var(--accent-on-dark)" }}
-              />
-              <div className="relative">
-                <p className="font-display text-2xl font-extrabold leading-tight tracking-tight">
-                  {profile.plan === "premium" ? "You’re Premium" : "Walk into that exam ready."}
-                </p>
-                {profile.plan === "premium" ? (
-                  <p className="mt-2 text-xs text-[#F4F1EC]/75">
-                    {profile.plan_renews_at
-                      ? `Valid until ${formatShortDate(profile.plan_renews_at)} · No auto-debit`
-                      : "All premium features are unlocked."}
-                  </p>
-                ) : (
-                  <span className="mt-3 flex flex-wrap gap-2">
-                    {["Unlimited practice", "Unlimited mocks", "Ad-free study"].map((perk) => (
-                      <span
-                        key={perk}
-                        className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold"
-                      >
-                        {perk}
-                      </span>
-                    ))}
-                  </span>
-                )}
-                <span
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-extrabold"
-                  style={{
-                    backgroundColor: "var(--accent-on-dark)",
-                    color: "var(--on-accent-dark)",
-                  }}
-                >
-                  {profile.plan === "premium" ? "Manage plan" : "Go Premium"}
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
-                </span>
-              </div>
-            </button>
           </div>
         )}
       </main>

@@ -12,6 +12,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
+import { AnimatedEmoji } from "@/components/arenas/AnimatedEmoji";
+import { EdgeTimerRing } from "@/components/arenas/EdgeTimerRing";
 import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
 import {
@@ -192,7 +194,6 @@ export default function OgaPassOgaPage() {
   const [timerTotalMs, setTimerTotalMs] = useState<number>(20_000);
   const [askSecondsLeft, setAskSecondsLeft] = useState<number>(0);
   const [wallpaper, setWallpaper] = useState<ArenaWallpaper>("doodle");
-  const [wallpaperMenuOpen, setWallpaperMenuOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<ArenaReplyRef | null>(null);
   const [actionMsgId, setActionMsgId] = useState<string | null>(null);
@@ -238,9 +239,11 @@ export default function OgaPassOgaPage() {
     return () => window.removeEventListener("pointerdown", close);
   }, [actionMsgId]);
 
-  const pickWallpaper = (next: ArenaWallpaper) => {
+  const cycleWallpaper = () => {
+    const idx = ARENA_WALLPAPERS.findIndex((wp) => wp.id === wallpaper);
+    const next = ARENA_WALLPAPERS[(idx + 1) % ARENA_WALLPAPERS.length].id;
     setWallpaper(next);
-    setWallpaperMenuOpen(false);
+    triggerHaptic("tap", haptics);
     try {
       localStorage.setItem(WALLPAPER_STORAGE_KEY, next);
     } catch {
@@ -424,6 +427,7 @@ export default function OgaPassOgaPage() {
   // Delta-only Realtime subscriptions: zero full-state HTTP reloads on game actions
   useEffect(() => {
     if (!room?.id || !user?.id) return;
+    void supabase.rpc("arena_mark_room_read", { p_room_id: room.id });
     const channel = supabase
       .channel(`oga:${room.id}`, { config: { presence: { key: user.id } } })
       .on("broadcast", { event: "oga_fast_chat" }, ({ payload }) => {
@@ -1193,6 +1197,8 @@ export default function OgaPassOgaPage() {
           ? "bg-amber-500 text-[#1C1B19] shadow-xs"
           : "bg-accent text-on-accent shadow-xs";
   const timerBarClass = isUrgent ? "bg-danger" : isWarning ? "bg-amber-500" : "bg-accent";
+  const activeWallpaperLabel =
+    ARENA_WALLPAPERS.find((wp) => wp.id === wallpaper)?.label || "Wallpaper";
   const bubbleAnim = reduceMotion
     ? {}
     : {
@@ -1206,6 +1212,12 @@ export default function OgaPassOgaPage() {
       style={viewport ? { top: viewport.offsetTop, height: viewport.height } : { top: 0, height: "100dvh" }}
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-paper text-ink"
     >
+      <EdgeTimerRing
+        active={Boolean(oga?.status === "active" && secondsLeft != null)}
+        progressPct={timerPct}
+        secondsLeft={secondsLeft}
+        hapticsEnabled={haptics}
+      />
       {/* Header matching mockup */}
       <header className="relative z-20 w-full shrink-0 border-b border-hairline bg-paper px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-1.5">
@@ -1257,8 +1269,9 @@ export default function OgaPassOgaPage() {
           </button>
           <button
             type="button"
-            onClick={() => setWallpaperMenuOpen((v) => !v)}
-            aria-label="Choose wallpaper"
+            onClick={cycleWallpaper}
+            aria-label="Switch wallpaper"
+            title={`Wallpaper: ${activeWallpaperLabel} (tap to switch)`}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink active:scale-95"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -1268,24 +1281,6 @@ export default function OgaPassOgaPage() {
             </svg>
           </button>
         </div>
-        {wallpaperMenuOpen && (
-          <div className="mt-2 flex items-center justify-between gap-1.5 rounded-2xl border border-hairline bg-surface-raised p-1.5 shadow-sm">
-            {ARENA_WALLPAPERS.map((wp) => (
-              <button
-                key={wp.id}
-                type="button"
-                onClick={() => pickWallpaper(wp.id)}
-                className={`flex-1 rounded-xl py-1.5 text-[11px] font-extrabold ${
-                  wallpaper === wp.id
-                    ? "bg-accent text-on-accent"
-                    : "text-muted-ink hover:bg-chip hover:text-ink"
-                }`}
-              >
-                {wp.label}
-              </button>
-            ))}
-          </div>
-        )}
       </header>
 
       {/* Conspicuous status & countdown bar under header */}
@@ -1368,7 +1363,7 @@ export default function OgaPassOgaPage() {
                   </svg>
                 </span>
               ) : null;
-              const reactionPad = reactions.length > 0 ? "mb-1.5" : "";
+              const reactionPad = reactions.length > 0 ? "mb-3" : "";
 
               const dateStampEl = showDayStamp ? (
                 <div className="my-2 flex w-full justify-center">
@@ -1381,7 +1376,7 @@ export default function OgaPassOgaPage() {
               const actionBar = actionMsgId === msg.id ? (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`absolute -top-11 z-30 flex items-center gap-0.5 rounded-full border border-hairline bg-surface-raised px-1.5 py-1 shadow-lg ${
+                  className={`absolute -top-12 z-30 flex items-center gap-0.5 rounded-full border border-hairline bg-surface-raised px-1.5 py-1 shadow-lg ${
                     isMine ? "right-0" : "left-[32px]"
                   }`}
                 >
@@ -1393,9 +1388,9 @@ export default function OgaPassOgaPage() {
                         void handleReact(msg.id, em);
                         setActionMsgId(null);
                       }}
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-lg hover:bg-chip active:scale-90"
+                      className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-chip active:scale-90"
                     >
-                      {em}
+                      <AnimatedEmoji emoji={em} size={26} />
                     </button>
                   ))}
                   <button
@@ -1420,20 +1415,20 @@ export default function OgaPassOgaPage() {
               ) : null;
 
               const reactionRow = reactions.length > 0 ? (
-                <div className={`relative z-10 -mt-2.5 flex flex-wrap gap-1 ${isMine ? "justify-end pr-2" : "justify-start pl-[40px]"}`}>
+                <div className={`relative z-10 -mt-3 flex flex-wrap gap-1 ${isMine ? "justify-end pr-2" : "justify-start pl-[40px]"}`}>
                   {reactions.map(([em, us]) => (
                     <button
                       key={em}
                       type="button"
                       onClick={() => canReact && void handleReact(msg.id, em)}
-                      className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[11px] leading-none font-bold shadow-sm ring-2 ring-paper/85 ${
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 leading-none font-bold shadow-sm ring-2 ring-paper/85 ${
                         us.includes(user.id)
                           ? "border-accent/60 bg-accent-tint text-ink"
                           : "border-hairline bg-surface-raised text-ink"
                       }`}
                     >
-                      <span>{em}</span>
-                      {us.length > 1 && <span className="tabular-nums text-[10px]">{us.length}</span>}
+                      <AnimatedEmoji emoji={em} size={22} />
+                      {us.length > 1 && <span className="text-[11.5px] font-extrabold tabular-nums">{us.length}</span>}
                     </button>
                   ))}
                 </div>
@@ -1468,13 +1463,12 @@ export default function OgaPassOgaPage() {
                         <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
                           <ChemText text={msg.body} />
                           <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] font-medium opacity-85 tabular-nums">
-                            {isChecking && !isFailed ? (
-                              <span className="font-semibold">Checking...</span>
-                            ) : (
-                              <span>{time}</span>
-                            )}
+                            <span>{time}</span>
                             {!isFailed && (
-                              <span className={isChecking ? "opacity-70" : "tracking-[-0.18em]"}>
+                              <span
+                                aria-label={isChecking ? "Sending" : "Sent"}
+                                className={isChecking ? "opacity-70" : "tracking-[-0.18em]"}
+                              >
                                 {isChecking ? "✓" : "✓✓"}
                               </span>
                             )}
@@ -1687,13 +1681,13 @@ export default function OgaPassOgaPage() {
                     type="button"
                     disabled={disabled}
                     onClick={() => void handleAnswerClick(idx)}
-                    className={`flex h-12 items-center justify-center rounded-[12px] border font-display font-extrabold transition-transform active:scale-95 disabled:opacity-40 ${
+                    className={`flex h-12 items-center justify-center rounded-[12px] border font-display text-lg font-extrabold transition-transform active:scale-95 disabled:opacity-40 ${
                       isPickedChecking
-                        ? "border-accent bg-accent text-xs text-on-accent"
-                        : "border-hairline bg-surface-raised text-lg text-ink"
+                        ? "border-accent bg-accent text-on-accent"
+                        : "border-hairline bg-surface-raised text-ink"
                     }`}
                   >
-                    {isPickedChecking ? "Checking..." : letter}
+                    {letter}
                   </button>
                 );
               })}
@@ -1758,7 +1752,7 @@ export default function OgaPassOgaPage() {
             type="button"
             disabled={busyAction}
             onClick={() => void sendAction(inQueue ? "leave_queue" : "join_queue")}
-            className={`flex h-10 w-full items-center justify-center rounded-full text-xs font-extrabold active:scale-[0.99] disabled:opacity-50 ${
+            className={`flex min-h-[56px] w-full items-center justify-center rounded-full text-sm font-extrabold shadow-sm active:scale-[0.99] disabled:opacity-50 ${
               inQueue
                 ? "border border-hairline bg-surface-raised text-ink"
                 : "accent-transition bg-accent text-on-accent"
@@ -1770,6 +1764,16 @@ export default function OgaPassOgaPage() {
                 ? `Join queue (${queue.length} waiting)`
                 : "Play Oga Pass Oga now"}
           </button>
+        )}
+
+        {oga?.status === "active" && secondsLeft != null && (
+          <div className="flex items-center justify-between">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold tabular-nums ${timerPillClass}`}
+            >
+              {secondsLeft}s left
+            </span>
+          </div>
         )}
 
         <EmojiPickerSheet

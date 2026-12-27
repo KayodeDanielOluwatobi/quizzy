@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ChemText } from "@/components/ChemText";
+import { AnimatedEmoji } from "./AnimatedEmoji";
 import {
   dayKey,
   formatDayStamp,
@@ -252,7 +253,7 @@ function ReactionRow({
   if (entries.length === 0) return null;
   return (
     <div
-      className={`relative z-10 -mt-2.5 flex flex-wrap gap-1 ${
+      className={`relative z-10 -mt-3 flex flex-wrap gap-1 ${
         alignRight ? "justify-end pr-2" : "justify-start pl-[40px]"
       }`}
     >
@@ -263,15 +264,17 @@ function ReactionRow({
             key={emoji}
             type="button"
             onClick={() => onToggle?.(emoji)}
-            className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[11px] leading-none font-bold shadow-sm ring-2 ring-paper/85 transition-transform active:scale-90 ${
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 leading-none font-bold shadow-sm ring-2 ring-paper/85 transition-transform active:scale-90 ${
               mine
                 ? "border-accent/60 bg-accent-tint text-ink"
                 : "border-hairline bg-surface-raised text-ink"
             }`}
           >
-            <span>{emoji}</span>
+            <AnimatedEmoji emoji={emoji} size={22} />
             {users.length > 1 && (
-              <span className="tabular-nums text-[10px]">{users.length}</span>
+              <span className="text-[11.5px] font-extrabold tabular-nums">
+                {users.length}
+              </span>
             )}
           </button>
         );
@@ -475,7 +478,7 @@ export function ChatFeed({
     return (
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className={`absolute -top-11 z-30 flex items-center gap-0.5 rounded-full border border-hairline bg-surface-raised px-1.5 py-1 shadow-lg ${
+        className={`absolute -top-12 z-30 flex items-center gap-0.5 rounded-full border border-hairline bg-surface-raised px-1.5 py-1 shadow-lg ${
           alignRight ? "right-0" : "left-[32px]"
         }`}
       >
@@ -487,9 +490,9 @@ export function ChatFeed({
               onReact?.(msg.id, emoji);
               setActionMsgId(null);
             }}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-lg transition-transform hover:bg-chip active:scale-90"
+            className="flex h-9 w-9 items-center justify-center rounded-full transition-transform hover:bg-chip active:scale-90"
           >
-            {emoji}
+            <AnimatedEmoji emoji={emoji} size={26} />
           </button>
         ))}
         <button
@@ -553,7 +556,7 @@ export function ChatFeed({
         );
         const spacingClass =
           idx === 0 ? "" : showDayStamp ? "mt-2" : sameSender ? "mt-0.5" : "mt-2";
-        const reactionPad = hasVisibleReactions(msg) ? "mb-1.5" : "";
+        const reactionPad = hasVisibleReactions(msg) ? "mb-3" : "";
         const time = formatClock(msg.created_at);
         const key = msg.clientKey ?? msg.id;
         const isExisting = Boolean(
@@ -856,14 +859,10 @@ export function ChatFeed({
                   <p className="text-[14px] leading-snug font-medium break-words">
                     <span>{msg.body}</span>
                     <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] leading-none opacity-85 tabular-nums">
-                      {isChecking && !isFailed ? (
-                        <span className="font-semibold">Checking...</span>
-                      ) : (
-                        <span>{time}</span>
-                      )}
+                      <span>{time}</span>
                       {!isFailed && (
                         <span
-                          aria-label={isChecking ? "Checking" : "Sent"}
+                          aria-label={isChecking ? "Sending" : "Sent"}
                           className={
                             isChecking ? "opacity-70" : "tracking-[-0.18em]"
                           }

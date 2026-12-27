@@ -374,6 +374,9 @@ export const ACCENT_SWATCHES: AccentSwatch[] = [
     tint: "#E6E4DF",
     onAccent: "#FFFFFF",
     glow: "rgba(28, 27, 25, 0.22)",
+    darkHex: "#F5F5F7",
+    darkOnAccent: "#1C1B19",
+    darkGlow: "rgba(245, 245, 247, 0.28)",
   },
 ];
 

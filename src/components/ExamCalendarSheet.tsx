@@ -275,7 +275,18 @@ export function ExamCalendarSheet({
         {/* Daily Study Reminder Toggle */}
         {daysLeft >= 1 && (
           <div data-squircle className="mt-4 rounded-[18px] border border-hairline bg-surface p-3.5">
-            <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeDailyStudy}
+              aria-label="Toggle daily study reminder"
+              onClick={() => {
+                triggerHaptic("tap", hapticsEnabled);
+                setDownloaded(false);
+                setIncludeDailyStudy((v) => !v);
+              }}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
+            >
               <div className="min-w-0">
                 <p className="text-xs font-extrabold text-ink">
                   Daily study reminder
@@ -284,16 +295,8 @@ export function ExamCalendarSheet({
                   {recommendedPace} Qs/day until exam day
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={includeDailyStudy}
-                aria-label="Toggle daily study reminder"
-                onClick={() => {
-                  triggerHaptic("tap", hapticsEnabled);
-                  setDownloaded(false);
-                  setIncludeDailyStudy((v) => !v);
-                }}
+              <span
+                aria-hidden="true"
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                   includeDailyStudy ? "bg-accent" : "bg-chip"
                 }`}
@@ -303,8 +306,8 @@ export function ExamCalendarSheet({
                     includeDailyStudy ? "translate-x-5.5" : "translate-x-1"
                   }`}
                 />
-              </button>
-            </div>
+              </span>
+            </button>
 
             {includeDailyStudy && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2.5">
