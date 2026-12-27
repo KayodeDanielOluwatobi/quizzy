@@ -303,7 +303,9 @@ export function EmojiPickerSheet({
                   active ? "bg-accent-tint" : "hover:bg-chip"
                 }`}
               >
-                <AnimatedEmoji emoji={cat.icon} size={20} animateOnceMs={0} />
+                <span aria-hidden="true" className="text-[17px] leading-none select-none">
+                  {cat.icon}
+                </span>
               </button>
             );
           })}
@@ -327,7 +329,13 @@ export function EmojiPickerSheet({
               aria-label={`Select ${char}`}
               className="flex h-10 w-full items-center justify-center rounded-lg transition-transform hover:bg-chip active:scale-90"
             >
-              <AnimatedEmoji emoji={char} size={26} animateOnceMs={0} />
+              {activeTab === "recent" && !query.trim() ? (
+                <AnimatedEmoji emoji={char} size={26} animateOnceMs={0} />
+              ) : (
+                <span aria-hidden="true" className="text-[22px] leading-none select-none">
+                  {char}
+                </span>
+              )}
             </button>
           ))
         )}

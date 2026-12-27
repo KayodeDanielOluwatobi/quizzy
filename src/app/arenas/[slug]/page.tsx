@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -15,6 +15,12 @@ import { triggerHaptic } from "@/lib/haptics";
 import { recordLocalArenaRead } from "@/lib/arenaReadState";
 import { ChatFeed } from "@/components/arenas/ChatFeed";
 import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
+import {
+  applyMention,
+  extractMentionQuery,
+  MentionSuggestionsBar,
+  type MentionCandidate,
+} from "@/components/arenas/chatHelpers";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
 import { Leaderboard } from "@/components/arenas/Leaderboard";
 import { TypingBar } from "@/components/arenas/TypingBar";
@@ -82,6 +88,7 @@ export default function ArenaRoomPage() {
   const [typingHandles, setTypingHandles] = useState<string[]>([]);
 
   const feedRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const atBottomRef = useRef(true);
   const forceScrollRef = useRef(false);
@@ -700,52 +707,80 @@ export default function ArenaRoomPage() {
   // Auto-scroll reliably on new messages (never depends on capped messages.length)
   useEffect(() => {
     if (!hasInitialScrolledRef.current || view !== "chat" || !lastMsgSig) return;
+    const isBotMsg = Boolean(lastMessage && lastMessage.kind.startsWith("bot_"));
+    const el0 = feedRef.current;
+    const dist0 = el0 ? el0.scrollHeight - el0.scrollTop - el0.clientHeight : 0;
+    const shouldPin =
+      forceScrollRef.current ||
+      atBottomRef.current ||
+      lastMessage?.user_id === userId ||
+      (isBotMsg && dist0 < 360);
+
+    if (!shouldPin) {
+      const raf = window.requestAnimationFrame(() => setHasUnread(true));
+      return () => window.cancelAnimationFrame(raf);
+    }
+
+    forceScrollRef.current = false;
+    const pinNow = () => {
+      const el = feedRef.current;
+      if (!el) return;
+      atBottomRef.current = true;
+      setHasUnread(false);
+      el.scrollTop = el.scrollHeight;
+      lastTopRef.current = el.scrollTop;
+    };
+    pinNow();
     let raf2 = 0;
     const raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        if (forceScrollRef.current || atBottomRef.current || lastMessage?.user_id === userId) {
-          forceScrollRef.current = false;
-          const el = feedRef.current;
-          if (el) {
-            atBottomRef.current = true;
-            setHasUnread(false);
-            el.scrollTop = el.scrollHeight;
-          }
-        } else {
-          setHasUnread(true);
-        }
-      });
+      pinNow();
+      raf2 = window.requestAnimationFrame(pinNow);
     });
+    const t1 = window.setTimeout(pinNow, 140);
+    const t2 = window.setTimeout(pinNow, 300);
     return () => {
       window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
     };
-  }, [lastMsgSig, lastMessage?.user_id, userId, view]);
+  }, [lastMsgSig, lastMessage, userId, view]);
 
-  // Keep latest message pinned above the virtual keyboard whenever viewport shrinks
+  // Keep latest message pinned whenever viewport shrinks
   useEffect(() => {
     if (view !== "chat" || !atBottomRef.current) return;
     const el = feedRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
+    lastTopRef.current = el.scrollTop;
     const raf = window.requestAnimationFrame(() => {
       if (atBottomRef.current && feedRef.current) {
         feedRef.current.scrollTop = feedRef.current.scrollHeight;
+        lastTopRef.current = feedRef.current.scrollTop;
       }
     });
     return () => window.cancelAnimationFrame(raf);
   }, [viewport?.height, view, emojiOpen, replyTarget]);
 
-  const attachFeed = useCallback((el: HTMLDivElement | null) => {
-    feedRef.current = el;
-    if (!el) return;
+  // Observe both scroll viewport shrink (keyboard) and message list growth (tall bot cards/images)
+  useEffect(() => {
+    if (view !== "chat") return;
+    const feedEl = feedRef.current;
+    const contentEl = contentRef.current;
+    if (!feedEl && !contentEl) return;
     const observer = new ResizeObserver(() => {
-      if (atBottomRef.current && el.dataset.view === "chat") {
-        el.scrollTop = el.scrollHeight;
+      if ((atBottomRef.current || forceScrollRef.current) && feedRef.current) {
+        feedRef.current.scrollTop = feedRef.current.scrollHeight;
+        lastTopRef.current = feedRef.current.scrollTop;
       }
     });
-    observer.observe(el);
+    if (feedEl) observer.observe(feedEl);
+    if (contentEl) observer.observe(contentEl);
     return () => observer.disconnect();
+  }, [view, fetching]);
+
+  const attachFeed = useCallback((el: HTMLDivElement | null) => {
+    feedRef.current = el;
   }, []);
 
   useEffect(() => {
@@ -1082,6 +1117,45 @@ export default function ArenaRoomPage() {
     }
   };
 
+  const openEmojiBank = useCallback(() => {
+    inputRef.current?.blur();
+    if (typeof document !== "undefined") {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    clearTyping();
+    setEmojiOpen(true);
+  }, [clearTyping]);
+
+  const mentionCandidates = useMemo<MentionCandidate[]>(() => {
+    const out: MentionCandidate[] = [
+      { handle: "bot", label: "Sability Bot", isBot: true },
+    ];
+    const seen = new Set<string>(["bot"]);
+    const mine = myHandle.replace(/^@+/, "").trim().toLowerCase();
+    const pushHandle = (raw?: string | null) => {
+      if (!raw) return;
+      const clean = raw.replace(/^@+/, "").trim();
+      const key = clean.toLowerCase();
+      if (!clean || key === mine || key.includes("bot") || seen.has(key)) return;
+      if (!/^[A-Za-z0-9_]{2,24}$/.test(clean)) return;
+      seen.add(key);
+      out.push({ handle: clean, label: "" });
+    };
+    for (const s of scores) pushHandle(s.handle);
+    for (const m of messages) {
+      if (!m.kind.startsWith("bot_")) pushHandle(m.handle);
+    }
+    return out;
+  }, [messages, scores, myHandle]);
+
+  const mentionSuggestions = useMemo(() => {
+    const match = extractMentionQuery(input);
+    if (!match) return [];
+    return mentionCandidates
+      .filter((c) => c.handle.toLowerCase().includes(match.query))
+      .slice(0, 6);
+  }, [input, mentionCandidates]);
+
   const tickSecondsLeft =
     round && msLeft?.roundId === round.id ? Math.ceil(msLeft.ms / 1000) : null;
   useEffect(() => {
@@ -1275,12 +1349,11 @@ export default function ArenaRoomPage() {
           onScroll={(e) => {
             if (view !== "chat") return;
             const el = e.currentTarget;
-            const nearBottom =
-              el.scrollHeight - el.scrollTop - el.clientHeight < 220;
-            if (nearBottom) {
+            const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (dist < 140) {
               atBottomRef.current = true;
               setHasUnread(false);
-            } else if (el.scrollTop < lastTopRef.current) {
+            } else if (el.scrollTop < lastTopRef.current - 4 && dist > 220) {
               atBottomRef.current = false;
             }
             lastTopRef.current = el.scrollTop;
@@ -1298,28 +1371,30 @@ export default function ArenaRoomPage() {
               />
             </div>
           ) : (
-            <ChatFeed
-              messages={messages}
-              myId={user.id}
-              myHandle={myHandle}
-              initialMessageIds={initialMessageIds}
-              onRetry={(msg) => {
-                if (msg.retryText) void submitGuess(msg.retryText, msg.id);
-              }}
-              onReply={(reply) => {
-                setReplyTarget(reply);
-                inputRef.current?.focus();
-              }}
-              onReact={(msgId, emoji) => void handleReact(msgId, emoji)}
-              onOpenEmojiReact={(msgId) => {
-                setReactTargetMsgId(msgId);
-                setEmojiOpen(true);
-              }}
-              onCopied={() => {
-                triggerHaptic("tap", haptics);
-                setCopiedToast(true);
-              }}
-            />
+            <div ref={contentRef}>
+              <ChatFeed
+                messages={messages}
+                myId={user.id}
+                myHandle={myHandle}
+                initialMessageIds={initialMessageIds}
+                onRetry={(msg) => {
+                  if (msg.retryText) void submitGuess(msg.retryText, msg.id);
+                }}
+                onReply={(reply) => {
+                  setReplyTarget(reply);
+                  inputRef.current?.focus();
+                }}
+                onReact={(msgId, emoji) => void handleReact(msgId, emoji)}
+                onOpenEmojiReact={(msgId) => {
+                  setReactTargetMsgId(msgId);
+                  openEmojiBank();
+                }}
+                onCopied={() => {
+                  triggerHaptic("tap", haptics);
+                  setCopiedToast(true);
+                }}
+              />
+            </div>
           )}
         </div>
         {copiedToast && (
@@ -1372,13 +1447,22 @@ export default function ArenaRoomPage() {
               return;
             }
             handleInputChange(`${input}${emoji}`.slice(0, 140));
-            inputRef.current?.focus();
           }}
           onClose={() => {
             setReactTargetMsgId(null);
             setEmojiOpen(false);
           }}
         />
+
+        {!needsHandle && (
+          <MentionSuggestionsBar
+            suggestions={mentionSuggestions}
+            onPick={(handle) => {
+              handleInputChange(applyMention(input, handle));
+              inputRef.current?.focus();
+            }}
+          />
+        )}
 
         {replyTarget && (
           <div className="mb-1.5 flex items-center gap-2 rounded-xl border-l-[3px] border-accent bg-surface-raised px-2.5 py-1.5">
@@ -1419,7 +1503,14 @@ export default function ArenaRoomPage() {
           >
             <button
               type="button"
-              onClick={() => setEmojiOpen((v) => !v)}
+              onClick={() => {
+                if (emojiOpen) {
+                  setReactTargetMsgId(null);
+                  setEmojiOpen(false);
+                } else {
+                  openEmojiBank();
+                }
+              }}
               onMouseDown={(e) => e.preventDefault()}
               aria-label="Open emoji picker"
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors active:scale-95 ${
@@ -1441,6 +1532,10 @@ export default function ArenaRoomPage() {
               value={input}
               onChange={(e) => handleInputChange(e.target.value)}
               onFocus={() => {
+                if (emojiOpen) {
+                  setReactTargetMsgId(null);
+                  setEmojiOpen(false);
+                }
                 setTimeout(() => {
                   if (atBottomRef.current) pinToBottomInstant();
                 }, 150);

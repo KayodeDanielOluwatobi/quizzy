@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -14,6 +14,14 @@ import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
 import { AnimatedEmoji } from "@/components/arenas/AnimatedEmoji";
 import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
+import {
+  applyMention,
+  extractMentionQuery,
+  isSingleEmoji,
+  MentionSuggestionsBar,
+  renderMentionText,
+  type MentionCandidate,
+} from "@/components/arenas/chatHelpers";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
 import {
   ARENA_WALLPAPERS,
@@ -209,10 +217,12 @@ export default function OgaPassOgaPage() {
   );
 
   const feedRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const hasInitialScrolledRef = useRef(false);
   const initialCapturedRef = useRef(false);
   const nearBottomRef = useRef(true);
+  const lastTopRef = useRef(0);
   const forceScrollRef = useRef(false);
   const roomIdRef = useRef<string | null>(null);
   const lastReadSentAtRef = useRef(0);
@@ -751,34 +761,69 @@ export default function OgaPassOgaPage() {
 
   useEffect(() => {
     if (!hasInitialScrolledRef.current || !lastMsgSig) return;
+    const isBotMsg = Boolean(
+      lastMessage && (lastMessage.kind === "oga_bot" || lastMessage.kind === "oga_question")
+    );
+    const el0 = feedRef.current;
+    const dist0 = el0 ? el0.scrollHeight - el0.scrollTop - el0.clientHeight : 0;
+    const shouldPin =
+      forceScrollRef.current ||
+      nearBottomRef.current ||
+      lastMessage?.user_id === userId ||
+      (isBotMsg && dist0 < 360);
+
+    if (!shouldPin) {
+      const raf = window.requestAnimationFrame(() => setHasUnread(true));
+      return () => window.cancelAnimationFrame(raf);
+    }
+
+    forceScrollRef.current = false;
+    const pinNow = () => {
+      const el = feedRef.current;
+      if (!el) return;
+      nearBottomRef.current = true;
+      setHasUnread(false);
+      el.scrollTop = el.scrollHeight;
+      lastTopRef.current = el.scrollTop;
+    };
+    pinNow();
     let raf2 = 0;
     const raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        if (forceScrollRef.current || nearBottomRef.current || lastMessage?.user_id === userId) {
-          forceScrollRef.current = false;
-          const el = feedRef.current;
-          if (el) {
-            nearBottomRef.current = true;
-            setHasUnread(false);
-            el.scrollTop = el.scrollHeight;
-          }
-        } else {
-          setHasUnread(true);
-        }
-      });
+      pinNow();
+      raf2 = window.requestAnimationFrame(pinNow);
     });
+    const t1 = window.setTimeout(pinNow, 140);
+    const t2 = window.setTimeout(pinNow, 300);
     return () => {
       window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
     };
-  }, [lastMsgSig, lastMessage?.user_id, userId]);
+  }, [lastMsgSig, lastMessage, userId]);
 
   useEffect(() => {
     if (!nearBottomRef.current) return;
     const el = feedRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
-  }, [viewport?.height, emojiOpen, replyTarget]);
+    lastTopRef.current = el.scrollTop;
+  }, [viewport?.height, emojiOpen, replyTarget, oga?.q_index, oga?.player_user_id, oga?.ask_ends_at]);
+
+  useEffect(() => {
+    const feedEl = feedRef.current;
+    const listEl = listRef.current;
+    if (!feedEl && !listEl) return;
+    const observer = new ResizeObserver(() => {
+      if ((nearBottomRef.current || forceScrollRef.current) && feedRef.current) {
+        feedRef.current.scrollTop = feedRef.current.scrollHeight;
+        lastTopRef.current = feedRef.current.scrollTop;
+      }
+    });
+    if (feedEl) observer.observe(feedEl);
+    if (listEl) observer.observe(listEl);
+    return () => observer.disconnect();
+  }, [fetching]);
 
   const handleToggleMute = async () => {
     if (!room?.id || muteBusy) return;
@@ -1228,6 +1273,45 @@ export default function OgaPassOgaPage() {
     await sendChatMessage(input);
   };
 
+  const openEmojiBank = useCallback(() => {
+    inputRef.current?.blur();
+    if (typeof document !== "undefined") {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    setEmojiOpen(true);
+  }, []);
+
+  const mentionCandidates = useMemo<MentionCandidate[]>(() => {
+    const out: MentionCandidate[] = [
+      { handle: "bot", label: "Oga Bot", isBot: true },
+    ];
+    const seen = new Set<string>(["bot"]);
+    const mine = myHandle.replace(/^@+/, "").trim().toLowerCase();
+    const pushHandle = (raw?: string | null) => {
+      if (!raw) return;
+      const clean = raw.replace(/^@+/, "").trim();
+      const key = clean.toLowerCase();
+      if (!clean || key === mine || key.includes("bot") || seen.has(key)) return;
+      if (!/^[A-Za-z0-9_]{2,24}$/.test(clean)) return;
+      seen.add(key);
+      out.push({ handle: clean, label: "" });
+    };
+    pushHandle(oga?.player_handle);
+    for (const q of queue) pushHandle(q.handle);
+    for (const m of messages) {
+      if (m.kind === "oga_chat" || m.kind === "oga_answer") pushHandle(m.handle);
+    }
+    return out;
+  }, [messages, queue, oga?.player_handle, myHandle]);
+
+  const mentionSuggestions = useMemo(() => {
+    const match = extractMentionQuery(input);
+    if (!match) return [];
+    return mentionCandidates
+      .filter((c) => c.handle.toLowerCase().includes(match.query))
+      .slice(0, 6);
+  }, [input, mentionCandidates]);
+
   const tickSecondsLeft =
     oga?.status === "active" && msLeft != null ? Math.ceil(msLeft / 1000) : null;
   useEffect(() => {
@@ -1417,13 +1501,18 @@ export default function OgaPassOgaPage() {
           ref={feedRef}
           onScroll={(e) => {
             const el = e.currentTarget;
-            const near = el.scrollHeight - el.scrollTop - el.clientHeight < 220;
-            nearBottomRef.current = near;
-            if (near) setHasUnread(false);
+            const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (dist < 140) {
+              nearBottomRef.current = true;
+              setHasUnread(false);
+            } else if (el.scrollTop < lastTopRef.current - 4 && dist > 220) {
+              nearBottomRef.current = false;
+            }
+            lastTopRef.current = el.scrollTop;
           }}
           className="custom-scrollbar h-full w-full overflow-y-auto overscroll-contain px-2.5 py-2.5 sm:px-5"
         >
-          <ol className="flex flex-col gap-1.5 pb-2">
+          <ol ref={listRef} className="flex flex-col gap-1.5 pb-2">
             {messages.length === 0 && (
               <li className="py-10 text-center text-xs font-semibold text-muted-ink">
                 No messages yet. Step up to start Oga Pass Oga!
@@ -1505,7 +1594,7 @@ export default function OgaPassOgaPage() {
                       const targetId = msg.id;
                       setActionMsgId(null);
                       setReactTargetMsgId(targetId);
-                      setEmojiOpen(true);
+                      openEmojiBank();
                     }}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chip text-ink transition-transform hover:bg-accent-tint active:scale-90"
                   >
@@ -1568,6 +1657,8 @@ export default function OgaPassOgaPage() {
               if (isMine) {
                 const isFailed = msg.status === "failed";
                 const isChecking = msg.status === "checking" || Boolean(msg.pending);
+                const mySingleEmoji =
+                  !isFailed && !isAnswer && !msg.meta?.reply_to && isSingleEmoji(msg.body);
                 return (
                   <motion.li key={msgKey} {...anim} className={`relative flex flex-col items-end ${reactionPad}`}>
                     {dateStampEl}
@@ -1578,34 +1669,49 @@ export default function OgaPassOgaPage() {
                       style={swipeStyle}
                       className={`relative z-10 flex w-full touch-pan-y justify-end ${swipeTransition}`}
                     >
-                      <div
-                        className={`arena-chem max-w-[80%] rounded-[12px] rounded-tr-[2px] px-2.5 py-1.5 shadow-xs select-none ${
-                          isFailed
-                            ? "border border-danger/50 bg-danger-tint text-danger"
-                            : "arena-bubble-out"
-                        }`}
-                      >
-                        {msg.meta?.reply_to && (
-                          <div className="mb-1 rounded-lg border-l-[3px] border-white/80 bg-black/15 px-2 py-1 text-left">
-                            <p className="text-[10.5px] font-extrabold text-white/95">{msg.meta.reply_to.handle}</p>
-                            <p className="line-clamp-2 text-[11px] text-white/80">{msg.meta.reply_to.body}</p>
-                          </div>
-                        )}
-                        <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
-                          <ChemText text={msg.body} />
-                          <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] font-medium opacity-85 tabular-nums">
+                      {mySingleEmoji ? (
+                        <div className="flex flex-col items-end rounded-[16px] px-1 py-0.5 select-none">
+                          <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                          <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                             <span>{time}</span>
-                            {!isFailed && (
-                              <span
-                                aria-label={isChecking ? "Sending" : "Sent"}
-                                className={isChecking ? "opacity-70" : "tracking-[-0.18em]"}
-                              >
-                                {isChecking ? "✓" : "✓✓"}
-                              </span>
-                            )}
+                            <span
+                              aria-label={isChecking ? "Sending" : "Sent"}
+                              className={isChecking ? "opacity-70" : "tracking-[-0.18em]"}
+                            >
+                              {isChecking ? "✓" : "✓✓"}
+                            </span>
                           </span>
-                        </p>
-                      </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`arena-chem max-w-[80%] rounded-[12px] rounded-tr-[2px] px-2.5 py-1.5 shadow-xs select-none ${
+                            isFailed
+                              ? "border border-danger/50 bg-danger-tint text-danger"
+                              : "arena-bubble-out"
+                          }`}
+                        >
+                          {msg.meta?.reply_to && (
+                            <div className="mb-1 rounded-lg border-l-[3px] border-white/80 bg-black/15 px-2 py-1 text-left">
+                              <p className="text-[10.5px] font-extrabold text-white/95">{msg.meta.reply_to.handle}</p>
+                              <p className="line-clamp-2 text-[11px] text-white/80">{msg.meta.reply_to.body}</p>
+                            </div>
+                          )}
+                          <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
+                            {isAnswer ? <ChemText text={msg.body} /> : renderMentionText(msg.body, !isFailed)}
+                            <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] font-medium opacity-85 tabular-nums">
+                              <span>{time}</span>
+                              {!isFailed && (
+                                <span
+                                  aria-label={isChecking ? "Sending" : "Sent"}
+                                  className={isChecking ? "opacity-70" : "tracking-[-0.18em]"}
+                                >
+                                  {isChecking ? "✓" : "✓✓"}
+                                </span>
+                              )}
+                            </span>
+                          </p>
+                        </div>
+                      )}
                     </div>
                     {reactionRow}
                     {isFailed && (
@@ -1715,6 +1821,8 @@ export default function OgaPassOgaPage() {
                 );
               }
 
+              const otherSingleEmoji =
+                !isAnswer && !msg.meta?.reply_to && isSingleEmoji(msg.body);
               return (
                 <motion.li key={msgKey} {...anim} className={`relative ${reactionPad}`}>
                   {dateStampEl}
@@ -1727,23 +1835,35 @@ export default function OgaPassOgaPage() {
                     >
                       {handleInitial(msg.handle)}
                     </span>
-                    <div className="wa-bubble-in arena-chem max-w-[78%] rounded-[12px] border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs select-none sm:max-w-[62%]">
-                      <p className={`mb-0.5 text-[11.5px] font-extrabold ${senderColor(msg.handle)}`}>
-                        {msg.handle}
-                      </p>
-                      {msg.meta?.reply_to && (
-                        <div className="mb-1 rounded-lg border-l-[3px] border-accent bg-chip/70 px-2 py-1 text-left">
-                          <p className="arena-accent-ink text-[10.5px] font-extrabold">{msg.meta.reply_to.handle}</p>
-                          <p className="line-clamp-2 text-[11px] text-muted-ink">{msg.meta.reply_to.body}</p>
-                        </div>
-                      )}
-                      <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
-                        <ChemText text={msg.body} />
-                        <span className="ml-2 inline-block align-bottom text-[10px] font-medium text-muted-ink tabular-nums">
+                    {otherSingleEmoji ? (
+                      <div className="flex flex-col items-start rounded-[16px] px-1 py-0.5 select-none">
+                        <p className={`mb-0.5 rounded-full bg-surface-raised/85 px-2 py-0.5 text-[11px] font-extrabold shadow-xs ${senderColor(msg.handle)}`}>
+                          {msg.handle}
+                        </p>
+                        <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                        <span className="mt-0.5 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                           {time}
                         </span>
-                      </p>
-                    </div>
+                      </div>
+                    ) : (
+                      <div className="wa-bubble-in arena-chem max-w-[78%] rounded-[12px] border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs select-none sm:max-w-[62%]">
+                        <p className={`mb-0.5 text-[11.5px] font-extrabold ${senderColor(msg.handle)}`}>
+                          {msg.handle}
+                        </p>
+                        {msg.meta?.reply_to && (
+                          <div className="mb-1 rounded-lg border-l-[3px] border-accent bg-chip/70 px-2 py-1 text-left">
+                            <p className="arena-accent-ink text-[10.5px] font-extrabold">{msg.meta.reply_to.handle}</p>
+                            <p className="line-clamp-2 text-[11px] text-muted-ink">{msg.meta.reply_to.body}</p>
+                          </div>
+                        )}
+                        <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
+                          {isAnswer ? <ChemText text={msg.body} /> : renderMentionText(msg.body, false)}
+                          <span className="ml-2 inline-block align-bottom text-[10px] font-medium text-muted-ink tabular-nums">
+                            {time}
+                          </span>
+                        </p>
+                      </div>
+                    )}
                   </div>
                   {reactionRow}
                 </motion.li>
@@ -1923,11 +2043,18 @@ export default function OgaPassOgaPage() {
               return;
             }
             setInput((cur) => `${cur}${emoji}`.slice(0, 140));
-            inputRef.current?.focus();
           }}
           onClose={() => {
             setReactTargetMsgId(null);
             setEmojiOpen(false);
+          }}
+        />
+
+        <MentionSuggestionsBar
+          suggestions={mentionSuggestions}
+          onPick={(handle) => {
+            setInput((cur) => applyMention(cur, handle));
+            inputRef.current?.focus();
           }}
         />
 
@@ -1954,7 +2081,14 @@ export default function OgaPassOgaPage() {
         <form onSubmit={handleChatSubmit} className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setEmojiOpen((v) => !v)}
+            onClick={() => {
+              if (emojiOpen) {
+                setReactTargetMsgId(null);
+                setEmojiOpen(false);
+              } else {
+                openEmojiBank();
+              }
+            }}
             onMouseDown={(e) => e.preventDefault()}
             aria-label="Open emoji picker"
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border active:scale-95 ${
@@ -1976,11 +2110,19 @@ export default function OgaPassOgaPage() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onFocus={() => {
+              if (emojiOpen) {
+                setReactTargetMsgId(null);
+                setEmojiOpen(false);
+              }
               setTimeout(() => {
-                if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                if (nearBottomRef.current && feedRef.current) {
+                  feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                }
               }, 160);
               setTimeout(() => {
-                if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                if (nearBottomRef.current && feedRef.current) {
+                  feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                }
               }, 320);
             }}
             aria-label="Yarn something"

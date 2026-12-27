@@ -182,8 +182,18 @@ export function ArenaLobbyView({
   showBackButton?: boolean;
 }) {
   const router = useRouter();
-  const { user, session, profile, loading, refreshProfile } = useAuth();
+  const {
+    user,
+    session,
+    profile,
+    loading,
+    refreshProfile,
+    resolvedTheme,
+    applyThemePreview,
+    updateProfile,
+  } = useAuth();
   const reduceMotion = useReducedMotion();
+  const isDark = resolvedTheme === "dark";
 
   const [lobbyTab, setLobbyTab] = useState<LobbyTab>("games");
   const [tabInitialized, setTabInitialized] = useState(false);
@@ -502,25 +512,50 @@ export function ArenaLobbyView({
             Arena
           </h1>
         </div>
-        {username ? (
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => openHandleSheet(null)}
-            aria-label={`Your handle is @${username}. Edit`}
-            className="inline-flex min-h-10 max-w-[55%] shrink-0 items-center gap-1 rounded-full border border-hairline bg-surface-raised px-3.5 text-xs font-extrabold text-ink shadow-xs transition-colors hover:bg-chip active:scale-95"
+            onClick={(e) => {
+              const next = isDark ? "light" : "dark";
+              triggerHaptic("tap", haptics);
+              applyThemePreview(next, e.currentTarget);
+              void updateProfile({ theme: next });
+            }}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDark ? "Light mode" : "Dark mode"}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink shadow-xs transition-colors hover:bg-chip active:scale-95"
           >
-            <span className="truncate">@{username}</span>
-            <span className="shrink-0 text-muted-ink">· Edit</span>
+            {isDark ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+            ) : (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            )}
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => openHandleSheet(null)}
-            className="min-h-10 shrink-0 rounded-full bg-accent px-4 text-xs font-extrabold text-on-accent active:scale-95"
-          >
-            Claim @handle
-          </button>
-        )}
+          {username ? (
+            <button
+              type="button"
+              onClick={() => openHandleSheet(null)}
+              aria-label={`Your handle is @${username}. Edit`}
+              className="inline-flex min-h-10 max-w-[180px] shrink-0 items-center gap-1 rounded-full border border-hairline bg-surface-raised px-3.5 text-xs font-extrabold text-ink shadow-xs transition-colors hover:bg-chip active:scale-95"
+            >
+              <span className="truncate">@{username}</span>
+              <span className="shrink-0 text-muted-ink">· Edit</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openHandleSheet(null)}
+              className="min-h-10 shrink-0 rounded-full bg-accent px-4 text-xs font-extrabold text-on-accent active:scale-95"
+            >
+              Claim @handle
+            </button>
+          )}
+        </div>
       </header>
 
       <div
@@ -968,7 +1003,7 @@ export function ArenaLobbyView({
                   label: "All games",
                   sub: `${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`,
                   icon: "🎮",
-                  bg: "#14130F",
+                  bg: isDark ? "#2E2B25" : "#14130F",
                   fg: "#FFFFFF",
                 },
                 {
@@ -1016,9 +1051,22 @@ export function ArenaLobbyView({
                     triggerHaptic("tap", haptics);
                     setChatFilter(f.id);
                   }}
-                  style={{ backgroundColor: f.bg, color: f.fg }}
-                  className={`flex min-h-[58px] items-center gap-2.5 rounded-[18px] px-3.5 py-2.5 text-left shadow-sm transition-transform active:scale-[0.97] ${
-                    active ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "opacity-92 hover:opacity-100"
+                  style={{
+                    backgroundColor: f.bg,
+                    color: f.fg,
+                    outline: active
+                      ? isDark
+                        ? "2.5px solid #FFFFFF"
+                        : "2.5px solid #14130F"
+                      : "none",
+                    outlineOffset: active ? "3px" : undefined,
+                  }}
+                  className={`flex min-h-[58px] items-center gap-2.5 rounded-[18px] px-3.5 py-2.5 text-left shadow-sm transition-all active:scale-[0.97] ${
+                    active
+                      ? "opacity-100"
+                      : isDark && f.id === "all"
+                        ? "border border-white/15 opacity-75 hover:opacity-100"
+                        : "opacity-75 hover:opacity-100"
                   }`}
                 >
                   <span aria-hidden="true" className="shrink-0 text-xl leading-none">
@@ -1037,68 +1085,78 @@ export function ArenaLobbyView({
             })}
           </div>
 
-          {filteredChatRooms.length === 0 ? (
-            <p className="py-10 text-center text-xs font-semibold text-muted-ink">
-              No rooms match this filter yet.
-            </p>
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {filteredChatRooms.map((room) => {
-                const badge = ROOM_BADGES[room.slug] || {
-                  short: room.category.slice(0, 3).toUpperCase(),
-                  bg: "#1C1B19",
-                };
-                const { latest, unread, live, preview } = getModeData(room, chatFilter);
-                return (
-                  <li key={room.id}>
-                    <button
-                      type="button"
-                      onClick={() => openRoomFromChats(room)}
-                      className="flex w-full items-center gap-3 py-3 text-left transition-opacity active:opacity-75"
-                    >
-                      <span
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-xs font-extrabold text-white shadow-xs"
-                        style={{ backgroundColor: badge.bg }}
-                      >
-                        {badge.short}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="truncate font-display text-[15px] font-extrabold text-ink">
-                            {room.name}
-                          </span>
-                          {room.is_pro_only && (
-                            <span className="shrink-0 rounded bg-ink px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
-                              PRO
-                            </span>
-                          )}
-                        </span>
-                        <span className="mt-0.5 block truncate text-xs text-muted-ink">
-                          {preview}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 flex-col items-end gap-1">
-                        <span
-                          className={`text-[10.5px] font-extrabold tabular-nums ${
-                            live ? "text-accent" : "text-muted-ink"
-                          }`}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={chatFilter}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {filteredChatRooms.length === 0 ? (
+                <p className="py-10 text-center text-xs font-semibold text-muted-ink">
+                  No rooms match this filter yet.
+                </p>
+              ) : (
+                <ul className="divide-y divide-hairline">
+                  {filteredChatRooms.map((room) => {
+                    const badge = ROOM_BADGES[room.slug] || {
+                      short: room.category.slice(0, 3).toUpperCase(),
+                      bg: "#1C1B19",
+                    };
+                    const { latest, unread, live, preview } = getModeData(room, chatFilter);
+                    return (
+                      <li key={room.id}>
+                        <button
+                          type="button"
+                          onClick={() => openRoomFromChats(room)}
+                          className="flex w-full items-center gap-3 py-3 text-left transition-opacity active:opacity-75"
                         >
-                          {live
-                            ? "LIVE"
-                            : formatRelTime(latest?.created_at)}
-                        </span>
-                        {unread > 0 && (
-                          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10px] font-extrabold text-on-accent tabular-nums">
-                            {unread > 99 ? "99+" : unread}
+                          <span
+                            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-xs font-extrabold text-white shadow-xs"
+                            style={{ backgroundColor: badge.bg }}
+                          >
+                            {badge.short}
                           </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5">
+                              <span className="truncate font-display text-[15px] font-extrabold text-ink">
+                                {room.name}
+                              </span>
+                              {room.is_pro_only && (
+                                <span className="shrink-0 rounded bg-ink px-1.5 py-0.5 text-[9px] font-extrabold text-paper">
+                                  PRO
+                                </span>
+                              )}
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs text-muted-ink">
+                              {preview}
+                            </span>
+                          </span>
+                          <span className="flex shrink-0 flex-col items-end gap-1">
+                            <span
+                              className={`text-[10.5px] font-extrabold tabular-nums ${
+                                live ? "text-accent" : "text-muted-ink"
+                              }`}
+                            >
+                              {live
+                                ? "LIVE"
+                                : formatRelTime(latest?.created_at)}
+                            </span>
+                            {unread > 0 && (
+                              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10px] font-extrabold text-on-accent tabular-nums">
+                                {unread > 99 ? "99+" : unread}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </motion.div>
+          </AnimatePresence>
 
           <div className="flex items-center justify-between gap-3 pt-2">
             <Link

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -8,6 +8,14 @@ import { ArrowLeft01Icon, Loading03Icon, SentIcon } from "@hugeicons/core-free-i
 import { useAuth } from "@/components/AuthProvider";
 import { AnimatedEmoji } from "@/components/arenas/AnimatedEmoji";
 import { EmojiPickerSheet } from "@/components/arenas/EmojiPickerSheet";
+import {
+  applyMention,
+  extractMentionQuery,
+  isSingleEmoji,
+  MentionSuggestionsBar,
+  renderMentionText,
+  type MentionCandidate,
+} from "@/components/arenas/chatHelpers";
 import { Leaderboard } from "@/components/arenas/Leaderboard";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
 import {
@@ -141,9 +149,11 @@ export default function WordRushPage() {
   const [hasUnread, setHasUnread] = useState(false);
 
   const feedRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const hasScrolledRef = useRef(false);
   const nearBottomRef = useRef(true);
+  const lastTopRef = useRef(0);
   const forceScrollRef = useRef(false);
   const roomIdRef = useRef<string | null>(null);
   const lastReadSentAtRef = useRef(0);
@@ -392,27 +402,68 @@ export default function WordRushPage() {
 
   useEffect(() => {
     if (!hasScrolledRef.current || view !== "chat" || !lastMsgSig) return;
+    const isBotMsg = Boolean(lastMessage && lastMessage.kind !== "wr_chat");
+    const el0 = feedRef.current;
+    const dist0 = el0 ? el0.scrollHeight - el0.scrollTop - el0.clientHeight : 0;
+    const shouldPin =
+      forceScrollRef.current ||
+      nearBottomRef.current ||
+      lastMessage?.user_id === userId ||
+      (isBotMsg && dist0 < 360);
+
+    if (!shouldPin) {
+      const raf = window.requestAnimationFrame(() => setHasUnread(true));
+      return () => window.cancelAnimationFrame(raf);
+    }
+
+    forceScrollRef.current = false;
+    const pinNow = () => {
+      const el = feedRef.current;
+      if (!el) return;
+      nearBottomRef.current = true;
+      setHasUnread(false);
+      el.scrollTop = el.scrollHeight;
+      lastTopRef.current = el.scrollTop;
+    };
+    pinNow();
     let raf2 = 0;
     const raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        if (forceScrollRef.current || nearBottomRef.current || lastMessage?.user_id === userId) {
-          forceScrollRef.current = false;
-          const el = feedRef.current;
-          if (el) {
-            nearBottomRef.current = true;
-            setHasUnread(false);
-            el.scrollTop = el.scrollHeight;
-          }
-        } else {
-          setHasUnread(true);
-        }
-      });
+      pinNow();
+      raf2 = window.requestAnimationFrame(pinNow);
     });
+    const t1 = window.setTimeout(pinNow, 140);
+    const t2 = window.setTimeout(pinNow, 300);
     return () => {
       window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
     };
-  }, [lastMsgSig, lastMessage?.user_id, userId, view]);
+  }, [lastMsgSig, lastMessage, userId, view]);
+
+  useEffect(() => {
+    if (view !== "chat" || !nearBottomRef.current) return;
+    const el = feedRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    lastTopRef.current = el.scrollTop;
+  }, [viewport?.height, view, emojiOpen, replyTarget]);
+
+  useEffect(() => {
+    if (view !== "chat") return;
+    const feedEl = feedRef.current;
+    const listEl = listRef.current;
+    if (!feedEl && !listEl) return;
+    const observer = new ResizeObserver(() => {
+      if ((nearBottomRef.current || forceScrollRef.current) && feedRef.current) {
+        feedRef.current.scrollTop = feedRef.current.scrollHeight;
+        lastTopRef.current = feedRef.current.scrollTop;
+      }
+    });
+    if (feedEl) observer.observe(feedEl);
+    if (listEl) observer.observe(listEl);
+    return () => observer.disconnect();
+  }, [view, fetching]);
 
   const cycleWallpaper = () => {
     const idx = ARENA_WALLPAPERS.findIndex((wp) => wp.id === wallpaper);
@@ -603,6 +654,44 @@ export default function WordRushPage() {
       }
     }
   };
+
+  const openEmojiBank = useCallback(() => {
+    inputRef.current?.blur();
+    if (typeof document !== "undefined") {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    setEmojiOpen(true);
+  }, []);
+
+  const mentionCandidates = useMemo<MentionCandidate[]>(() => {
+    const out: MentionCandidate[] = [
+      { handle: "bot", label: "Word Rush Bot", isBot: true },
+    ];
+    const seen = new Set<string>(["bot"]);
+    const mine = myHandle.replace(/^@+/, "").trim().toLowerCase();
+    const pushHandle = (raw?: string | null) => {
+      if (!raw) return;
+      const clean = raw.replace(/^@+/, "").trim();
+      const key = clean.toLowerCase();
+      if (!clean || key === mine || key.includes("bot") || seen.has(key)) return;
+      if (!/^[A-Za-z0-9_]{2,24}$/.test(clean)) return;
+      seen.add(key);
+      out.push({ handle: clean, label: "" });
+    };
+    for (const s of scores) pushHandle(s.handle);
+    for (const m of messages) {
+      if (m.kind === "wr_chat") pushHandle(m.handle);
+    }
+    return out;
+  }, [messages, scores, myHandle]);
+
+  const mentionSuggestions = useMemo(() => {
+    const match = extractMentionQuery(input);
+    if (!match) return [];
+    return mentionCandidates
+      .filter((c) => c.handle.toLowerCase().includes(match.query))
+      .slice(0, 6);
+  }, [input, mentionCandidates]);
 
   const tickSecondsLeft =
     session?.status === "active" && msLeft != null ? Math.ceil(msLeft / 1000) : null;
@@ -803,9 +892,14 @@ export default function WordRushPage() {
           onScroll={(e) => {
             if (view !== "chat") return;
             const el = e.currentTarget;
-            const near = el.scrollHeight - el.scrollTop - el.clientHeight < 220;
-            nearBottomRef.current = near;
-            if (near) setHasUnread(false);
+            const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (dist < 140) {
+              nearBottomRef.current = true;
+              setHasUnread(false);
+            } else if (el.scrollTop < lastTopRef.current - 4 && dist > 220) {
+              nearBottomRef.current = false;
+            }
+            lastTopRef.current = el.scrollTop;
           }}
           className="custom-scrollbar h-full w-full overflow-y-auto overscroll-contain px-2.5 py-2.5 sm:px-5"
         >
@@ -820,7 +914,7 @@ export default function WordRushPage() {
               />
             </div>
           ) : (
-            <ol className="flex flex-col gap-1.5 pb-2">
+            <ol ref={listRef} className="flex flex-col gap-1.5 pb-2">
               {messages.length === 0 && (
                 <li className="py-10 text-center text-xs font-semibold text-muted-ink">
                   No rounds yet. Tap Start Word Rush below!
@@ -879,7 +973,7 @@ export default function WordRushPage() {
                             const targetId = msg.id;
                             setActionMsgId(null);
                             setReactTargetMsgId(targetId);
-                            setEmojiOpen(true);
+                            openEmojiBank();
                           }}
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chip text-ink transition-transform hover:bg-accent-tint active:scale-90"
                         >
@@ -900,45 +994,64 @@ export default function WordRushPage() {
                         </button>
                       </div>
                     )}
-                    <div
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        if (!msg.id.startsWith("temp-")) setActionMsgId(msg.id);
-                      }}
-                      className={`max-w-[84%] rounded-[12px] px-3 py-2 shadow-xs select-none sm:max-w-[68%] ${
-                        isMine
-                          ? msg.status === "failed"
-                            ? "border border-danger/50 bg-danger-tint text-danger"
-                            : "arena-bubble-out"
-                          : isBot
-                            ? msg.kind === "wr_winner"
-                              ? "border border-accent/40 bg-accent-tint/90 text-ink"
-                              : "border border-hairline bg-surface-raised text-ink"
-                            : "border border-hairline bg-surface-raised text-ink"
-                      }`}
-                    >
-                      {!isMine && (
-                        <p className={`mb-0.5 text-[11.5px] font-extrabold ${isBot ? "arena-accent-ink" : senderColor(msg.handle)}`}>
-                          {msg.handle}
-                        </p>
-                      )}
-                      <p className="text-[14px] leading-snug font-semibold break-words">
-                        {msg.body}
-                      </p>
-                      {msg.kind === "wr_clue" && msg.meta?.masked_pattern && (
-                        <p className="mt-1 font-display text-base font-extrabold tracking-[0.14em] text-accent">
-                          {msg.meta.masked_pattern}
-                        </p>
-                      )}
-                      <div className="mt-0.5 flex justify-end gap-1 text-[10px] opacity-80 tabular-nums">
-                        <span>{time}</span>
-                        {isMine && msg.status !== "failed" && (
-                          <span className={msg.pending ? "opacity-70" : "tracking-[-0.18em]"}>
-                            {msg.pending ? "✓" : "✓✓"}
-                          </span>
+                    {!isBot && msg.status !== "failed" && !msg.meta?.reply_to && isSingleEmoji(msg.body) ? (
+                      <div className={`flex flex-col ${isMine ? "items-end" : "items-start"} rounded-[16px] px-1 py-0.5 select-none`}>
+                        {!isMine && (
+                          <p className={`mb-0.5 rounded-full bg-surface-raised/85 px-2 py-0.5 text-[11px] font-extrabold shadow-xs ${senderColor(msg.handle)}`}>
+                            {msg.handle}
+                          </p>
                         )}
+                        <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                        <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
+                          <span>{time}</span>
+                          {isMine && (
+                            <span className={msg.pending ? "opacity-70" : "tracking-[-0.18em]"}>
+                              {msg.pending ? "✓" : "✓✓"}
+                            </span>
+                          )}
+                        </span>
                       </div>
-                    </div>
+                    ) : (
+                      <div
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          if (!msg.id.startsWith("temp-")) setActionMsgId(msg.id);
+                        }}
+                        className={`max-w-[84%] rounded-[12px] px-3 py-2 shadow-xs select-none sm:max-w-[68%] ${
+                          isMine
+                            ? msg.status === "failed"
+                              ? "border border-danger/50 bg-danger-tint text-danger"
+                              : "arena-bubble-out"
+                            : isBot
+                              ? msg.kind === "wr_winner"
+                                ? "border border-accent/40 bg-accent-tint/90 text-ink"
+                                : "border border-hairline bg-surface-raised text-ink"
+                              : "border border-hairline bg-surface-raised text-ink"
+                        }`}
+                      >
+                        {!isMine && (
+                          <p className={`mb-0.5 text-[11.5px] font-extrabold ${isBot ? "arena-accent-ink" : senderColor(msg.handle)}`}>
+                            {msg.handle}
+                          </p>
+                        )}
+                        <p className="text-[14px] leading-snug font-semibold break-words">
+                          {isBot ? msg.body : renderMentionText(msg.body, isMine && msg.status !== "failed")}
+                        </p>
+                        {msg.kind === "wr_clue" && msg.meta?.masked_pattern && (
+                          <p className="mt-1 font-display text-base font-extrabold tracking-[0.14em] text-accent">
+                            {msg.meta.masked_pattern}
+                          </p>
+                        )}
+                        <div className="mt-0.5 flex justify-end gap-1 text-[10px] opacity-80 tabular-nums">
+                          <span>{time}</span>
+                          {isMine && msg.status !== "failed" && (
+                            <span className={msg.pending ? "opacity-70" : "tracking-[-0.18em]"}>
+                              {msg.pending ? "✓" : "✓✓"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
                     {reactions.length > 0 && (
                       <div className={`relative z-10 -mt-2.5 flex flex-wrap gap-1 ${isMine ? "justify-end pr-2" : "justify-start pl-2"}`}>
                         {reactions.map(([em, us]) => (
@@ -1011,7 +1124,6 @@ export default function WordRushPage() {
               return;
             }
             setInput((cur) => `${cur}${emoji}`.slice(0, 140));
-            inputRef.current?.focus();
           }}
           onClose={() => {
             setReactTargetMsgId(null);
@@ -1019,10 +1131,26 @@ export default function WordRushPage() {
           }}
         />
 
+        <MentionSuggestionsBar
+          suggestions={mentionSuggestions}
+          onPick={(handle) => {
+            setInput((cur) => applyMention(cur, handle));
+            inputRef.current?.focus();
+          }}
+        />
+
         <form onSubmit={handleSend} className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setEmojiOpen((v) => !v)}
+            onClick={() => {
+              if (emojiOpen) {
+                setReactTargetMsgId(null);
+                setEmojiOpen(false);
+              } else {
+                openEmojiBank();
+              }
+            }}
+            onMouseDown={(e) => e.preventDefault()}
             aria-label="Open emoji picker"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-raised text-muted-ink hover:text-ink"
           >
@@ -1038,6 +1166,22 @@ export default function WordRushPage() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onFocus={() => {
+              if (emojiOpen) {
+                setReactTargetMsgId(null);
+                setEmojiOpen(false);
+              }
+              setTimeout(() => {
+                if (nearBottomRef.current && feedRef.current) {
+                  feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                }
+              }, 160);
+              setTimeout(() => {
+                if (nearBottomRef.current && feedRef.current) {
+                  feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                }
+              }, 320);
+            }}
             placeholder={isActive ? "Type the word..." : "Chat or type /start..."}
             maxLength={140}
             className="min-h-11 min-w-0 flex-1 rounded-full border-2 border-hairline bg-surface-raised px-4 text-base font-semibold text-ink placeholder:text-[13px] placeholder:text-muted-ink focus:border-accent focus:outline-none"

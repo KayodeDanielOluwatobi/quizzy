@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ChemText } from "@/components/ChemText";
 import { AnimatedEmoji } from "./AnimatedEmoji";
+import { isSingleEmoji, renderMentionText } from "./chatHelpers";
 import {
   dayKey,
   formatDayStamp,
@@ -853,6 +854,8 @@ export function ChatFeed({
         if (msg.user_id === myId) {
           const isFailed = msg.status === "failed";
           const isChecking = msg.status === "checking" || Boolean(msg.pending);
+          const singleEmoji =
+            !isFailed && !msg.meta?.reply_to && isSingleEmoji(msg.body);
           return (
             <motion.li
               key={key}
@@ -869,39 +872,56 @@ export function ChatFeed({
                 className={`relative z-10 flex w-full touch-pan-y items-center justify-end gap-1.5 ${swipeTransition}`}
               >
                 {renderHoverReplyBtn(msg)}
-                <div
-                  className={`${highlightRing} max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
-                    sameSender ? "" : "rounded-tr-[2px]"
-                  } ${
-                    isFailed
-                      ? "border border-danger/50 bg-danger-tint text-danger"
-                      : "arena-bubble-out"
-                  } px-2.5 py-1.5 shadow-xs select-none`}
-                >
-                  {msg.meta?.reply_to && (
-                    <ReplyQuote
-                      reply={msg.meta.reply_to}
-                      onMine={!isFailed}
-                      onJump={jumpToMessage}
-                    />
-                  )}
-                  <p className="text-[14px] leading-snug font-medium break-words">
-                    <span>{msg.body}</span>
-                    <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] leading-none opacity-85 tabular-nums">
+                {singleEmoji ? (
+                  <div
+                    className={`${highlightRing} flex flex-col items-end rounded-[16px] px-1 py-0.5 select-none`}
+                  >
+                    <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                    <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                       <span>{time}</span>
-                      {!isFailed && (
-                        <span
-                          aria-label={isChecking ? "Sending" : "Sent"}
-                          className={
-                            isChecking ? "opacity-70" : "tracking-[-0.18em]"
-                          }
-                        >
-                          {isChecking ? "✓" : "✓✓"}
-                        </span>
-                      )}
+                      <span
+                        aria-label={isChecking ? "Sending" : "Sent"}
+                        className={isChecking ? "opacity-70" : "tracking-[-0.18em]"}
+                      >
+                        {isChecking ? "✓" : "✓✓"}
+                      </span>
                     </span>
-                  </p>
-                </div>
+                  </div>
+                ) : (
+                  <div
+                    className={`${highlightRing} max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
+                      sameSender ? "" : "rounded-tr-[2px]"
+                    } ${
+                      isFailed
+                        ? "border border-danger/50 bg-danger-tint text-danger"
+                        : "arena-bubble-out"
+                    } px-2.5 py-1.5 shadow-xs select-none`}
+                  >
+                    {msg.meta?.reply_to && (
+                      <ReplyQuote
+                        reply={msg.meta.reply_to}
+                        onMine={!isFailed}
+                        onJump={jumpToMessage}
+                      />
+                    )}
+                    <p className="text-[14px] leading-snug font-medium break-words">
+                      <span>{renderMentionText(msg.body, !isFailed)}</span>
+                      <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] leading-none opacity-85 tabular-nums">
+                        <span>{time}</span>
+                        {!isFailed && (
+                          <span
+                            aria-label={isChecking ? "Sending" : "Sent"}
+                            className={
+                              isChecking ? "opacity-70" : "tracking-[-0.18em]"
+                            }
+                          >
+                            {isChecking ? "✓" : "✓✓"}
+                          </span>
+                        )}
+                      </span>
+                    </p>
+                  </div>
+                )}
               </div>
               <ReactionRow
                 reactions={msg.meta?.reactions}
@@ -923,6 +943,7 @@ export function ChatFeed({
         }
 
         // 6. Other students' messages (left side)
+        const otherSingleEmoji = !msg.meta?.reply_to && isSingleEmoji(msg.body);
         return (
           <motion.li
             key={key}
@@ -943,32 +964,50 @@ export function ChatFeed({
                 handle={msg.handle}
                 visible={!sameSender}
               />
-              <div
-                className={`${highlightRing} max-w-[78%] sm:max-w-[62%] rounded-[12px] ${
-                  sameSender ? "" : "wa-bubble-in"
-                } border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs select-none`}
-              >
-                {!sameSender && (
-                  <p
-                    className={`mb-0.5 text-[11.5px] font-extrabold break-all ${senderColorClass(msg.handle)}`}
-                  >
-                    {msg.handle}
-                  </p>
-                )}
-                {msg.meta?.reply_to && (
-                  <ReplyQuote
-                    reply={msg.meta.reply_to}
-                    onMine={false}
-                    onJump={jumpToMessage}
-                  />
-                )}
-                <p className="text-[14px] leading-snug font-medium break-words">
-                  <span>{msg.body}</span>
-                  <span className="ml-2 inline-block align-bottom text-[10px] leading-none text-muted-ink tabular-nums">
+              {otherSingleEmoji ? (
+                <div
+                  className={`${highlightRing} flex flex-col items-start rounded-[16px] px-1 py-0.5 select-none`}
+                >
+                  {!sameSender && (
+                    <p
+                      className={`mb-0.5 rounded-full bg-surface-raised/85 px-2 py-0.5 text-[11px] font-extrabold shadow-xs ${senderColorClass(msg.handle)}`}
+                    >
+                      {msg.handle}
+                    </p>
+                  )}
+                  <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                  <span className="mt-0.5 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                     {time}
                   </span>
-                </p>
-              </div>
+                </div>
+              ) : (
+                <div
+                  className={`${highlightRing} max-w-[78%] sm:max-w-[62%] rounded-[12px] ${
+                    sameSender ? "" : "wa-bubble-in"
+                  } border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs select-none`}
+                >
+                  {!sameSender && (
+                    <p
+                      className={`mb-0.5 text-[11.5px] font-extrabold break-all ${senderColorClass(msg.handle)}`}
+                    >
+                      {msg.handle}
+                    </p>
+                  )}
+                  {msg.meta?.reply_to && (
+                    <ReplyQuote
+                      reply={msg.meta.reply_to}
+                      onMine={false}
+                      onJump={jumpToMessage}
+                    />
+                  )}
+                  <p className="text-[14px] leading-snug font-medium break-words">
+                    <span>{renderMentionText(msg.body, false)}</span>
+                    <span className="ml-2 inline-block align-bottom text-[10px] leading-none text-muted-ink tabular-nums">
+                      {time}
+                    </span>
+                  </p>
+                </div>
+              )}
               {renderHoverReplyBtn(msg)}
             </div>
             <ReactionRow
