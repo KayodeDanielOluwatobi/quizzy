@@ -999,6 +999,33 @@ export default function HomePage() {
               </motion.div>
             )}
 
+            {/* JAMB /400 Mock (above the fold for secondary students) */}
+            {profile.study_track === "secondary" && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("tap", profile.haptics_enabled);
+                  router.push("/jamb-mock");
+                }}
+                data-squircle className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
+              >
+                <div className="min-w-0">
+                  <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
+                    /400 Mock
+                  </span>
+                  <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
+                    JAMB Simulator
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-muted-ink">
+                    4 subjects &amp; predicted UTME score
+                  </p>
+                </div>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+                </span>
+              </button>
+            )}
+
             {/* Swipeable 4-Card Smoked-Glass Hero Carousel */}
             <HomeHeroCarousel
               userId={user.id}
@@ -1156,7 +1183,7 @@ export default function HomePage() {
               )}
             </section>
 
-            {/* Quick Launch: Live Quiz Arenas & JAMB /400 Mock */}
+            {/* Quick Launch: Live Quiz Arenas */}
             <div className="grid grid-cols-1 gap-2.5">
               <ArenaHomeCard
                 username={profile.username}
@@ -1167,32 +1194,6 @@ export default function HomePage() {
                   switchTab("arena");
                 }}
               />
-
-              {profile.study_track === "secondary" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic("tap", profile.haptics_enabled);
-                    router.push("/jamb-mock");
-                  }}
-                  data-squircle className="flex items-center justify-between gap-3 rounded-[18px] border border-ink/20 bg-accent-tint/55 p-4 text-left transition-colors hover:border-ink/40 active:scale-[0.98]"
-                >
-                  <div className="min-w-0">
-                    <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
-                      /400 Mock
-                    </span>
-                    <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
-                      JAMB Simulator
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] text-muted-ink">
-                      4 subjects &amp; predicted UTME score
-                    </p>
-                  </div>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">
-                    <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
-                  </span>
-                </button>
-              )}
             </div>
           </div>
         )}

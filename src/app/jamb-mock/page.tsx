@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { ChemText } from "@/components/ChemText";
 import { LegalBackButton } from "@/components/LegalBackButton";
+import { OptionCard } from "@/components/quiz/OptionCard";
 import { CbtCalculatorModal } from "@/components/cbt/CbtCalculatorModal";
 import { CbtQuestionMapSheet } from "@/components/cbt/CbtQuestionMapSheet";
 import { supabase } from "@/lib/supabase";
@@ -101,6 +102,13 @@ const ORDERED_CODES = [
   "CRS",
 ] as const;
 
+function getQuestionSizeClass(len: number): string {
+  if (len <= 120) return "text-[24px] sm:text-[26px] leading-[1.24]";
+  if (len <= 240) return "text-[20px] sm:text-[21px] leading-[1.32]";
+  if (len <= 380) return "text-[17px] leading-[1.45]";
+  return "text-[15.5px] leading-[1.6]";
+}
+
 function formatTimer(totalSec: number): string {
   const safe = Math.max(0, totalSec);
   const h = Math.floor(safe / 3600);
@@ -160,6 +168,7 @@ export default function JambMockPage() {
   const [mapOpen, setMapOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [zoomImg, setZoomImg] = useState<string | null>(null);
+  const [expandedPassageKey, setExpandedPassageKey] = useState<string | null>(null);
   const [reviewFilter, setReviewFilter] = useState<"missed" | "flagged" | "all">("missed");
 
   const [freeMockUsed, setFreeMockUsed] = useState(() => {
@@ -880,19 +889,26 @@ export default function JambMockPage() {
     );
   }
 
-  // EXAM STAGE: authentic 1-question-per-screen CBT shell
+  // EXAM STAGE: reuses /quiz visual design with long-passage support for CBT
   const isRedTimer = secondsLeft <= 120;
   const isAmberTimer = !isRedTimer && secondsLeft <= 600;
   const isFlagged = Boolean(flagged[currentKey]);
   const pickedOpt = answers[currentKey];
+  const totalAnswered = mapSubjects.reduce((sum, s) => sum + s.answered, 0);
+  const totalQuestions = mapSubjects.reduce((sum, s) => sum + s.total, 0);
+  const progressPct = totalQuestions > 0 ? (totalAnswered / totalQuestions) * 100 : 0;
+  const isPassageExpanded = expandedPassageKey === currentKey;
+  const instructionText = currentQ?.sectionInstruction?.trim() || "";
+  const isLongInstruction = instructionText.length > 180;
+  const isLongStem = Boolean(currentQ && currentQ.stem.length > 380);
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-paper text-ink">
       {/* Top CBT bar */}
       <header className="shrink-0 border-b border-hairline bg-paper px-3 py-2.5 pt-[max(0.6rem,env(safe-area-inset-top))]">
-        <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-2">
+        <div className="mx-auto flex w-full max-w-lg items-center justify-between gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold tabular-nums ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold tabular-nums ${
               isRedTimer
                 ? `bg-danger text-white ${reduceMotion ? "" : "animate-pulse"}`
                 : isAmberTimer
@@ -904,27 +920,37 @@ export default function JambMockPage() {
             {formatTimer(secondsLeft)}
           </span>
 
-          <div className="flex items-center gap-1.5">
+          {/* Spring overall progress bar (matching /quiz) */}
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-chip">
+            <motion.div
+              initial={false}
+              animate={{ width: `${progressPct}%` }}
+              transition={{ type: "spring", stiffness: 260, damping: 28 }}
+              className="accent-transition h-full rounded-full bg-accent"
+            />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => setCalcOpen(true)}
               aria-label="Open calculator"
               title="Calculator"
-              className="flex h-9 items-center justify-center rounded-full border border-hairline bg-surface-raised px-3 text-[11px] font-extrabold text-ink hover:bg-chip"
+              className="flex h-9 items-center justify-center rounded-full border border-hairline bg-surface-raised px-2.5 text-[11px] font-extrabold text-ink hover:bg-chip"
             >
               Calc
             </button>
             <button
               type="button"
               onClick={() => setMapOpen(true)}
-              className="flex h-9 items-center justify-center rounded-full border border-hairline bg-surface-raised px-3 text-[11px] font-extrabold text-ink hover:bg-chip"
+              className="flex h-9 items-center justify-center rounded-full border border-hairline bg-surface-raised px-2.5 text-[11px] font-extrabold text-ink hover:bg-chip"
             >
               Map
             </button>
             <button
               type="button"
               onClick={() => setSubmitModalOpen(true)}
-              className="flex h-9 items-center justify-center rounded-full bg-accent px-3.5 text-[11px] font-extrabold text-on-accent"
+              className="flex h-9 items-center justify-center rounded-full bg-accent px-3 text-[11px] font-extrabold text-on-accent"
             >
               Submit
             </button>
@@ -932,7 +958,7 @@ export default function JambMockPage() {
         </div>
 
         {/* Subject switcher pills */}
-        <div className="no-scrollbar mx-auto mt-2 flex w-full max-w-2xl gap-1.5 overflow-x-auto">
+        <div className="no-scrollbar mx-auto mt-2 flex w-full max-w-lg gap-1.5 overflow-x-auto">
           {mapSubjects.map((sub, idx) => {
             const active = idx === subjectIdx;
             return (
@@ -956,23 +982,20 @@ export default function JambMockPage() {
         </div>
       </header>
 
-      {/* Single-Question Center Stage */}
-      <main className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <div className="mx-auto w-full max-w-2xl">
+      {/* Single-Question Center Stage (matching /quiz layout & OptionCard) */}
+      <main className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-24">
+        <div className="mx-auto w-full max-w-lg">
           {currentQ ? (
-            <motion.div
-              key={currentKey}
-              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16 }}
-              className="space-y-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                <span className="text-ink tabular-nums">
-                  {SUBJECT_TITLES[activeSubjectCode] || activeSubjectCode} · Q
-                  {currentQIdx + 1} of {activeQuestions.length}
-                </span>
-                <div className="flex items-center gap-1.5">
+            <div>
+              {/* Eyebrow + metadata + flag */}
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-muted-ink">
+                  {SUBJECT_TITLES[activeSubjectCode] || activeSubjectCode} ·{" "}
+                  <span className="tabular-nums text-ink">
+                    {currentQIdx + 1}/{activeQuestions.length}
+                  </span>
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
                   {currentQ.examYear && (
                     <span className="rounded-full bg-chip px-2.5 py-0.5 text-[10.5px] font-bold text-muted-ink tabular-nums">
                       JAMB {currentQ.examYear}
@@ -983,69 +1006,114 @@ export default function JambMockPage() {
                       {currentQ.topic}
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={toggleFlag}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold transition-transform active:scale-95 ${
+                      isFlagged
+                        ? "border-amber-600 bg-amber-500 text-[#14130F]"
+                        : "border-hairline bg-chip text-ink"
+                    }`}
+                  >
+                    <HugeiconsIcon icon={Flag02Icon} size={11} className="shrink-0" />
+                    <span>{isFlagged ? "Flagged" : "Flag"}</span>
+                  </button>
                 </div>
               </div>
 
-              {currentQ.sectionInstruction && (
-                <div className="rounded-[14px] border border-hairline bg-surface px-3.5 py-2 text-[11.5px] italic text-muted-ink">
-                  {currentQ.sectionInstruction}
-                </div>
-              )}
-
-              <div
-                data-squircle
-                className="space-y-3 rounded-[22px] border border-hairline bg-surface-raised p-4 sm:p-5"
-              >
-                {currentQ.imageUrl && (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={currentQ.imageUrl}
-                    alt="Question diagram"
-                    onClick={() => setZoomImg(currentQ.imageUrl!)}
-                    className="max-h-56 w-full cursor-zoom-in rounded-[14px] border border-hairline bg-paper object-contain"
-                  />
-                )}
-                <p className="text-[15.5px] leading-relaxed font-bold text-ink sm:text-[17px]">
-                  <ChemText text={currentQ.stem} />
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                {currentQ.options.map((opt, idx) => {
-                  const selected = pickedOpt === idx;
-                  return (
-                    <button
-                      key={`${currentKey}-opt-${idx}`}
-                      type="button"
-                      onClick={() => selectOption(idx)}
-                      data-squircle
-                      className={`flex min-h-[54px] w-full items-center gap-3 rounded-[18px] border-2 px-4 py-3 text-left transition-all active:scale-[0.99] ${
-                        selected
-                          ? "border-accent bg-accent-tint/75 text-ink shadow-xs"
-                          : "border-hairline bg-surface-raised text-ink hover:border-ink/25"
+              {/* Instruction or long English comprehension passage */}
+              {instructionText && (
+                isLongInstruction ? (
+                  <div className="mb-3.5 rounded-[18px] border border-hairline bg-surface px-4 py-3">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-extrabold tracking-wide text-muted-ink uppercase">
+                        Passage
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedPassageKey((prev) =>
+                            prev === currentKey ? null : currentKey
+                          )
+                        }
+                        className="text-[11px] font-extrabold text-accent"
+                      >
+                        {isPassageExpanded ? "Collapse" : "Expand"}
+                      </button>
+                    </div>
+                    <p
+                      className={`whitespace-pre-line text-[14.5px] leading-[1.65] font-medium text-ink/90 ${
+                        isPassageExpanded
+                          ? ""
+                          : "custom-scrollbar max-h-[28dvh] overflow-y-auto pr-1"
                       }`}
                     >
-                      <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-sm font-extrabold ${
-                          selected
-                            ? "bg-accent text-on-accent"
-                            : "bg-chip text-ink"
-                        }`}
-                      >
-                        {LETTERS[idx]}
-                      </span>
-                      <span className="min-w-0 flex-1 text-sm leading-snug font-semibold">
-                        <ChemText text={opt} />
-                      </span>
-                    </button>
-                  );
-                })}
+                      <ChemText text={instructionText} />
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mb-3 rounded-[14px] bg-chip/70 px-3.5 py-2 text-xs font-semibold leading-relaxed text-muted-ink">
+                    {instructionText}
+                  </div>
+                )
+              )}
+
+              {/* Diagram image */}
+              {currentQ.imageUrl && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={currentQ.imageUrl}
+                  alt="Question diagram"
+                  onClick={() => setZoomImg(currentQ.imageUrl!)}
+                  className="mb-3 max-h-56 w-full cursor-zoom-in rounded-[16px] border border-hairline bg-surface-raised object-contain"
+                />
+              )}
+
+              {/* Question Stem (normal /quiz display typography, scroll/expand for long paragraphs) */}
+              <div className="space-y-1.5">
+                <h1
+                  className={`font-display font-bold tracking-tight text-ink text-pretty whitespace-pre-line break-words ${getQuestionSizeClass(currentQ.stem.length)} ${
+                    isLongStem && !isPassageExpanded
+                      ? "custom-scrollbar max-h-[32dvh] overflow-y-auto pr-1"
+                      : ""
+                  }`}
+                >
+                  <ChemText text={currentQ.stem} />
+                </h1>
+                {isLongStem && !isLongInstruction && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedPassageKey((prev) =>
+                        prev === currentKey ? null : currentKey
+                      )
+                    }
+                    className="text-xs font-bold text-accent"
+                  >
+                    {isPassageExpanded ? "Collapse" : "Read full passage"}
+                  </button>
+                )}
               </div>
 
-              <p className="hidden text-center text-[10.5px] font-semibold text-muted-ink sm:block">
+              {/* Options A-D reusing /quiz OptionCard with stable index keys (zero remount flicker) */}
+              <div className="mt-5 space-y-2.5">
+                {currentQ.options.map((opt, idx) => (
+                  <OptionCard
+                    key={idx}
+                    letter={LETTERS[idx] || String.fromCharCode(65 + idx)}
+                    text={opt}
+                    isSelected={pickedOpt === idx}
+                    isCorrectOpt={false}
+                    isChecked={false}
+                    onSelect={() => selectOption(idx)}
+                  />
+                ))}
+              </div>
+
+              <p className="mt-4 hidden text-center text-[10.5px] font-semibold text-muted-ink sm:block">
                 Keys: A-D answer · P/← prev · N/→ next · R flag · S submit
               </p>
-            </motion.div>
+            </div>
           ) : (
             <p className="py-16 text-center text-sm text-muted-ink">
               No questions found for {activeSubjectCode}.
@@ -1056,7 +1124,7 @@ export default function JambMockPage() {
 
       {/* Bottom CBT navigation bar */}
       <footer className="shrink-0 border-t border-hairline bg-paper px-3 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto grid w-full max-w-2xl grid-cols-4 gap-2">
+        <div className="mx-auto grid w-full max-w-lg grid-cols-4 gap-2">
           <button
             type="button"
             onClick={goPrev}
@@ -1070,7 +1138,7 @@ export default function JambMockPage() {
             onClick={toggleFlag}
             className={`inline-flex min-h-12 items-center justify-center gap-1 rounded-full border text-xs font-extrabold ${
               isFlagged
-                ? "border-amber-500/60 bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                ? "border-amber-600 bg-amber-500 text-[#14130F]"
                 : "border-hairline bg-surface-raised text-ink"
             }`}
           >

@@ -423,7 +423,7 @@ function QuizWorkspace() {
                 onClick={handleToggleFlag}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-transform active:scale-95 ${
                   isCurrentFlagged
-                    ? "border-amber-500/55 bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                    ? "border-amber-600 bg-amber-500 text-[#14130F]"
                     : "border-hairline bg-chip text-ink"
                 }`}
               >
