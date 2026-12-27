@@ -1,5 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { BILLING_PLANS, isBillingPlanId, type BankTransferSession } from "@/lib/billing";
+import {
+  dispatchPaymentStarted,
+  dispatchPaymentSucceeded,
+} from "@/lib/events/dispatcher";
 import {
   createPaymentAdminClient,
   fulfillVerifiedPaystackTransaction,
@@ -145,6 +149,19 @@ export async function GET(
           );
           currentStatus = "success";
           grantedUntil = fulfilled.grantedUntil;
+          if (fulfilled.applied) {
+            after(async () => {
+              await dispatchPaymentSucceeded(adminClient, {
+                userId: fulfilled.userId,
+                reference,
+                planId: fulfilled.planId,
+                amountNgn: Math.round(Number(payment.amount_kobo) / 100),
+                grantedUntil: fulfilled.grantedUntil,
+                channel: psJson.data?.channel ?? "sponsor",
+                isSponsor: true,
+              });
+            });
+          }
         } else if (
           txStatus === "failed" ||
           txStatus === "abandoned" ||
@@ -400,6 +417,17 @@ export async function POST(
         })
         .eq("reference", newRef);
 
+      after(async () => {
+        await dispatchPaymentStarted(adminClient, {
+          userId: payment.user_id,
+          reference: newRef,
+          planId: plan.id,
+          amountNgn: plan.amountNgn,
+          method: "sponsor",
+          isSponsor: true,
+        });
+      });
+
       return NextResponse.json({
         transfer,
         reference: newRef,
@@ -482,6 +510,17 @@ export async function POST(
         { status: 502 }
       );
     }
+
+    after(async () => {
+      await dispatchPaymentStarted(adminClient, {
+        userId: payment.user_id,
+        reference: newRef,
+        planId: plan.id,
+        amountNgn: plan.amountNgn,
+        method: "sponsor",
+        isSponsor: true,
+      });
+    });
 
     return NextResponse.json({
       accessCode: psJson.data.access_code ?? null,

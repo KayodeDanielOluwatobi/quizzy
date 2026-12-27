@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { dispatchPassExpiring3d } from "@/lib/events/dispatcher";
 import { sendPushToUser } from "@/lib/pushServer";
 
 interface ScheduledRow {
@@ -126,6 +127,45 @@ async function runDispatch(req: Request) {
     .eq("plan", "premium")
     .not("plan_renews_at", "is", null)
     .lte("plan_renews_at", nowIso);
+
+  // 3-day Pro pass expiration heads-up (window: 48h to 84h from now)
+  const expFromIso = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
+  const expToIso = new Date(now.getTime() + 84 * 60 * 60 * 1000).toISOString();
+  let expiringAlerts = 0;
+
+  const { data: expiringProfiles } = await adminClient
+    .from("profiles")
+    .select("id, preferred_name, google_name, plan_renews_at")
+    .eq("plan", "premium")
+    .gte("plan_renews_at", expFromIso)
+    .lte("plan_renews_at", expToIso)
+    .limit(50);
+
+  if (expiringProfiles && expiringProfiles.length > 0) {
+    for (const expProfile of expiringProfiles as Array<{
+      id: string;
+      preferred_name: string | null;
+      google_name: string | null;
+      plan_renews_at: string | null;
+    }>) {
+      if (!expProfile.plan_renews_at) continue;
+      const authLookup = await adminClient.auth.admin
+        .getUserById(expProfile.id)
+        .catch(() => ({ data: null }));
+      const email = authLookup?.data?.user?.email?.trim() || "";
+      const name =
+        expProfile.preferred_name?.trim() ||
+        expProfile.google_name?.trim() ||
+        "Scholar";
+      await dispatchPassExpiring3d(adminClient, {
+        userId: expProfile.id,
+        email,
+        name,
+        planRenewsAt: expProfile.plan_renews_at,
+      });
+      expiringAlerts += 1;
+    }
+  }
 
   // Evening danger-window check (19:00 to 22:59 Africa/Lagos) for active streaks not yet lit today
   const url = new URL(req.url);
@@ -259,6 +299,7 @@ async function runDispatch(req: Request) {
       retried: 0,
       skipped: 0,
       queuedStreakNudges,
+      expiringAlerts,
     });
   }
 
@@ -269,19 +310,42 @@ async function runDispatch(req: Request) {
     .in("id", rowIds);
 
   const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
-  const [{ data: prefRows }, { data: recentLogs }] = await Promise.all([
-    adminClient
-      .from("notification_preferences")
-      .select(
-        "user_id, enabled, classes_enabled, assignments_enabled, streak_enabled, exams_enabled, weak_topic_enabled, marketing_enabled, quiet_hours_start, quiet_hours_end, daily_cap, timezone"
-      )
-      .in("user_id", userIds),
-    adminClient
-      .from("notification_log")
-      .select("user_id")
-      .in("user_id", userIds)
-      .gte("sent_at", dayAgoIso),
-  ]);
+  const hasPaymentRow = rows.some((r) => r.type === "payment");
+  const [{ data: prefRows }, { data: recentLogs }, activePremiumRes] =
+    await Promise.all([
+      adminClient
+        .from("notification_preferences")
+        .select(
+          "user_id, enabled, classes_enabled, assignments_enabled, streak_enabled, exams_enabled, weak_topic_enabled, marketing_enabled, quiet_hours_start, quiet_hours_end, daily_cap, timezone"
+        )
+        .in("user_id", userIds),
+      adminClient
+        .from("notification_log")
+        .select("user_id")
+        .in("user_id", userIds)
+        .gte("sent_at", dayAgoIso),
+      hasPaymentRow
+        ? adminClient
+            .from("profiles")
+            .select("id, plan, plan_renews_at")
+            .in("id", userIds)
+            .eq("plan", "premium")
+        : Promise.resolve({ data: [] }),
+    ]);
+
+  const activePremiumUsers = new Set<string>();
+  ((activePremiumRes.data || []) as Array<{
+    id: string;
+    plan: string | null;
+    plan_renews_at: string | null;
+  }>).forEach((p) => {
+    if (
+      p.plan === "premium" &&
+      (!p.plan_renews_at || Date.parse(p.plan_renews_at) > now.getTime())
+    ) {
+      activePremiumUsers.add(p.id);
+    }
+  });
 
   const prefMap = new Map<string, PrefRow>();
   ((prefRows || []) as PrefRow[]).forEach((p) => prefMap.set(p.user_id, p));
@@ -301,6 +365,15 @@ async function runDispatch(req: Request) {
     const pref = prefMap.get(row.user_id);
     const cap = pref?.daily_cap ?? 2;
     const countToday = dailyCounts.get(row.user_id) || 0;
+
+    if (row.type === "payment" && activePremiumUsers.has(row.user_id)) {
+      await adminClient
+        .from("scheduled_notifications")
+        .update({ status: "cancelled", locked_at: null })
+        .eq("id", row.id);
+      skipped += 1;
+      continue;
+    }
 
     if (!isTypeAllowed(row.type, pref) || countToday >= cap) {
       await adminClient
@@ -405,6 +478,7 @@ async function runDispatch(req: Request) {
     retried,
     skipped,
     queuedStreakNudges,
+    expiringAlerts,
   });
 }
 

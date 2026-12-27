@@ -1,5 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import {
+  dispatchPaymentFailed,
+  dispatchPaymentSucceeded,
+} from "@/lib/events/dispatcher";
 import {
   createPaymentAdminClient,
   fulfillVerifiedPaystackTransaction,
@@ -100,6 +104,25 @@ export async function GET(req: Request) {
     const tx = psJson.data;
     if (tx.status === "success") {
       const fulfilled = await fulfillVerifiedPaystackTransaction(adminClient, tx);
+      if (fulfilled.applied) {
+        const isSponsor = Boolean(
+          tx.metadata &&
+            typeof tx.metadata === "object" &&
+            "sponsor_from" in tx.metadata &&
+            tx.metadata.sponsor_from
+        );
+        after(async () => {
+          await dispatchPaymentSucceeded(adminClient, {
+            userId: fulfilled.userId,
+            reference,
+            planId: fulfilled.planId,
+            amountNgn: Math.round(Number(payment.amount_kobo) / 100),
+            grantedUntil: fulfilled.grantedUntil,
+            channel: tx.channel ?? "paystack",
+            isSponsor,
+          });
+        });
+      }
       return NextResponse.json({
         status: "success",
         reference,
@@ -123,6 +146,17 @@ export async function GET(req: Request) {
         })
         .eq("id", payment.id)
         .eq("status", "pending");
+
+      after(async () => {
+        await dispatchPaymentFailed(adminClient, {
+          userId: payment.user_id,
+          reference,
+          planId: payment.plan_id,
+          amountNgn: Math.round(Number(payment.amount_kobo) / 100),
+          reason: tx.gateway_response || `Payment ${tx.status}.`,
+          channel: tx.channel ?? "paystack",
+        });
+      });
 
       return NextResponse.json({
         status: "failed",

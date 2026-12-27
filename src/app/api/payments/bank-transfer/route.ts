@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
   BILLING_PLANS,
   isBillingPlanId,
   type BankTransferSession,
 } from "@/lib/billing";
+import { dispatchPaymentStarted } from "@/lib/events/dispatcher";
 import {
   createPaymentAdminClient,
   generatePaymentReference,
@@ -268,6 +269,17 @@ export async function POST(req: Request) {
         updated_at: new Date().toISOString(),
       })
       .eq("reference", reference);
+
+    after(async () => {
+      await dispatchPaymentStarted(adminClient, {
+        userId: user.id,
+        reference,
+        planId: plan.id,
+        amountNgn: plan.amountNgn,
+        method: "bank_transfer",
+        isSponsor: false,
+      });
+    });
 
     return NextResponse.json({ transfer, reused: false });
   } catch (err) {

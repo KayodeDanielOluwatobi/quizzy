@@ -181,6 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isMilestone: boolean;
   } | null>(null);
   const loadedProfileUserRef = useRef<string | null>(null);
+  const notifiedAuthSessionRef = useRef<string | null>(null);
 
   // Prefetch live USD-to-NGN rate on startup and cache for 6 hours
   useEffect(() => {
@@ -393,6 +394,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ) {
         setLoading(false);
         return;
+      }
+
+      if (
+        event === "SIGNED_IN" &&
+        nextSession?.access_token &&
+        notifiedAuthSessionRef.current !== nextSession.access_token
+      ) {
+        notifiedAuthSessionRef.current = nextSession.access_token;
+        void fetch("/api/events/auth", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${nextSession.access_token}`,
+          },
+        }).catch(() => {});
       }
 
       // Defer Supabase DB queries outside onAuthStateChange to prevent auth lock deadlock

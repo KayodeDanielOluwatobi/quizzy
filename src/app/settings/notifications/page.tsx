@@ -223,15 +223,23 @@ export default function NotificationPreferencesPage() {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       const data = (await res.json().catch(() => ({}))) as {
+        pushConfigured?: boolean;
         sentDevices?: number;
+        lastError?: string | null;
         error?: string;
       };
       if (!res.ok) {
         setStatusNote(data.error || "Could not send test notification.");
+      } else if (data.pushConfigured === false) {
+        setStatusNote(
+          "Server VAPID keys are missing in this environment."
+        );
       } else if ((data.sentDevices || 0) > 0) {
         setStatusNote(
           `Test push sent to ${data.sentDevices} ${data.sentDevices === 1 ? "device" : "devices"}!`
         );
+      } else if (data.lastError) {
+        setStatusNote(`Push delivery failed: ${data.lastError}`);
       } else {
         setStatusNote(
           "Saved to your in-app inbox. Connect browser push above to receive OS alerts."
@@ -257,6 +265,8 @@ export default function NotificationPreferencesPage() {
   }
 
   const killSwitchOff = isNotificationsKillSwitchOff();
+  const isDevAccount = user?.email?.toLowerCase() === "dkayode61@gmail.com";
+  const showConnectButton = !deviceSubscribed && permission !== "denied";
 
   return (
     <main className="min-h-[100dvh] bg-paper px-5 py-6 pb-16 text-ink">
@@ -337,26 +347,30 @@ export default function NotificationPreferencesPage() {
               </span>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {!deviceSubscribed && permission !== "denied" && (
-                <button
-                  type="button"
-                  disabled={connectingDevice}
-                  onClick={() => void handleConnectBrowserPush()}
-                  className="accent-transition rounded-full bg-accent px-4 py-2 text-xs font-extrabold text-on-accent disabled:opacity-55"
-                >
-                  {connectingDevice ? "Connecting..." : "Connect this browser"}
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={testingPush}
-                onClick={() => void handleSendTestPush()}
-                className="rounded-full border border-hairline bg-paper px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-chip disabled:opacity-55"
-              >
-                {testingPush ? "Sending..." : "Send test notification"}
-              </button>
-            </div>
+            {(showConnectButton || isDevAccount) && (
+              <div className="flex flex-wrap gap-2">
+                {showConnectButton && (
+                  <button
+                    type="button"
+                    disabled={connectingDevice}
+                    onClick={() => void handleConnectBrowserPush()}
+                    className="accent-transition rounded-full bg-accent px-4 py-2 text-xs font-extrabold text-on-accent disabled:opacity-55"
+                  >
+                    {connectingDevice ? "Connecting..." : "Connect this browser"}
+                  </button>
+                )}
+                {isDevAccount && (
+                  <button
+                    type="button"
+                    disabled={testingPush}
+                    onClick={() => void handleSendTestPush()}
+                    className="rounded-full border border-hairline bg-paper px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-chip disabled:opacity-55"
+                  >
+                    {testingPush ? "Sending..." : "Send test notification"}
+                  </button>
+                )}
+              </div>
+            )}
           </section>
         )}
 

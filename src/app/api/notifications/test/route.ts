@@ -29,6 +29,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Session expired." }, { status: 401 });
     }
 
+    const devEmail = (
+      process.env.DEV_ALERT_EMAIL?.trim() || "dkayode61@gmail.com"
+    ).toLowerCase();
+    if ((userData.user.email || "").toLowerCase() !== devEmail) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
     const userId = userData.user.id;
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -71,6 +78,7 @@ export async function POST(req: Request) {
       attemptedDevices: pushRes.attemptedDevices,
       sentDevices: pushRes.sentDevices,
       prunedDevices: pushRes.prunedDevices,
+      lastError: pushRes.transientErrors.get(userId) || null,
     });
   } catch (err) {
     console.error("Sability /api/notifications/test error:", err);

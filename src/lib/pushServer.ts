@@ -1,4 +1,8 @@
-import webpush, { type PushSubscription } from "web-push";
+import {
+  sendNotification,
+  setVapidDetails,
+  type PushSubscription,
+} from "web-push";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export interface WebPushPayload {
@@ -35,7 +39,7 @@ function ensureVapidConfigured(): boolean {
   if (!publicKey || !privateKey) return false;
   const sig = `${publicKey}:${privateKey}:${subject}`;
   if (vapidConfiguredFor !== sig) {
-    webpush.setVapidDetails(subject, publicKey, privateKey);
+    setVapidDetails(subject, publicKey, privateKey);
     vapidConfiguredFor = sig;
   }
   return true;
@@ -129,7 +133,7 @@ export async function sendPushToUsers(
       attemptedDevices += 1;
 
       try {
-        await webpush.sendNotification(sub, bodyJson, { TTL: 43200 });
+        await sendNotification(sub, bodyJson, { TTL: 43200 });
         sentDevices += 1;
         await adminClient
           .from("device_tokens")

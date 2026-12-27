@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { BILLING_PLANS, isBillingPlanId } from "@/lib/billing";
+import { dispatchPaymentStarted } from "@/lib/events/dispatcher";
 import {
   createPaymentAdminClient,
   generatePaymentReference,
@@ -126,6 +127,17 @@ export async function POST(req: Request) {
         { status: 502 }
       );
     }
+
+    after(async () => {
+      await dispatchPaymentStarted(adminClient, {
+        userId: user.id,
+        reference,
+        planId: plan.id,
+        amountNgn: plan.amountNgn,
+        method: "card",
+        isSponsor: false,
+      });
+    });
 
     return NextResponse.json({
       authorizationUrl: psJson.data.authorization_url,
