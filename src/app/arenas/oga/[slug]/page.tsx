@@ -1119,6 +1119,10 @@ export default function OgaPassOgaPage() {
       setInput("");
       setReplyTarget(null);
       setEmojiOpen(false);
+      inputRef.current?.focus({ preventScroll: true });
+      window.requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+      });
     }
 
     const tempId = retryTempId || `temp-${++tempSeqRef.current}`;
@@ -2134,10 +2138,12 @@ export default function OgaPassOgaPage() {
           />
           <button
             type="submit"
-            disabled={!input.trim()}
+            aria-disabled={!input.trim()}
             onMouseDown={(e) => e.preventDefault()}
             aria-label="Send message"
-            className="accent-transition flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent active:scale-90 disabled:opacity-45"
+            className={`accent-transition flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent active:scale-90 ${
+              !input.trim() ? "opacity-45" : ""
+            }`}
           >
             <HugeiconsIcon icon={SentIcon} size={19} className="-translate-x-px translate-y-px" />
           </button>

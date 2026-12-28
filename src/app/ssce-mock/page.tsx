@@ -235,7 +235,11 @@ function SsceMockWorkspace() {
         title: SUBJECT_TITLES[code] || code,
         count: countsByBodySubject[`${examBody}:${code}`] || 0,
         theoryCount: getTheoryQuestionsForSubject(code).length,
-      })).filter((s) => (paperFormat === "theory" ? s.theoryCount > 0 : s.count > 0 || s.theoryCount > 0)),
+      })).filter((s) => {
+        if (paperFormat === "objective") return s.count > 0;
+        if (paperFormat === "theory") return s.theoryCount > 0;
+        return s.count > 0 && s.theoryCount > 0;
+      }),
     [countsByBodySubject, examBody, paperFormat]
   );
 
@@ -338,16 +342,16 @@ function SsceMockWorkspace() {
       router.push("/subscription");
       return;
     }
+    if (availableSubjects.length === 0) return;
     triggerHaptic("tap", haptics);
     const pool = allQuestions.filter(
       (q) => q.examBody === examBody && q.subjectCode === effectiveSubjectCode
     );
-    const fallbackPool =
-      pool.length > 0
-        ? pool
-        : allQuestions.filter((q) => q.subjectCode === effectiveSubjectCode);
-    const chosenObj = shuffleArray(fallbackPool).slice(0, 20);
-    const chosenTheory = getTheoryQuestionsForSubject(effectiveSubjectCode);
+    const chosenObj = paperFormat === "theory" ? [] : shuffleArray(pool).slice(0, 20);
+    const chosenTheory =
+      paperFormat === "objective" ? [] : getTheoryQuestionsForSubject(effectiveSubjectCode);
+
+    if (paperFormat === "objective" && chosenObj.length === 0) return;
 
     setObjQuestions(chosenObj);
     setObjIdx(0);
@@ -367,7 +371,7 @@ function SsceMockWorkspace() {
       subjects: effectiveSubjectCode,
     });
 
-    if (paperFormat === "theory" || chosenObj.length === 0) {
+    if (paperFormat === "theory") {
       setStage("theory");
     } else {
       setStage("objective");
@@ -465,8 +469,6 @@ function SsceMockWorkspace() {
   // SETUP STAGE
   if (stage === "setup") {
     const blocked = !isPremium && freeUsed;
-    const selectedObjCount =
-      countsByBodySubject[`${examBody}:${effectiveSubjectCode}`] || 0;
 
     return (
       <main className="min-h-[100dvh] bg-paper px-5 py-6 pb-20 text-ink">
@@ -560,47 +562,54 @@ function SsceMockWorkspace() {
             <h2 className="text-xs font-bold tracking-wider text-muted-ink uppercase">
               Choose subject
             </h2>
-            <div className="grid grid-cols-2 gap-2">
-              {availableSubjects.map((s) => {
-                const active = effectiveSubjectCode === s.code;
-                return (
-                  <button
-                    key={s.code}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic("tap", haptics);
-                      setSubjectCode(s.code);
-                    }}
-                    className={`rounded-[16px] border px-3.5 py-2.5 text-left transition-colors ${
-                      active
-                        ? "border-ink bg-ink text-paper"
-                        : "border-hairline bg-surface-raised text-ink hover:border-ink/25"
-                    }`}
-                  >
-                    <p className="truncate font-display text-xs font-extrabold">{s.title}</p>
-                    <p className={`mt-0.5 text-[10px] tabular-nums ${active ? "text-paper/75" : "text-muted-ink"}`}>
-                      {s.count > 0 ? `${s.count} obj` : "Theory"} · {s.theoryCount} theory
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
+            {availableSubjects.length === 0 ? (
+              <p className="rounded-[16px] border border-hairline bg-surface-raised p-4 text-center text-xs font-semibold text-muted-ink">
+                More {examBody} objective subjects are being added soon. Try Paper 2: Theory in the meantime.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                {availableSubjects.map((s) => {
+                  const active = effectiveSubjectCode === s.code;
+                  return (
+                    <button
+                      key={s.code}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic("tap", haptics);
+                        setSubjectCode(s.code);
+                      }}
+                      className={`rounded-[16px] border px-3.5 py-2.5 text-left transition-colors ${
+                        active
+                          ? "border-ink bg-ink text-paper"
+                          : "border-hairline bg-surface-raised text-ink hover:border-ink/25"
+                      }`}
+                    >
+                      <p className="truncate font-display text-xs font-extrabold">{s.title}</p>
+                      <p className={`mt-0.5 text-[10px] tabular-nums ${active ? "text-paper/75" : "text-muted-ink"}`}>
+                        {paperFormat === "theory"
+                          ? `${s.theoryCount} theory`
+                          : paperFormat === "objective"
+                            ? `${s.count} questions`
+                            : `${s.count} obj · ${s.theoryCount} theory`}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
-
-          {paperFormat !== "theory" && selectedObjCount === 0 && (
-            <p className="rounded-[14px] bg-chip px-3.5 py-2.5 text-[11.5px] font-semibold text-muted-ink">
-              ALOC returned fewer objective questions for {examBody} {effectiveSubjectCode}, so any available SSCE bank or Theory Paper 2 will be loaded automatically.
-            </p>
-          )}
 
           <button
             type="button"
+            disabled={availableSubjects.length === 0}
             onClick={handleStart}
-            className="accent-transition min-h-[54px] w-full rounded-full bg-accent text-sm font-extrabold text-on-accent shadow-sm active:scale-[0.98]"
+            className="accent-transition min-h-[54px] w-full rounded-full bg-accent text-sm font-extrabold text-on-accent shadow-sm active:scale-[0.98] disabled:opacity-45"
           >
             {blocked
               ? `Unlock unlimited mocks (${quarterPriceText})`
-              : `Start ${examBody} ${SUBJECT_TITLES[effectiveSubjectCode] || effectiveSubjectCode}`}
+              : availableSubjects.length === 0
+                ? "Select another paper format"
+                : `Start ${examBody} ${SUBJECT_TITLES[effectiveSubjectCode] || effectiveSubjectCode}`}
           </button>
         </div>
       </main>
@@ -1061,7 +1070,7 @@ function SsceMockWorkspace() {
                   </div>
                 ) : (
                   <div className="mb-3 rounded-[14px] bg-chip/70 px-3.5 py-2 text-xs font-semibold leading-relaxed text-muted-ink">
-                    {instructionText}
+                    <ChemText text={instructionText} />
                   </div>
                 ))}
 

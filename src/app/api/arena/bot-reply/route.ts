@@ -183,9 +183,10 @@ export async function POST(req: Request) {
       );
     }
 
+    const displayName = profile?.preferred_name?.trim() || "";
     const handle = profile?.username?.trim()
       ? `@${profile.username.trim()}`
-      : profile?.preferred_name?.trim() || "Scholar";
+      : displayName || "Scholar";
     const botHandle = mode === "oga" ? "Oga Bot" : "Sability Bot";
     const botKind = mode === "oga" ? "oga_bot" : "bot_banter";
 
@@ -308,6 +309,7 @@ export async function POST(req: Request) {
       `You are ${botHandle}, the lively quiz host inside Sability's "${room.name}" arena.`,
       toneRule,
       antiCheatRule,
+      `Speaker's exact Arena username/handle: ${handle}${displayName ? ` (first/display name: ${displayName})` : ""}. If they ask for their username or handle, ALWAYS reply with their exact Arena handle (${handle}), including the @ symbol and any emoji in it.`,
       "Strict rules: Reply in 1 to 2 crisp sentences (max 220 characters). Never use em dashes (no U+2014). Stay friendly, academic when explaining, and fun when bantering.",
     ].join("\n");
 

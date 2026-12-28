@@ -984,7 +984,10 @@ export default function HomePage() {
                     {continueCourse.code} · {continueCourse.title}
                   </p>
                   <p className="truncate text-[11px] text-muted-ink">
-                    {continueCheckpoint?.sectionTitle || lastSectionTitle}
+                    {continueCheckpoint?.sectionTitle ||
+                      (continueCourse.code === lastCourseCode
+                        ? lastSectionTitle
+                        : `${continueCourse.questionCount} questions`)}
                   </p>
                   <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-chip">
                     <div
@@ -1041,13 +1044,13 @@ export default function HomePage() {
                     >
                       <div className="min-w-0">
                         <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
-                          A1 - F9 · WAEC
+                          WAEC Mock
                         </span>
                         <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
                           WAEC (WASSCE) Simulator
                         </p>
                         <p className="mt-0.5 truncate text-[11px] text-muted-ink">
-                          Objective (A-E) + Theory marking scheme
+                          Objective &amp; Theory practice
                         </p>
                       </div>
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">
@@ -1066,13 +1069,13 @@ export default function HomePage() {
                     >
                       <div className="min-w-0">
                         <span className="inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-paper">
-                          A1 - F9 · NECO
+                          NECO Mock
                         </span>
                         <p className="mt-1.5 font-display text-sm font-extrabold text-ink">
                           NECO (SSCE) Simulator
                         </p>
                         <p className="mt-0.5 truncate text-[11px] text-muted-ink">
-                          Objective (A-E) + Theory marking scheme
+                          Objective &amp; Theory practice
                         </p>
                       </div>
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-paper">

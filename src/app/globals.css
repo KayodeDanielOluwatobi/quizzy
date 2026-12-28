@@ -144,6 +144,14 @@ select option {
   font-family: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
 }
 
+.math-expr {
+  font-family: "Cambria Math", "STIX Two Math", KaTeX_Main, Georgia, serif;
+}
+
+.katex {
+  font-size: 1.04em;
+}
+
 @font-face {
   font-family: "Dx Lactos Expanded";
   src: url("/fonts/DxLactos-Expanded.woff2") format("woff2");

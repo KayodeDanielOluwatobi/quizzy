@@ -820,12 +820,12 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
         ["CHM", "Chemistry", "/icons/courses/jamb-chm.webp"],
         ["BIO", "Biology", "/icons/courses/jamb-bio.webp"],
         ["ECO", "Economics", "/icons/courses/jamb-eco.webp"],
-        ["GOV", "Government", undefined],
-        ["COM", "Commerce", undefined],
-        ["ACC", "Accounting", undefined],
-        ["LIT", "Literature-in-English", undefined],
-        ["GEO", "Geography", undefined],
-        ["CRS", "CRS", undefined],
+        ["GOV", "Government", "/icons/courses/ssce-gov.webp"],
+        ["COM", "Commerce", "/icons/courses/ssce-com.webp"],
+        ["ACC", "Accounting", "/icons/courses/ssce-acc.webp"],
+        ["LIT", "Literature-in-English", "/icons/courses/ssce-lit.webp"],
+        ["GEO", "Geography", "/icons/courses/ssce-geo.webp"],
+        ["CRS", "CRS", "/icons/courses/ssce-crs.webp"],
       ].map(([sub, label, icon]) => [
         `${body} ${sub}`,
         {

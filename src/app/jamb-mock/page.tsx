@@ -1053,7 +1053,7 @@ export default function JambMockPage() {
                   </div>
                 ) : (
                   <div className="mb-3 rounded-[14px] bg-chip/70 px-3.5 py-2 text-xs font-semibold leading-relaxed text-muted-ink">
-                    {instructionText}
+                    <ChemText text={instructionText} />
                   </div>
                 )
               )}
