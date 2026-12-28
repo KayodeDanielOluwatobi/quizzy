@@ -755,8 +755,8 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     deptBadge: "ANA",
     icon: "/icons/courses/anatomy.webp",
     eligibility: {
-      departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
-      exclude: [FUTA_PHYSIO_300L],
+      studyTracks: ["university"],
+      departments: ["Medicine and Surgery"],
     },
   },
   "INCOURSE 02": {
@@ -765,8 +765,8 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     deptBadge: "ANA",
     icon: "/icons/courses/anatomy.webp",
     eligibility: {
-      departments: ["Anatomy", "Physiology", "Medicine and Surgery"],
-      exclude: [FUTA_PHYSIO_300L],
+      studyTracks: ["university"],
+      departments: ["Medicine and Surgery"],
     },
   },
   "JAMB ENG": {

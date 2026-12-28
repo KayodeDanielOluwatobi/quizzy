@@ -254,7 +254,7 @@ export function AskSponsorView({
 
           <div
             data-squircle
-            className="mt-2.5 rounded-[22px] border border-hairline bg-[#EFEAE2]/75 p-3.5 dark:bg-[#0B141A]/85"
+            className="mt-2.5 overflow-hidden rounded-[22px] border border-hairline bg-[#EFEAE2]/75 p-3.5 dark:bg-[#0B141A]/85"
           >
             {isEditing ? (
               <textarea
@@ -264,7 +264,7 @@ export function AskSponsorView({
                 className="w-full resize-none rounded-[16px] bg-[#D9FDD3] p-3.5 text-[13px] leading-relaxed text-[#111B21] outline-none ring-2 ring-[#25D366]/60 dark:bg-[#005C4B] dark:text-[#E9EDEF]"
               />
             ) : (
-              <div className="relative ml-auto max-w-[96%] rounded-[16px] rounded-tr-[4px] bg-[#D9FDD3] px-3.5 py-3 text-[13px] leading-relaxed whitespace-pre-wrap text-[#111B21] shadow-xs dark:bg-[#005C4B] dark:text-[#E9EDEF]">
+              <div className="relative ml-auto max-w-[96%] rounded-[16px] rounded-tr-[4px] bg-[#D9FDD3] px-3.5 py-3 text-[13px] leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap text-[#111B21] shadow-xs dark:bg-[#005C4B] dark:text-[#E9EDEF]">
                 <span>{finalMessage}</span>
                 <span className="mt-1.5 flex items-center justify-end gap-1 text-[10px] font-medium text-[#667781] dark:text-[#99BEB7]">
                   <span>now</span>
