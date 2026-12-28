@@ -157,7 +157,7 @@ async function runDispatch(req: Request) {
     const { data: atRiskProfiles } = await adminClient
       .from("profiles")
       .select("id, streak_count, pidgin_mode")
-      .gte("streak_count", 2)
+      .gte("streak_count", 1)
       .eq("last_study_date", lagosYesterday)
       .limit(150);
 
@@ -227,6 +227,133 @@ async function runDispatch(req: Request) {
     }
   }
 
+  // Morning daily study / weak-topic nudge (10:00 to 12:59 Africa/Lagos)
+  const forceDailyStudy = url.searchParams.get("includeDailyStudy") === "1";
+  let queuedDailyStudy = 0;
+  if (forceDailyStudy || (lagosHour >= 10 && lagosHour <= 12)) {
+    const eighteenHoursAgo = new Date(
+      now.getTime() - 18 * 60 * 60 * 1000
+    ).toISOString();
+
+    const { data: tokenRows } = await adminClient
+      .from("device_tokens")
+      .select("user_id")
+      .eq("is_active", true)
+      .limit(200);
+
+    const tokenUserIds = Array.from(
+      new Set(
+        ((tokenRows || []) as { user_id: string }[])
+          .map((r) => r.user_id)
+          .filter(Boolean)
+      )
+    );
+
+    if (tokenUserIds.length > 0) {
+      const { data: profileRows } = await adminClient
+        .from("profiles")
+        .select("id, preferred_name, pidgin_mode, last_study_date, study_track, department")
+        .in("id", tokenUserIds)
+        .or(`last_study_date.is.null,last_study_date.lt.${lagosToday}`);
+
+      const studyCandidates = (profileRows || []) as {
+        id: string;
+        preferred_name: string | null;
+        pidgin_mode: boolean;
+        last_study_date: string | null;
+        study_track: string | null;
+        department: string | null;
+      }[];
+
+      if (studyCandidates.length > 0) {
+        const studyIds = studyCandidates.map((c) => c.id);
+        const dedupeKeys = studyCandidates.map((c) => `daily_study:${c.id}:${lagosToday}`);
+
+        const [{ data: recentDailyLogs }, { data: existingDailyKeys }] =
+          await Promise.all([
+            adminClient
+              .from("notification_log")
+              .select("user_id")
+              .in("user_id", studyIds)
+              .eq("type", "weak_topic")
+              .gte("sent_at", eighteenHoursAgo),
+            adminClient
+              .from("scheduled_notifications")
+              .select("dedupe_key")
+              .in("dedupe_key", dedupeKeys),
+          ]);
+
+        const alreadySentDaily = new Set(
+          ((recentDailyLogs || []) as { user_id: string }[]).map((r) => r.user_id)
+        );
+        const alreadyQueuedDaily = new Set(
+          ((existingDailyKeys || []) as { dedupe_key: string | null }[])
+            .map((r) => r.dedupe_key)
+            .filter((k): k is string => Boolean(k))
+        );
+
+        const daySeed = Number(lagosToday.slice(-2)) || 1;
+        const englishPrompts: Array<{ title: string; body: string }> = [
+          {
+            title: "Quick 5-minute drill?",
+            body: "Knock out 5 questions now and keep your brain warm for exam day.",
+          },
+          {
+            title: "Sharpen your weak spots",
+            body: "A short practice round today beats cramming all night later.",
+          },
+          {
+            title: "Ready for today's warmup?",
+            body: "Open Sability for a fast topic drill or hop into a live quiz arena.",
+          },
+        ];
+        const pidginPrompts: Array<{ title: string; body: string }> = [
+          {
+            title: "Small 5-minute drill?",
+            body: "Run 5 sharp questions now so your head go stay hot for exam.",
+          },
+          {
+            title: "No let weak topic win",
+            body: "Small daily practice better pass midnight rush. Tap to start!",
+          },
+          {
+            title: "Your daily warmup don land",
+            body: "Enter Sability run one quick drill or challenge guys for arena.",
+          },
+        ];
+
+        const dailyToInsert = studyCandidates
+          .filter(
+            (c) =>
+              !alreadySentDaily.has(c.id) &&
+              !alreadyQueuedDaily.has(`daily_study:${c.id}:${lagosToday}`)
+          )
+          .map((c, idx) => {
+            const pick = (daySeed + idx) % 3;
+            const copy = c.pidgin_mode ? pidginPrompts[pick] : englishPrompts[pick];
+            return {
+              user_id: c.id,
+              type: "weak_topic",
+              dedupe_key: `daily_study:${c.id}:${lagosToday}`,
+              title: copy.title,
+              body: copy.body,
+              deep_link: "/",
+              scheduled_for: nowIso,
+              status: "pending",
+              attempts: 0,
+            };
+          });
+
+        if (dailyToInsert.length > 0) {
+          const { error: dailyErr } = await adminClient
+            .from("scheduled_notifications")
+            .insert(dailyToInsert);
+          if (!dailyErr) queuedDailyStudy = dailyToInsert.length;
+        }
+      }
+    }
+  }
+
   const { data: dueRows, error: dueErr } = await adminClient
     .from("scheduled_notifications")
     .select("id, user_id, type, title, body, deep_link, scheduled_for, attempts")
@@ -254,6 +381,7 @@ async function runDispatch(req: Request) {
       retried: 0,
       skipped: 0,
       queuedStreakNudges,
+      queuedDailyStudy,
       expiringAlerts,
     });
   }
@@ -409,6 +537,7 @@ async function runDispatch(req: Request) {
     retried,
     skipped,
     queuedStreakNudges,
+    queuedDailyStudy,
     expiringAlerts,
   });
 }

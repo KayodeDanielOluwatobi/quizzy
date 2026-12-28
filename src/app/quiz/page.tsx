@@ -199,8 +199,12 @@ function QuizWorkspace() {
         ? `${sources[0].title}${sources[0].page ? `, p. ${sources[0].page}` : ""}`
         : null;
 
-  const isVeryLongPassage = question.question.length > 380;
-  const questionSizeClass = getQuestionSizeClass(question.question.length);
+  const displayQuestionText = question.question.replace(
+    /^\[Simple Theory\]\s*/i,
+    ""
+  );
+  const isVeryLongPassage = displayQuestionText.length > 380;
+  const questionSizeClass = getQuestionSizeClass(displayQuestionText.length);
   const streakCount = profile?.streak_count || 0;
   const nowDate = new Date();
   const todayKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
@@ -355,7 +359,7 @@ function QuizWorkspace() {
         {/* Question Stem */}
         <div
           className={`${
-            question.question.length > 250
+            displayQuestionText.length > 250
               ? "max-h-[28dvh] overflow-y-auto pr-1 custom-scrollbar"
               : ""
           }`}
@@ -365,7 +369,7 @@ function QuizWorkspace() {
               <h1
                 className={`font-display font-bold tracking-tight text-ink text-pretty break-words ${questionSizeClass}`}
               >
-                <ChemText text={`${question.question.slice(0, 260)}...`} />
+                <ChemText text={`${displayQuestionText.slice(0, 260)}...`} />
               </h1>
               <button
                 type="button"
@@ -381,9 +385,9 @@ function QuizWorkspace() {
                 className={`font-display font-bold tracking-tight text-ink text-pretty break-words ${questionSizeClass}`}
               >
                 {isGermanQuestion(question) ? (
-                  renderStemWithBlanks(question.question)
+                  renderStemWithBlanks(displayQuestionText)
                 ) : (
-                  <ChemText text={question.question} />
+                  <ChemText text={displayQuestionText} />
                 )}
               </h1>
               {isVeryLongPassage && passageExpanded && (

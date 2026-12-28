@@ -23,6 +23,7 @@ export function GermanQuestionCard({
   onChange,
   onSubmit,
 }: GermanQuestionCardProps) {
+  const isSimpleTheory = /^\[Simple Theory\]\s*/i.test(question.question);
   const trimmed = value.trim();
   const matchesCanonicalExactly =
     trimmed.toLowerCase() === question.correct.trim().toLowerCase();
@@ -51,8 +52,16 @@ export function GermanQuestionCard({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center rounded-full border border-hairline bg-chip px-3 py-1 text-[11px] font-bold text-ink">
-          German · Fill in the gap
+        <span
+          className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-bold text-ink ${
+            isSimpleTheory
+              ? "border-accent/35 bg-accent-tint"
+              : "border-hairline bg-chip"
+          }`}
+        >
+          {isSimpleTheory
+            ? "Simple Theory · Short answer"
+            : "German · Fill in the gap"}
         </span>
         {question.hint && (
           <span className="text-[11px] font-semibold text-muted-ink">
@@ -77,7 +86,11 @@ export function GermanQuestionCard({
               onSubmit();
             }
           }}
-          placeholder="Type your exact answer..."
+          placeholder={
+            isSimpleTheory
+              ? "Type the key term or answer..."
+              : "Type your exact answer..."
+          }
           aria-label="Fill in the gap answer"
           autoComplete="off"
           autoCorrect="off"

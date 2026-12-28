@@ -38,6 +38,7 @@ import { shareStreakCard } from "@/lib/shareStreakImage";
 import { track } from "@/lib/telemetry";
 import { NotificationCenterSheet } from "@/components/NotificationCenterSheet";
 import { PwaInstallToast } from "@/components/PwaInstallToast";
+import { PushPromptCard } from "@/components/PushPromptCard";
 import { ReportIssueSheet } from "@/components/ReportIssueSheet";
 import { WhatsAppBubble } from "@/components/WhatsAppBubble";
 import {
@@ -1156,6 +1157,11 @@ export default function HomePage() {
                 triggerHaptic("tap", profile.haptics_enabled);
                 switchTab("progress");
               }}
+            />
+
+            <PushPromptCard
+              userId={user?.id}
+              hapticsEnabled={profile.haptics_enabled}
             />
 
             {/* Your Courses (horizontal card strip above Live Quiz Race) */}

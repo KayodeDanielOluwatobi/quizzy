@@ -91,15 +91,10 @@ export function AnimatedEmoji({
   const isSettled = settledKey === currentKey;
 
   if (showFallback) {
-    const animateFallback = !reduceMotion && animateOnceMs > 0 && !isSettled;
     return (
       <span
-        key={replayCount}
-        {...interactiveProps}
-        aria-hidden={replayOnTap ? undefined : true}
-        className={`inline-flex items-center justify-center leading-none select-none ${
-          animateFallback ? "arena-emoji-wave" : ""
-        } ${replayOnTap && !reduceMotion ? "cursor-pointer active:scale-95" : ""} ${className}`}
+        aria-hidden="true"
+        className={`inline-flex items-center justify-center leading-none select-none ${className}`}
         style={{ fontSize: Math.round(size * 0.9), width: size, height: size }}
       >
         {emoji}
