@@ -10,7 +10,11 @@ import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
   Cancel01Icon,
+  FlashIcon,
+  GameController02Icon,
   Loading03Icon,
+  Stairs01Icon,
+  TextSquareIcon,
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
@@ -996,7 +1000,7 @@ export function ArenaLobbyView({
                   id: "all",
                   label: "All games",
                   sub: `${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`,
-                  icon: "🎮",
+                  icon: GameController02Icon,
                   bg: isDark ? "#2E2B25" : "#14130F",
                   fg: "#FFFFFF",
                 },
@@ -1007,7 +1011,7 @@ export function ArenaLobbyView({
                     liveOgaCount > 0
                       ? `${liveOgaCount} live now`
                       : `${ogaRoomCount} ${ogaRoomCount === 1 ? "room" : "rooms"}`,
-                  icon: "🪜",
+                  icon: Stairs01Icon,
                   bg: "#E8202E",
                   fg: "#FFFFFF",
                 },
@@ -1018,7 +1022,7 @@ export function ArenaLobbyView({
                     liveRaceCount > 0
                       ? `${liveRaceCount} live now`
                       : `${raceRoomCount} ${raceRoomCount === 1 ? "room" : "rooms"}`,
-                  icon: "⚡",
+                  icon: FlashIcon,
                   bg: "#00C2FF",
                   fg: "#14130F",
                 },
@@ -1029,7 +1033,7 @@ export function ArenaLobbyView({
                     liveWrCount > 0
                       ? `${liveWrCount} live now`
                       : `${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`,
-                  icon: "🔤",
+                  icon: TextSquareIcon,
                   bg: "#FFC83D",
                   fg: "#14130F",
                 },
@@ -1063,8 +1067,8 @@ export function ArenaLobbyView({
                         : "opacity-75 hover:opacity-100"
                   }`}
                 >
-                  <span aria-hidden="true" className="shrink-0 text-xl leading-none">
-                    {f.icon}
+                  <span aria-hidden="true" className="flex shrink-0 items-center justify-center">
+                    <HugeiconsIcon icon={f.icon} size={22} strokeWidth={2} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-display text-[13px] leading-tight font-extrabold">
