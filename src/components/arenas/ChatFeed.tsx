@@ -604,8 +604,8 @@ export function ChatFeed({
               };
         const isHighlighted = highlightId === msg.id;
         const highlightRowClass = isHighlighted
-          ? "-mx-3 px-3 py-1 bg-accent/25 transition-colors duration-300"
-          : "-mx-3 px-3 transition-colors duration-300";
+          ? "-mx-3 px-3 py-0.5 bg-accent/25 transition-colors duration-300"
+          : "-mx-3 px-3 py-0.5 bg-transparent transition-colors duration-300";
         const canReact =
           Boolean(onReact) &&
           !msg.id.startsWith("temp-") &&

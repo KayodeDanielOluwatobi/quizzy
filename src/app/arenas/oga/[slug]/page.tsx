@@ -1894,8 +1894,8 @@ export default function OgaPassOgaPage() {
                   <motion.li key={msgKey} data-msg-id={msg.id} {...anim} className={`relative ${reactionPad}`}>
                     {dateStampEl}
                     <div
-                      className={`flex flex-col items-end -mx-3 px-3 transition-colors duration-300 ${
-                        highlightId === msg.id ? "bg-accent/25 py-1" : ""
+                      className={`flex flex-col items-end -mx-3 px-3 py-0.5 transition-colors duration-300 ${
+                        highlightId === msg.id ? "bg-accent/25" : "bg-transparent"
                       }`}
                     >
                     {actionBar}
@@ -1984,8 +1984,8 @@ export default function OgaPassOgaPage() {
                   <motion.li key={msgKey} data-msg-id={msg.id} {...anim} className={`relative ${reactionPad}`}>
                     {dateStampEl}
                     <div
-                      className={`-mx-3 px-3 transition-colors duration-300 ${
-                        highlightId === msg.id ? "bg-accent/25 py-1" : ""
+                      className={`-mx-3 px-3 py-0.5 transition-colors duration-300 ${
+                        highlightId === msg.id ? "bg-accent/25" : "bg-transparent"
                       }`}
                     >
                     {actionBar}
@@ -2043,8 +2043,8 @@ export default function OgaPassOgaPage() {
                   <motion.li key={msgKey} data-msg-id={msg.id} {...anim} className={`relative ${reactionPad}`}>
                     {dateStampEl}
                     <div
-                      className={`-mx-3 px-3 transition-colors duration-300 ${
-                        highlightId === msg.id ? "bg-accent/25 py-1" : ""
+                      className={`-mx-3 px-3 py-0.5 transition-colors duration-300 ${
+                        highlightId === msg.id ? "bg-accent/25" : "bg-transparent"
                       }`}
                     >
                     {actionBar}
@@ -2094,8 +2094,8 @@ export default function OgaPassOgaPage() {
                 <motion.li key={msgKey} data-msg-id={msg.id} {...anim} className={`relative ${reactionPad}`}>
                   {dateStampEl}
                   <div
-                    className={`-mx-3 px-3 transition-colors duration-300 ${
-                      highlightId === msg.id ? "bg-accent/25 py-1" : ""
+                    className={`-mx-3 px-3 py-0.5 transition-colors duration-300 ${
+                      highlightId === msg.id ? "bg-accent/25" : "bg-transparent"
                     }`}
                   >
                   {actionBar}
