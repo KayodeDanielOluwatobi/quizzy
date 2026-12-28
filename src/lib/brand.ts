@@ -690,6 +690,7 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
     title: "Experimental Physiology",
     format: "practical",
     deptBadge: "PIO",
+    icon: "/icons/courses/phs-307.webp",
     eligibility: {
       studyTracks: ["university"],
       schoolContains: "FUTA",
