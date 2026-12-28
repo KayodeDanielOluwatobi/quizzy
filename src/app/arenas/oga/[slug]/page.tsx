@@ -1675,7 +1675,7 @@ export default function OgaPassOgaPage() {
                     >
                       {mySingleEmoji ? (
                         <div className="flex flex-col items-end rounded-[16px] px-1 py-0.5 select-none">
-                          <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                          <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} replayOnTap />
                           <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                             <span>{time}</span>
                             <span
@@ -1844,7 +1844,7 @@ export default function OgaPassOgaPage() {
                         <p className={`mb-0.5 rounded-full bg-surface-raised/85 px-2 py-0.5 text-[11px] font-extrabold shadow-xs ${senderColor(msg.handle)}`}>
                           {msg.handle}
                         </p>
-                        <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                        <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} replayOnTap />
                         <span className="mt-0.5 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                           {time}
                         </span>
@@ -2035,25 +2035,6 @@ export default function OgaPassOgaPage() {
           </button>
         )}
 
-        <EmojiPickerSheet
-          open={emojiOpen}
-          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
-          onPick={(emoji) => {
-            if (reactTargetMsgId) {
-              const target = reactTargetMsgId;
-              setReactTargetMsgId(null);
-              setEmojiOpen(false);
-              void handleReact(target, emoji);
-              return;
-            }
-            setInput((cur) => `${cur}${emoji}`.slice(0, 140));
-          }}
-          onClose={() => {
-            setReactTargetMsgId(null);
-            setEmojiOpen(false);
-          }}
-        />
-
         <MentionSuggestionsBar
           suggestions={mentionSuggestions}
           onPick={(handle) => {
@@ -2148,6 +2129,25 @@ export default function OgaPassOgaPage() {
             <HugeiconsIcon icon={SentIcon} size={19} className="-translate-x-px translate-y-px" />
           </button>
         </form>
+
+        <EmojiPickerSheet
+          open={emojiOpen}
+          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
+          onPick={(emoji) => {
+            if (reactTargetMsgId) {
+              const target = reactTargetMsgId;
+              setReactTargetMsgId(null);
+              setEmojiOpen(false);
+              void handleReact(target, emoji);
+              return;
+            }
+            setInput((cur) => `${cur}${emoji}`.slice(0, 140));
+          }}
+          onClose={() => {
+            setReactTargetMsgId(null);
+            setEmojiOpen(false);
+          }}
+        />
       </footer>
     </div>
   );

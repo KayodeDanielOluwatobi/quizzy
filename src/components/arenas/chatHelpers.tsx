@@ -8,7 +8,7 @@ export interface MentionCandidate {
   isBot?: boolean;
 }
 
-const PICTOGRAPHIC_RE = /\p{Extended_Pictographic}/u;
+const EMOJI_CHAR_RE = /(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u;
 const ASCII_ALNUM_RE = /[A-Za-z0-9]/;
 const MENTION_SPLIT_RE = /(@[A-Za-z0-9_]{2,24})/g;
 const MENTION_EXACT_RE = /^@[A-Za-z0-9_]{2,24}$/;
@@ -18,7 +18,7 @@ export function isSingleEmoji(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed || trimmed.length > 16) return false;
   if (ASCII_ALNUM_RE.test(trimmed)) return false;
-  if (!PICTOGRAPHIC_RE.test(trimmed)) return false;
+  if (!EMOJI_CHAR_RE.test(trimmed)) return false;
   if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
     const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
     const count = Array.from(seg.segment(trimmed)).length;

@@ -874,6 +874,31 @@ html[data-theme="dark"] .arena-whatsapp-bg::before {
   animation: sability-tab-fade 120ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
+@keyframes arena-emoji-wave {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-10deg) scale(1.08);
+  }
+  45% {
+    transform: rotate(9deg) scale(1.1);
+  }
+  70% {
+    transform: rotate(-6deg) scale(1.05);
+  }
+  88% {
+    transform: rotate(4deg) scale(1.02);
+  }
+}
+
+.arena-emoji-wave {
+  display: inline-flex;
+  transform-origin: 50% 70%;
+  animation: arena-emoji-wave 1.15s cubic-bezier(0.36, 0.07, 0.19, 0.97) 2;
+}
+
 @media (display-mode: standalone),
 (display-mode: fullscreen) {
 
@@ -897,7 +922,8 @@ html[data-pwa="true"] body {
   .animate-sability-flame,
   .sability-typing-dot,
   .sability-typing-dot-aggressive,
-  .animate-tab-fade {
+  .animate-tab-fade,
+  .arena-emoji-wave {
     animation: none;
   }
 

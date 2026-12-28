@@ -27,22 +27,25 @@ export function AnimatedEmoji({
   emoji,
   size = 22,
   animateOnceMs = 3200,
+  replayOnTap = false,
   className = "",
 }: {
   emoji: string;
   size?: number;
   animateOnceMs?: number;
+  replayOnTap?: boolean;
   className?: string;
 }) {
   const reduceMotion = useReducedMotion();
   const [failedEmoji, setFailedEmoji] = useState<string | null>(null);
+  const [replayCount, setReplayCount] = useState(0);
   const [fadingKey, setFadingKey] = useState<string | null>(null);
   const [settledKey, setSettledKey] = useState<string | null>(null);
   const code = toNotoCodepoint(emoji);
-  const currentKey = `${emoji}:${code}`;
+  const currentKey = `${emoji}:${code}:${replayCount}`;
 
   useEffect(() => {
-    if (reduceMotion || !code || animateOnceMs <= 0) return;
+    if (reduceMotion || animateOnceMs <= 0) return;
     let unmountTimer: number | undefined;
     const fadeTimer = window.setTimeout(() => {
       setFadingKey(currentKey);
@@ -54,15 +57,49 @@ export function AnimatedEmoji({
       window.clearTimeout(fadeTimer);
       if (unmountTimer !== undefined) window.clearTimeout(unmountTimer);
     };
-  }, [animateOnceMs, code, currentKey, reduceMotion]);
+  }, [animateOnceMs, currentKey, reduceMotion]);
+
+  const handleReplay = () => {
+    if (!replayOnTap || reduceMotion) return;
+    setFadingKey(null);
+    setSettledKey(null);
+    setReplayCount((c) => c + 1);
+  };
+
+  const interactiveProps =
+    replayOnTap && !reduceMotion
+      ? {
+          role: "button" as const,
+          tabIndex: 0,
+          "aria-label": `Replay ${emoji} animation`,
+          onClick: (e: React.MouseEvent) => {
+            e.stopPropagation();
+            handleReplay();
+          },
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              e.stopPropagation();
+              handleReplay();
+            }
+          },
+        }
+      : {};
 
   const showFallback = !code || failedEmoji === emoji;
+  const isFading = fadingKey === currentKey;
+  const isSettled = settledKey === currentKey;
 
   if (showFallback) {
+    const animateFallback = !reduceMotion && animateOnceMs > 0 && !isSettled;
     return (
       <span
-        aria-hidden="true"
-        className={`inline-flex items-center justify-center leading-none select-none ${className}`}
+        key={replayCount}
+        {...interactiveProps}
+        aria-hidden={replayOnTap ? undefined : true}
+        className={`inline-flex items-center justify-center leading-none select-none ${
+          animateFallback ? "arena-emoji-wave" : ""
+        } ${replayOnTap && !reduceMotion ? "cursor-pointer active:scale-95" : ""} ${className}`}
         style={{ fontSize: Math.round(size * 0.9), width: size, height: size }}
       >
         {emoji}
@@ -71,7 +108,10 @@ export function AnimatedEmoji({
   }
 
   const staticUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.png`;
-  const animatedUrl = `https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.webp`;
+  const animatedUrl =
+    replayCount > 0
+      ? `https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.webp#r=${replayCount}`
+      : `https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.webp`;
 
   if (reduceMotion) {
     return (
@@ -109,12 +149,12 @@ export function AnimatedEmoji({
     );
   }
 
-  const isFading = fadingKey === currentKey;
-  const isSettled = settledKey === currentKey;
-
   return (
     <span
-      className={`relative inline-flex shrink-0 items-center justify-center select-none ${className}`}
+      {...interactiveProps}
+      className={`relative inline-flex shrink-0 items-center justify-center select-none ${
+        replayOnTap ? "cursor-pointer active:scale-95" : ""
+      } ${className}`}
       style={{ width: size, height: size }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -127,11 +167,14 @@ export function AnimatedEmoji({
         decoding="async"
         draggable={false}
         onError={() => setFailedEmoji(emoji)}
-        className="h-full w-full object-contain opacity-100 select-none"
+        className={`h-full w-full object-contain transition-opacity duration-500 ease-out select-none ${
+          isFading || isSettled ? "opacity-100" : "opacity-0"
+        }`}
       />
       {!isSettled && (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
+          key={replayCount}
           src={animatedUrl}
           alt=""
           aria-hidden="true"

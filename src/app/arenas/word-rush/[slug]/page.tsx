@@ -1018,7 +1018,7 @@ export default function WordRushPage() {
                             {msg.handle}
                           </p>
                         )}
-                        <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                        <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} replayOnTap />
                         <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                           <span>{time}</span>
                           {isMine && (
@@ -1129,25 +1129,6 @@ export default function WordRushPage() {
           </button>
         )}
 
-        <EmojiPickerSheet
-          open={emojiOpen}
-          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
-          onPick={(emoji) => {
-            if (reactTargetMsgId) {
-              const target = reactTargetMsgId;
-              setReactTargetMsgId(null);
-              setEmojiOpen(false);
-              void handleReact(target, emoji);
-              return;
-            }
-            setInput((cur) => `${cur}${emoji}`.slice(0, 140));
-          }}
-          onClose={() => {
-            setReactTargetMsgId(null);
-            setEmojiOpen(false);
-          }}
-        />
-
         <MentionSuggestionsBar
           suggestions={mentionSuggestions}
           onPick={(handle) => {
@@ -1215,6 +1196,25 @@ export default function WordRushPage() {
             <HugeiconsIcon icon={SentIcon} size={19} className="-translate-x-px translate-y-px" />
           </button>
         </form>
+
+        <EmojiPickerSheet
+          open={emojiOpen}
+          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
+          onPick={(emoji) => {
+            if (reactTargetMsgId) {
+              const target = reactTargetMsgId;
+              setReactTargetMsgId(null);
+              setEmojiOpen(false);
+              void handleReact(target, emoji);
+              return;
+            }
+            setInput((cur) => `${cur}${emoji}`.slice(0, 140));
+          }}
+          onClose={() => {
+            setReactTargetMsgId(null);
+            setEmojiOpen(false);
+          }}
+        />
       </footer>
     </div>
   );

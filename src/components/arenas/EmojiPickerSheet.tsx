@@ -237,7 +237,7 @@ export function EmojiPickerSheet({
     <div
       role="dialog"
       aria-label={title}
-      className="relative z-[70] mb-2 overflow-hidden rounded-[16px] border border-hairline bg-surface-raised shadow-lg"
+      className="relative z-[70] mt-2 overflow-hidden rounded-[16px] border border-hairline bg-surface-raised shadow-lg"
     >
       <div className="flex items-center gap-1.5 border-b border-hairline px-2 py-1.5">
         <span className="hidden shrink-0 pl-1 text-[11px] font-extrabold text-muted-ink sm:inline">

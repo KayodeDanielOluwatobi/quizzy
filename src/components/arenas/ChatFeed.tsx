@@ -876,7 +876,7 @@ export function ChatFeed({
                   <div
                     className={`${highlightRing} flex flex-col items-end rounded-[16px] px-1 py-0.5 select-none`}
                   >
-                    <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                    <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} replayOnTap />
                     <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                       <span>{time}</span>
                       <span
@@ -975,7 +975,7 @@ export function ChatFeed({
                       {msg.handle}
                     </p>
                   )}
-                  <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} />
+                  <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} replayOnTap />
                   <span className="mt-0.5 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                     {time}
                   </span>

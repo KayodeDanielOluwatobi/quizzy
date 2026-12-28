@@ -1439,25 +1439,6 @@ export default function ArenaRoomPage() {
           </button>
         )}
 
-        <EmojiPickerSheet
-          open={emojiOpen}
-          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
-          onPick={(emoji) => {
-            if (reactTargetMsgId) {
-              const target = reactTargetMsgId;
-              setReactTargetMsgId(null);
-              setEmojiOpen(false);
-              void handleReact(target, emoji);
-              return;
-            }
-            handleInputChange(`${input}${emoji}`.slice(0, 140));
-          }}
-          onClose={() => {
-            setReactTargetMsgId(null);
-            setEmojiOpen(false);
-          }}
-        />
-
         {!needsHandle && (
           <MentionSuggestionsBar
             suggestions={mentionSuggestions}
@@ -1572,6 +1553,25 @@ export default function ArenaRoomPage() {
             </button>
           </form>
         )}
+
+        <EmojiPickerSheet
+          open={emojiOpen}
+          title={reactTargetMsgId ? "React with emoji" : "Emojis"}
+          onPick={(emoji) => {
+            if (reactTargetMsgId) {
+              const target = reactTargetMsgId;
+              setReactTargetMsgId(null);
+              setEmojiOpen(false);
+              void handleReact(target, emoji);
+              return;
+            }
+            handleInputChange(`${input}${emoji}`.slice(0, 140));
+          }}
+          onClose={() => {
+            setReactTargetMsgId(null);
+            setEmojiOpen(false);
+          }}
+        />
       </footer>
 
       <HandleSheet

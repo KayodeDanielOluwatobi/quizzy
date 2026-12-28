@@ -463,3 +463,163 @@ export function passExpiring3dStudentEmail(input: {
 
   return { subject, html, text };
 }
+
+export function courseLaunchEmail(input: {
+  firstName: string;
+  courseCode: string;
+  courseTitle: string;
+  audienceBadge: string;
+  questionCount: number;
+  moduleCount: number;
+  formatsLabel: string;
+  modules: Array<{ title: string; summary: string }>;
+  primaryUrl: string;
+  backupUrl?: string;
+  iconUrl?: string;
+}): EmailTemplateOutput {
+  const first = input.firstName.trim() || "Scholar";
+  const subject = `${input.courseCode} (${input.courseTitle}) is now live on Sability!`;
+  const preheader = `${input.questionCount} high-yield past-question drills across ${input.moduleCount} modules are ready for you.`;
+
+  const iconHtml = input.iconUrl
+    ? `<img src="${escapeHtml(input.iconUrl)}" alt="${escapeHtml(input.courseCode)} icon" width="64" height="64" style="display:block;width:64px;height:64px;border-radius:16px;border:1px solid #e7e5e4;background:#ffffff;object-fit:contain;" />`
+    : `<div style="width:64px;height:64px;border-radius:16px;background:#fff1eb;border:1px solid #fed7aa;text-align:center;line-height:64px;font-size:20px;font-weight:800;color:#c2410c;">${escapeHtml(input.courseCode.split(" ")[0] || "SB")}</div>`;
+
+  const moduleRowsHtml = input.modules
+    .map(
+      (mod, i) => `<tr>
+        <td style="padding:10px 0;${i < input.modules.length - 1 ? "border-bottom:1px solid #f0ece8;" : ""}vertical-align:top;width:28px;">
+          <span style="display:inline-block;width:22px;height:22px;border-radius:999px;background:#fff1eb;color:#c2410c;font-size:11px;font-weight:800;line-height:22px;text-align:center;">${i + 1}</span>
+        </td>
+        <td style="padding:10px 0 10px 8px;${i < input.modules.length - 1 ? "border-bottom:1px solid #f0ece8;" : ""}vertical-align:top;">
+          <div style="font-size:13.5px;font-weight:700;color:#1c1917;line-height:1.35;">${escapeHtml(mod.title)}</div>
+          <div style="font-size:12.5px;color:#57534e;line-height:1.45;margin-top:2px;">${escapeHtml(mod.summary)}</div>
+        </td>
+      </tr>`
+    )
+    .join("");
+
+  const backupHtml = input.backupUrl
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:18px 0 6px 0;background:#fafaf9;border:1px solid #e7e5e4;border-radius:14px;">
+        <tr>
+          <td style="padding:12px 16px;text-align:center;font-size:12.5px;line-height:1.5;color:#57534e;">
+            If the main link doesn't open, use the backup link:<br />
+            <a href="${escapeHtml(input.backupUrl)}" style="color:#c2410c;font-weight:700;text-decoration:underline;">${escapeHtml(input.backupUrl)}</a>
+          </td>
+        </tr>
+      </table>`
+    : "";
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f7f5f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f7f5f2;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #e7e5e4;border-radius:20px;overflow:hidden;">
+          <tr>
+            <td style="padding:20px 28px;background:#1c1917;border-bottom:3px solid #ff6a2b;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="vertical-align:middle;">
+                    <span style="font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.02em;">Sability</span>
+                    <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#ff6a2b;margin-left:3px;vertical-align:middle;"></span>
+                  </td>
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#292524;color:#fdba74;font-size:10.5px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">${escapeHtml(input.audienceBadge)}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#fff1eb;color:#c2410c;font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;margin-bottom:12px;">New Course Live</span>
+              <h1 style="margin:0 0 10px 0;font-size:23px;line-height:1.25;font-weight:800;color:#1c1917;">${escapeHtml(input.courseCode)} is ready for you, ${escapeHtml(first)}</h1>
+              <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;color:#44403c;">
+                <strong>${escapeHtml(input.courseTitle)}</strong> is now live on Sability with high-yield drills built directly from past questions, complete with explanations and worked calculations.
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#fafaf9;border:1px solid #e7e5e4;border-radius:16px;margin-bottom:20px;">
+                <tr>
+                  <td style="padding:16px;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td style="width:64px;vertical-align:middle;">${iconHtml}</td>
+                        <td style="padding-left:14px;vertical-align:middle;">
+                          <div style="font-size:12px;font-weight:800;color:#c2410c;letter-spacing:0.03em;text-transform:uppercase;">${escapeHtml(input.courseCode)}</div>
+                          <div style="font-size:17px;font-weight:800;color:#1c1917;line-height:1.25;margin-top:2px;">${escapeHtml(input.courseTitle)}</div>
+                          <div style="font-size:12px;font-weight:600;color:#57534e;margin-top:6px;">
+                            ${input.questionCount} Questions &middot; ${input.moduleCount} Modules &middot; ${escapeHtml(input.formatsLabel)}
+                          </div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <div style="font-size:12px;font-weight:800;color:#78716c;letter-spacing:0.05em;text-transform:uppercase;margin:0 0 8px 0;">What's Inside</div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #f0ece8;border-bottom:1px solid #f0ece8;margin-bottom:22px;">
+                ${moduleRowsHtml}
+              </table>
+
+              <p style="margin:0 0 20px 0;font-size:14.5px;line-height:1.6;color:#44403c;">
+                Open the app and <strong>${escapeHtml(input.courseCode)}</strong> will already be waiting on your Home screen in both <strong>Tutor</strong> and <strong>Exam</strong> modes. We will keep adding more questions as extra course materials come in.
+              </p>
+
+              <div style="text-align:center;margin:22px 0 8px 0;">
+                <a href="${escapeHtml(input.primaryUrl)}" style="display:inline-block;background:#ff6a2b;color:#ffffff;text-decoration:none;font-weight:800;font-size:15px;padding:13px 28px;border-radius:999px;">Start Practicing ${escapeHtml(input.courseCode)}</a>
+              </div>
+
+              ${backupHtml}
+
+              <p style="margin:18px 0 0 0;font-size:13.5px;line-height:1.6;color:#57534e;">
+                Got more lecture notes or past questions you want added next? Just reply to this email or tap <strong>Talk to us</strong> inside the app.
+              </p>
+              <p style="margin:14px 0 0 0;font-size:14px;line-height:1.5;color:#1c1917;">
+                Best of luck with your prep,<br />
+                <strong>The Sability Team</strong>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 28px;border-top:1px solid #f0ece8;background:#fafaf9;font-size:12px;line-height:1.5;color:#78716c;text-align:center;">
+              <strong style="color:#1c1917;">Sability</strong> &middot; Practice like it's exam day.<br />
+              You are receiving this because you signed up for ${escapeHtml(input.audienceBadge)}.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    `Hi ${first},`,
+    "",
+    `${input.courseCode} (${input.courseTitle}) is now live on Sability!`,
+    `${input.questionCount} Questions | ${input.moduleCount} Modules | ${input.formatsLabel}`,
+    "",
+    "What's inside:",
+    ...input.modules.map((m, i) => `${i + 1}. ${m.title}: ${m.summary}`),
+    "",
+    `Start practicing: ${input.primaryUrl}`,
+    ...(input.backupUrl ? [`Backup link (if the main link doesn't open): ${input.backupUrl}`] : []),
+    "",
+    "Open the app and it will already be waiting on your Home screen in both Tutor and Exam modes.",
+    "Got more lecture notes or past questions? Reply to this email or tap Talk to us in the app.",
+    "",
+    "Best of luck with your prep,",
+    "The Sability Team",
+  ].join("\n");
+
+  return { subject, html, text };
+}
