@@ -149,7 +149,8 @@ select option {
 }
 
 .katex {
-  font-size: 1.04em;
+  font-size: 1.05em;
+  color: currentColor;
 }
 
 @font-face {

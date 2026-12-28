@@ -686,6 +686,17 @@ export const COURSE_METADATA: Record<string, CourseMeta> = {
       levels: ["300L"],
     },
   },
+  "PHS 307": {
+    title: "Experimental Physiology",
+    format: "practical",
+    deptBadge: "PIO",
+    eligibility: {
+      studyTracks: ["university"],
+      schoolContains: "FUTA",
+      departments: ["Physiology"],
+      levels: ["300L"],
+    },
+  },
   "BCH 301": {
     title: "Carbohydrate Metabolism",
     format: "theory",

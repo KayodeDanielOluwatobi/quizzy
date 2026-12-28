@@ -127,6 +127,7 @@ function mapMathSymbol(text) {
     .replace(/γ/g, "\\gamma ")
     .replace(/Δ/g, "\\Delta ")
     .replace(/√/g, "\\sqrt ")
+    .replace(/∫/g, "\\int ")
     .replace(/∞/g, "\\infty ")
     .replace(/≈/g, "\\approx ")
     .replace(/≡/g, "\\equiv ")
@@ -237,6 +238,7 @@ function nodeToLatex(node) {
 function mathmlToLatex(xml) {
   const cleanXml = xml.replace(/<!--[\s\S]*?-->/g, "");
   const latex = nodeToLatex({ tag: "math", attrs: "", inner: cleanXml })
+    .replace(/\{\}/g, "")
     .replace(/\s+/g, " ")
     .trim();
   return latex ? `$${latex}$` : "";
@@ -307,7 +309,15 @@ function cleanText(raw) {
     })
     .join("");
 
+  // Merge adjacent inline $a$$b$ blocks into a single $ab$ block.
+  let prev = "";
+  while (s !== prev) {
+    prev = s;
+    s = s.replace(/(?<!\\)\$([^$\n]{1,120})\$\$([^$\n]{1,120})\$/g, "$$$1$2$");
+  }
+
   return s
+    .replace(/\{\}/g, "")
     .replace(/\u2014/g, "-")
     .replace(/[ \t]+/g, " ")
     .replace(/\s+\n/g, "\n")
@@ -365,6 +375,12 @@ function normalizeRow(item, fallbackBody, fallbackSlug) {
       ? item.imageUrl.trim()
       : null;
 
+  const rawSection = item.section ? cleanText(item.section) || null : null;
+  const sectionInstruction =
+    rawSection && /^\$?(?:\\int|∫|\\sum|\\prod|\\sqrt|\\pi|\\theta|\\alpha|\\beta|\\times|\\div|\+|-)\s*\$?$/.test(rawSection.trim())
+      ? null
+      : rawSection;
+
   return {
     external_source: "aloc",
     external_id: String(item.id),
@@ -372,7 +388,7 @@ function normalizeRow(item, fallbackBody, fallbackSlug) {
     subject_code: subjectCode,
     exam_year: Number.isFinite(yearNum) && yearNum > 1970 && yearNum < 2100 ? Math.round(yearNum) : null,
     paper_type: "objective",
-    section_instruction: item.section ? cleanText(item.section) || null : null,
+    section_instruction: sectionInstruction,
     image_url: imageUrl,
     stem,
     options: normalizedOpts.options,

@@ -391,6 +391,8 @@ export default function JambMockPage() {
       setQIndices((prev) => ({ ...prev, [activeSubjectCode]: currentQIdx + 1 }));
     } else if (subjectIdx < selectedCodes.length - 1) {
       setSubjectIdx((s) => s + 1);
+    } else {
+      setSubmitModalOpen(true);
     }
   }, [currentQIdx, activeQuestions.length, activeSubjectCode, subjectIdx, selectedCodes.length]);
 

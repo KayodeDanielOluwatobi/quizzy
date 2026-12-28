@@ -4,7 +4,129 @@ import React from "react";
 import katex from "katex";
 
 const MATH_REGEX =
-  /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$([^\s$](?:[^$]*[^\s$])?)\$(?!\d)/g;
+  /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$([^\s$](?:[^$]*[^\s$])?)\$/g;
+
+function preprocessMathText(raw: string): string {
+  if (!raw) return raw;
+  let s = raw;
+
+  // Map Unicode superscript digits in orbital strings like 2p⁵ -> 2p^{5}
+  const supMap: Record<string, string> = {
+    "⁰": "0",
+    "¹": "1",
+    "²": "2",
+    "³": "3",
+    "⁴": "4",
+    "⁵": "5",
+    "⁶": "6",
+    "⁷": "7",
+    "⁸": "8",
+    "⁹": "9",
+  };
+  s = s.replace(
+    /([spdf])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/gi,
+    (_, orb: string, digits: string) =>
+      `${orb}^{${Array.from(digits).map((d) => supMap[d] || d).join("")}}`
+  );
+
+  // Repair electron configuration strings split across $ signs like 1$s^{2}$2$s^{2}$2p^{5}
+  if (/\$[spdf]\^\{/i.test(s) || /\d\$[spdf]\^/i.test(s)) {
+    s = s.replace(/\b(\d)\$([spdf]\^\{?\d+\}?)\$/gi, (_, d: string, orb: string) => `$${d}${orb}$`);
+    s = s.replace(
+      /\b(\d)([spdf]\^\{?\d+\}?)(?!\$)/gi,
+      (full, d: string, orb: string, off: number, str: string) => {
+        // Skip if already inside a $...$ pair (odd number of $ before off)
+        const before = str.slice(0, off);
+        const dollars = (before.match(/(?<!\\)\$/g) || []).length;
+        return dollars % 2 === 1 ? full : `$${d}${orb}$`;
+      }
+    );
+  }
+
+  // Merge adjacent inline math blocks like $1s^{2}$$2s^{2}$ into $1s^{2}2s^{2}$
+  let prev = "";
+  while (s !== prev) {
+    prev = s;
+    s = s.replace(
+      /(?<!\\)\$([^$\n]{1,80})\$\s*\$([^$\n]{1,80})\$/g,
+      (full, a: string, b: string) => {
+        if (/^\\frac/.test(a.trim()) || /^\\frac/.test(b.trim())) return full;
+        return `$${a}${b}$`;
+      }
+    );
+  }
+
+  // Absorb trailing bare orbital continuations right after $...$
+  s = s.replace(
+    /\$([^$\n]+)\$(\s*(?:[0-9][spdf](?:\^\{?\d+\}?)?)+)/gi,
+    (_, a: string, b: string) => `$${a}${b}$`
+  );
+
+  // Repair $\log_{x}$32 -> $\log_{x} 32$, $\log_{√2}$4 -> $\log_{\sqrt{2}} 4$, and log1/2 16 -> $\log_{\frac{1}{2}} 16$
+  s = s.replace(/\$(\\log_\{[^}]+\})\$\s*(\d+)/g, (_, logExpr: string, num: string) => `$${logExpr} ${num}$`);
+  s = s.replace(
+    /\blog(\d+)\/(\d+)\b/gi,
+    (_, n: string, d: string) => `$\\log_{\\frac{${n}}{${d}}}$`
+  );
+
+  // Strip empty {} artifacts left by some MathML conversions (e.g. (343{}) -> (343))
+  s = s.replace(/\{\}/g, "");
+
+  // Expand inline $...$ across adjacent pure math fragments so expressions share one KaTeX font.
+  s = s.replace(
+    /(?<![A-Za-z])([A-Za-z0-9()+\-−=*/×÷]{1,12})\s*\$([^$\n]{1,80})\$(?!\w)/g,
+    (full, before: string, expr: string) => {
+      if (
+        /[+\-−=*/×÷^(]/.test(before) ||
+        (/^[A-Za-z]{1,2}$/.test(before) && /^[\^_+\-=*/×÷]/.test(expr))
+      ) {
+        return `$${before}${expr}$`;
+      }
+      return full;
+    }
+  );
+  s = s.replace(
+    /\$([^$\n]{1,80})\$([A-Za-z0-9()+\-−=*/×÷\s]{1,28})(?=$|[\s,.;:?!])/g,
+    (full, expr: string, after: string) => {
+      const trimmed = after.trimEnd();
+      if (!trimmed) return full;
+      if (
+        /^(?:\s*[+\-−=*/×÷),]+|\s*\^[0-9a-z{}-]+)/.test(trimmed) &&
+        !/\b(?:and|or|the|of|is|in|to|with|for|by|from|that|are|if|as|at|on|find|simplify|evaluate|respect)\b/i.test(
+          trimmed
+        ) &&
+        /^[+\-−=*/×÷(),0-9a-zA-Z\s^]+$/.test(trimmed)
+      ) {
+        const words = trimmed.match(/[A-Za-z]{2,}/g) || [];
+        if (words.every((w) => /^(?:mn|pq|ab|xy|dx|dy|sin|cos|tan|log|ln|sec|csc|cot)$/i.test(w))) {
+          const trail = after.slice(trimmed.length);
+          return `$${expr}${trimmed}$${trail}`;
+        }
+      }
+      return full;
+    }
+  );
+
+  // Convert standalone numeric fractions like 2/3, 6/7, 8/33 outside existing $...$ and URLs/dates.
+  const segs = s.split(/(\$[^$]+\$)/g);
+  s = segs
+    .map((seg, i) => {
+      if (i % 2 === 1) return seg;
+      return seg.replace(
+        /(?<![A-Za-z0-9/])(\d{1,3})\/(\d{1,3})(?![A-Za-z0-9/])/g,
+        (full, num: string, den: string, off: number, str: string) => {
+          const around = str.slice(Math.max(0, off - 6), off + full.length + 6);
+          if (/https?:|www\./i.test(around)) return full;
+          if (/Q\s*\d+\/\d+/i.test(around) || /page/i.test(around)) return full;
+          return `$\\frac{${num}}{${den}}$`;
+        }
+      );
+    })
+    .join("");
+
+  // Final pass: strip any stray trailing/leading double dollars created inside a single inline expression
+  return s.replace(/\{\}/g, "");
+}
 
 const TOKEN_REGEX =
   /(Cn\(H2O\)n|C3H3O3-|NADP\+|NAD\+|Mg2\+|Mn2\+|Fe2\+|Fe3\+|Ca2\+|Zn2\+|Cu2\+|K\+|H\+|PPi|Pi|COO-|OH-|delta G°'|delta G|<=>|->|log\d+|[A-Za-z0-9)]\^(?:-?\d+|[a-z])|\b(?:[A-Z][a-z]?\d*){2,}\b|\b[A-Z][a-z]?\d+\b)/g;
@@ -200,6 +322,12 @@ function renderChemSegment(
 
 function repairEscapedLatex(expr: string): string {
   return expr
+    .replace(/\{\}/g, "")
+    .replace(/√\s*(\([^)]+\)|[A-Za-z0-9]+)/g, "\\sqrt{$1}")
+    .replace(/×/g, "\\times ")
+    .replace(/÷/g, "\\div ")
+    .replace(/−/g, "-")
+    .replace(/∫/g, "\\int ")
     .replace(
       /\t(imes|ext(?:bf|it|rm|sf|tt)?|heta|au|an\b|o\b|riangle|ilde|op\b|iny\b|frac)/g,
       "\\t$1"
@@ -243,7 +371,8 @@ function renderMathSegment(
   }
 }
 
-function buildChemMathNodes(text: string): React.ReactNode[] {
+function buildChemMathNodes(rawText: string): React.ReactNode[] {
+  const text = preprocessMathText(rawText);
   const nodes: React.ReactNode[] = [];
   let lastIdx = 0;
   let matchIdx = 0;
