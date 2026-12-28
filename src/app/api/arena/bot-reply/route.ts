@@ -73,9 +73,9 @@ async function callGemini(
 
 function buildFallbackReply(handle: string, isLiveLocked: boolean): string {
   if (isLiveLocked) {
-    return `No spoilers yet ${handle}! Lock in your guess first, then I will break it down after the round closes.`;
+    return `*No spoilers yet*, ${handle}! Lock in your **guess** first, then I will break it down after the round closes.`;
   }
-  return `I hear you ${handle}! Keep locking in sharp guesses, we go again next round.`;
+  return `I hear you, ${handle}! Keep locking in **sharp guesses**, *we go again next round*.`;
 }
 
 export async function POST(req: Request) {
@@ -114,7 +114,12 @@ export async function POST(req: Request) {
     };
     const slug =
       typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
-    const mode = body.mode === "oga" ? "oga" : "speed";
+    const mode =
+      body.mode === "oga"
+        ? "oga"
+        : body.mode === "word_rush"
+          ? "word_rush"
+          : "speed";
     const text =
       typeof body.text === "string" ? body.text.trim().slice(0, 140) : "";
     const messageId =
@@ -187,11 +192,21 @@ export async function POST(req: Request) {
     const handle = profile?.username?.trim()
       ? `@${profile.username.trim()}`
       : displayName || "Scholar";
-    const botHandle = mode === "oga" ? "Oga Bot" : "Sability Bot";
-    const botKind = mode === "oga" ? "oga_bot" : "bot_banter";
+    const botHandle =
+      mode === "oga"
+        ? "Oga Bot"
+        : mode === "word_rush"
+          ? "Word Rush Bot"
+          : "Sability Bot";
+    const botKind =
+      mode === "oga"
+        ? "oga_bot"
+        : mode === "word_rush"
+          ? "wr_bot"
+          : "bot_banter";
 
     // Inspect replied-to message + live round/session for anti-cheat gating
-    const [replyMsgRes, recentMsgsRes, liveRoundRes, ogaSessRes] = await Promise.all([
+    const [replyMsgRes, recentMsgsRes, liveRoundRes, ogaSessRes, wrSessRes] = await Promise.all([
       replyToId
         ? adminClient
             .from("arena_messages")
@@ -224,12 +239,20 @@ export async function POST(req: Request) {
             .eq("room_id", room.id)
             .maybeSingle()
         : Promise.resolve({ data: null }),
+      mode === "word_rush"
+        ? adminClient
+            .from("arena_word_rush_sessions")
+            .select("status, round_ends_at")
+            .eq("room_id", room.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
 
     const replyMsg = replyMsgRes.data;
     const replyMeta = (replyMsg?.meta || {}) as Record<string, unknown>;
     const liveRound = liveRoundRes.data;
     const ogaSess = ogaSessRes.data;
+    const wrSess = wrSessRes.data;
 
     let isLiveLocked = false;
     let closedContext = "";
@@ -271,6 +294,17 @@ export async function POST(req: Request) {
           }
         }
       }
+    } else if (mode === "word_rush") {
+      const wrActive =
+        wrSess?.status === "active" &&
+        Boolean(wrSess.round_ends_at) &&
+        Date.parse(String(wrSess.round_ends_at)) > Date.now();
+      if (wrActive) {
+        isLiveLocked = true;
+      }
+      if (!wrActive && replyMsg && replyMsg.kind === "wr_winner") {
+        closedContext = `Last completed Word Rush result: "${replyMsg.body}"`;
+      }
     } else {
       const ogaActive = ogaSess?.status === "active";
       const isLiveOgaQ =
@@ -310,6 +344,7 @@ export async function POST(req: Request) {
       toneRule,
       antiCheatRule,
       `Speaker's exact Arena username/handle: ${handle}${displayName ? ` (first/display name: ${displayName})` : ""}. If they ask for their username or handle, ALWAYS reply with their exact Arena handle (${handle}), including the @ symbol and any emoji in it.`,
+      "Formatting: Use **bold** sparingly for key terms, answers, scores, or punchlines, and *italics* for playful emphasis, tone, or quick asides. Never bold whole sentences and never use code fences or headings.",
       "Strict rules: Reply in 1 to 2 crisp sentences (max 220 characters). Never use em dashes (no U+2014). Stay friendly, academic when explaining, and fun when bantering.",
     ].join("\n");
 

@@ -48,6 +48,87 @@ export function renderMentionText(text: string, onMine: boolean): ReactNode {
   });
 }
 
+const BOT_TOKEN_RE =
+  /(\*\*[^*\n]+?\*\*|\*(?!\s)[^*\n]+?(?<!\s)\*|@[A-Za-z0-9_]{2,24}|\b(?:Word|Answer):\s*[A-Za-z0-9][A-Za-z0-9'\- ]{0,28}(?=[!.,\s()]|$)|\+\d+\s*(?:pts?|XP)\b|\b\d+\s*pts?\b|\b\d+[x×]\s*streak!?|\b(?:Game over!|Time's up!|Correct!|Wrong!))/gi;
+
+function renderBotInlineMentions(text: string, keyPrefix: string): ReactNode {
+  const parts = text.split(MENTION_SPLIT_RE);
+  if (parts.length === 1) return text;
+  return parts.map((part, i) => {
+    if (!MENTION_EXACT_RE.test(part)) return part;
+    return (
+      <span
+        key={`${keyPrefix}-m-${i}`}
+        className="arena-accent-ink rounded bg-accent-tint px-1 font-extrabold"
+      >
+        {part}
+      </span>
+    );
+  });
+}
+
+export function renderBotText(text: string): ReactNode {
+  if (!text) return text;
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let matchIndex = 0;
+  BOT_TOKEN_RE.lastIndex = 0;
+
+  let m: RegExpExecArray | null;
+  while ((m = BOT_TOKEN_RE.exec(text)) !== null) {
+    if (m.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, m.index));
+    }
+    const token = m[0];
+    const key = `bt-${matchIndex++}`;
+
+    if (token.startsWith("**") && token.endsWith("**") && token.length > 4) {
+      nodes.push(
+        <strong key={key} className="font-extrabold text-ink">
+          {renderBotInlineMentions(token.slice(2, -2), key)}
+        </strong>
+      );
+    } else if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
+      nodes.push(
+        <em key={key} className="italic text-ink/90">
+          {renderBotInlineMentions(token.slice(1, -1), key)}
+        </em>
+      );
+    } else if (MENTION_EXACT_RE.test(token)) {
+      nodes.push(
+        <span
+          key={key}
+          className="arena-accent-ink rounded bg-accent-tint px-1 font-extrabold"
+        >
+          {token}
+        </span>
+      );
+    } else if (/^(?:Word|Answer):/i.test(token)) {
+      const colonIdx = token.indexOf(":");
+      const label = token.slice(0, colonIdx + 1);
+      const val = token.slice(colonIdx + 1).trim();
+      nodes.push(
+        <span key={key}>
+          <em className="italic opacity-80">{label} </em>
+          <strong className="font-extrabold tracking-wide text-ink">{val}</strong>
+        </span>
+      );
+    } else {
+      nodes.push(
+        <strong key={key} className="font-extrabold text-ink">
+          {token}
+        </strong>
+      );
+    }
+    lastIndex = m.index + token.length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes.length > 0 ? nodes : text;
+}
+
 export function extractMentionQuery(
   text: string
 ): { query: string; startIndex: number } | null {

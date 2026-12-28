@@ -19,9 +19,23 @@ import {
   extractMentionQuery,
   isSingleEmoji,
   MentionSuggestionsBar,
+  renderBotText,
   renderMentionText,
   type MentionCandidate,
 } from "@/components/arenas/chatHelpers";
+import {
+  buildBoardText,
+  buildChallengeText,
+  buildHelpText,
+  buildHypeText,
+  buildRankText,
+  buildRoastText,
+  buildRulesText,
+  filterSlashCommands,
+  parseSlashCommand,
+  SlashCommandBar,
+  type SlashCommandDef,
+} from "@/components/arenas/slashCommands";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
 import {
   ARENA_WALLPAPERS,
@@ -1110,9 +1124,175 @@ export default function OgaPassOgaPage() {
     }
   };
 
+  const pushLocalBotNote = (body: string) => {
+    const id = `local-oga-bot-${++tempSeqRef.current}`;
+    forceScrollRef.current = true;
+    setMessages((prev) => [
+      ...prev.slice(-59),
+      {
+        id,
+        clientKey: id,
+        user_id: null,
+        handle: "Oga Bot",
+        body,
+        kind: "oga_bot",
+        created_at: new Date().toISOString(),
+        pending: false,
+        status: "sent",
+      },
+    ]);
+  };
+
+  const askBotFromSlash = async (promptText: string) => {
+    if (!accessToken) {
+      pushLocalBotNote("*Sign in first* to ask me a question.");
+      return;
+    }
+    setBotThinking(true);
+    const lastBot = [...messages]
+      .reverse()
+      .find((m) => m.kind === "oga_bot" && m.user_id === null && !m.id.startsWith("local-"));
+    try {
+      const res = await fetch("/api/arena/bot-reply", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          slug,
+          mode: "oga",
+          text: promptText.slice(0, 140),
+          replyTo: lastBot
+            ? { id: lastBot.id, handle: lastBot.handle, body: lastBot.body }
+            : null,
+        }),
+      });
+      const aiData = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: OgaMessage;
+        error?: string;
+      } | null;
+      if (aiData?.ok && aiData.message) {
+        setMessages((prev) =>
+          mergeMessage(prev, { ...aiData.message!, pending: false, status: "sent" })
+        );
+      } else {
+        pushLocalBotNote(aiData?.error || "Give me a second and try again!");
+      }
+    } catch {
+      pushLocalBotNote("*Network hiccup.* Try again in a moment!");
+    } finally {
+      setBotThinking(false);
+    }
+  };
+
+  const fetchRoomScoresForSlash = async () => {
+    if (!room?.id) return [];
+    const { data } = await supabase
+      .from("arena_scores")
+      .select("user_id, handle, points, wins")
+      .eq("room_id", room.id)
+      .order("points", { ascending: false })
+      .order("wins", { ascending: false })
+      .limit(25);
+    return (data || []) as Array<{
+      user_id: string;
+      handle: string;
+      points: number;
+      wins: number;
+    }>;
+  };
+
   const sendChatMessage = async (text: string, retryTempId?: string) => {
     const cleaned = text.trim();
     if (!cleaned || !user?.id) return;
+    if (!retryTempId) {
+      const parsedCmd = parseSlashCommand(cleaned);
+      if (parsedCmd) {
+        setInput("");
+        setReplyTarget(null);
+        setEmojiOpen(false);
+        triggerHaptic("tap", haptics);
+        const { cmd, arg } = parsedCmd;
+        if (cmd === "start" || cmd === "join") {
+          void sendAction("join_queue");
+          return;
+        }
+        if (cmd === "leave") {
+          void sendAction("leave_queue");
+          return;
+        }
+        if (cmd === "5050") {
+          void sendAction("lifeline_5050");
+          return;
+        }
+        if (cmd === "poll") {
+          void sendAction("lifeline_ask");
+          return;
+        }
+        if (cmd === "walk") {
+          void sendAction("walk");
+          return;
+        }
+        if (cmd === "help") {
+          pushLocalBotNote(buildHelpText("oga"));
+          return;
+        }
+        if (cmd === "rules") {
+          pushLocalBotNote(buildRulesText("oga"));
+          return;
+        }
+        if (cmd === "rank" || cmd === "me") {
+          void fetchRoomScoresForSlash().then((rows) =>
+            pushLocalBotNote(buildRankText(rows, user.id, myHandle))
+          );
+          return;
+        }
+        if (cmd === "board" || cmd === "top") {
+          void fetchRoomScoresForSlash().then((rows) =>
+            pushLocalBotNote(buildBoardText(rows))
+          );
+          return;
+        }
+        if (cmd === "hype") {
+          pushLocalBotNote(buildHypeText(myHandle, room?.name || "this arena"));
+          return;
+        }
+        if (cmd === "roast") {
+          pushLocalBotNote(buildRoastText(myHandle, arg));
+          return;
+        }
+        if (cmd === "challenge") {
+          pushLocalBotNote(buildChallengeText(myHandle, arg));
+          return;
+        }
+        if (cmd === "mute" || cmd === "unmute") {
+          const wantMuted = cmd === "mute";
+          if (muted !== wantMuted) void handleToggleMute();
+          pushLocalBotNote(
+            wantMuted
+              ? "Notifications **muted** for this room. Type **/unmute** anytime."
+              : "Notifications **back on** for this room!"
+          );
+          return;
+        }
+        if (cmd === "ask") {
+          if (!arg) {
+            pushLocalBotNote("Usage: **/ask** *your question here*");
+            return;
+          }
+          void askBotFromSlash(arg);
+          return;
+        }
+        if (cmd === "explain") {
+          void askBotFromSlash("Explain the last completed question clearly in 1 to 2 sentences.");
+          return;
+        }
+        pushLocalBotNote(`*Unknown command* **/${cmd}**. Type **/help** to see what I can do.`);
+        return;
+      }
+    }
     triggerHaptic("tap", haptics);
     const activeReply = retryTempId ? null : replyTarget;
     if (!retryTempId) {
@@ -1315,6 +1495,21 @@ export default function OgaPassOgaPage() {
       .filter((c) => c.handle.toLowerCase().includes(match.query))
       .slice(0, 6);
   }, [input, mentionCandidates]);
+
+  const slashSuggestions = useMemo(
+    () => filterSlashCommands(input, "oga"),
+    [input]
+  );
+
+  const handlePickSlashCommand = (item: SlashCommandDef) => {
+    triggerHaptic("tap", haptics);
+    if (item.needsArg) {
+      setInput(`/${item.cmd} `);
+      inputRef.current?.focus();
+      return;
+    }
+    void sendChatMessage(`/${item.cmd}`);
+  };
 
   const tickSecondsLeft =
     oga?.status === "active" && msLeft != null ? Math.ceil(msLeft / 1000) : null;
@@ -1812,8 +2007,12 @@ export default function OgaPassOgaPage() {
                             <p className="line-clamp-2 text-[11px] text-muted-ink">{msg.meta.reply_to.body}</p>
                           </div>
                         )}
-                        <p className="text-[13.5px] leading-snug font-semibold">
-                          <ChemText text={msg.body} />
+                        <p className="text-[13.5px] leading-snug font-normal">
+                          {msg.body.includes("$") ? (
+                            <ChemText text={msg.body} />
+                          ) : (
+                            renderBotText(msg.body)
+                          )}
                         </p>
                         <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
                           {time}
@@ -2034,6 +2233,11 @@ export default function OgaPassOgaPage() {
                 : "Play Oga Pass Oga now"}
           </button>
         )}
+
+        <SlashCommandBar
+          commands={slashSuggestions}
+          onPick={handlePickSlashCommand}
+        />
 
         <MentionSuggestionsBar
           suggestions={mentionSuggestions}

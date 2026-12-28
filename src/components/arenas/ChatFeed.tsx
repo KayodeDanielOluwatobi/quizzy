@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ChemText } from "@/components/ChemText";
 import { AnimatedEmoji } from "./AnimatedEmoji";
-import { isSingleEmoji, renderMentionText } from "./chatHelpers";
+import { isSingleEmoji, renderBotText, renderMentionText } from "./chatHelpers";
 import {
   dayKey,
   formatDayStamp,
@@ -831,8 +831,8 @@ export function ChatFeed({
                       onJump={jumpToMessage}
                     />
                   )}
-                  <p className="text-[13.5px] leading-snug font-medium">
-                    {msg.body}
+                  <p className="text-[13.5px] leading-snug font-normal">
+                    {renderBotText(msg.body)}
                   </p>
                   <div className="mt-0.5 flex justify-end text-[10px] text-muted-ink tabular-nums">
                     {time}

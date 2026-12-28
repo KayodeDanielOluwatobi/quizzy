@@ -13,9 +13,23 @@ import {
   extractMentionQuery,
   isSingleEmoji,
   MentionSuggestionsBar,
+  renderBotText,
   renderMentionText,
   type MentionCandidate,
 } from "@/components/arenas/chatHelpers";
+import {
+  buildBoardText,
+  buildChallengeText,
+  buildHelpText,
+  buildHypeText,
+  buildRankText,
+  buildRoastText,
+  buildRulesText,
+  filterSlashCommands,
+  parseSlashCommand,
+  SlashCommandBar,
+  type SlashCommandDef,
+} from "@/components/arenas/slashCommands";
 import { Leaderboard } from "@/components/arenas/Leaderboard";
 import { useVisualViewport } from "@/components/arenas/useVisualViewport";
 import {
@@ -125,7 +139,7 @@ export default function WordRushPage() {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const viewport = useVisualViewport();
-  const { user, profile, loading } = useAuth();
+  const { user, profile, session: authSession, loading } = useAuth();
 
   const [room, setRoom] = useState<WrRoom | null>(null);
   const [session, setSession] = useState<WrSession | null>(null);
@@ -570,17 +584,147 @@ export default function WordRushPage() {
     }
   };
 
+  const pushLocalBotNote = (body: string) => {
+    const id = `local-wr-bot-${++tempSeqRef.current}`;
+    forceScrollRef.current = true;
+    setMessages((prev) => [
+      ...prev.slice(-59),
+      {
+        id,
+        clientKey: id,
+        user_id: null,
+        handle: "Word Rush Bot",
+        body,
+        kind: "wr_bot",
+        meta: {},
+        created_at: new Date().toISOString(),
+        pending: false,
+        status: "sent",
+      },
+    ]);
+  };
+
+  const askBotFromSlash = async (promptText: string) => {
+    const token = authSession?.access_token;
+    if (!token) {
+      pushLocalBotNote("*Sign in first* to ask me a question.");
+      return;
+    }
+    const lastWin = [...messages].reverse().find((m) => m.kind === "wr_winner");
+    try {
+      const res = await fetch("/api/arena/bot-reply", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          slug,
+          mode: "word_rush",
+          text: promptText.slice(0, 140),
+          replyTo: lastWin
+            ? { id: lastWin.id, handle: lastWin.handle, body: lastWin.body }
+            : null,
+        }),
+      });
+      const aiData = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: WrMessage;
+        error?: string;
+      } | null;
+      if (aiData?.ok && aiData.message) {
+        setMessages((prev) => mergeMessage(prev, aiData.message!));
+      } else {
+        pushLocalBotNote(aiData?.error || "Give me a second and try again!");
+      }
+    } catch {
+      pushLocalBotNote("*Network hiccup.* Try again in a moment!");
+    }
+  };
+
+  const executeSlashCommand = (cleaned: string): boolean => {
+    const parsedCmd = parseSlashCommand(cleaned);
+    if (!parsedCmd || !userId) return false;
+    setInput("");
+    setReplyTarget(null);
+    setEmojiOpen(false);
+    triggerHaptic("tap", haptics);
+    const { cmd, arg } = parsedCmd;
+    if (cmd === "start") {
+      void handleStart();
+      return true;
+    }
+    if (cmd === "hint") {
+      void handleHint();
+      return true;
+    }
+    if (cmd === "skip") {
+      pushLocalBotNote(
+        isActive
+          ? "*No skipping mid-timer!* Drop a guess or type **/hint** (**-10 pts**) to reveal a letter."
+          : "No active round right now. Type **/start** for a fresh match!"
+      );
+      return true;
+    }
+    if (cmd === "help") {
+      pushLocalBotNote(buildHelpText("word_rush"));
+      return true;
+    }
+    if (cmd === "rules") {
+      pushLocalBotNote(buildRulesText("word_rush"));
+      return true;
+    }
+    if (cmd === "rank" || cmd === "me") {
+      pushLocalBotNote(buildRankText(scores, userId, myHandle));
+      return true;
+    }
+    if (cmd === "board" || cmd === "top") {
+      pushLocalBotNote(buildBoardText(scores));
+      return true;
+    }
+    if (cmd === "hype") {
+      pushLocalBotNote(buildHypeText(myHandle, room?.name || "Word Rush"));
+      return true;
+    }
+    if (cmd === "roast") {
+      pushLocalBotNote(buildRoastText(myHandle, arg));
+      return true;
+    }
+    if (cmd === "challenge") {
+      pushLocalBotNote(buildChallengeText(myHandle, arg));
+      return true;
+    }
+    if (cmd === "mute" || cmd === "unmute") {
+      const wantMuted = cmd === "mute";
+      if (muted !== wantMuted) void handleToggleMute();
+      pushLocalBotNote(
+        wantMuted
+          ? "Notifications **muted** for this room. Type **/unmute** anytime."
+          : "Notifications **back on** for this room!"
+      );
+      return true;
+    }
+    if (cmd === "ask") {
+      if (!arg) {
+        pushLocalBotNote("Usage: **/ask** *your question here*");
+        return true;
+      }
+      void askBotFromSlash(arg);
+      return true;
+    }
+    if (cmd === "explain") {
+      void askBotFromSlash("Explain the last completed word clue briefly.");
+      return true;
+    }
+    pushLocalBotNote(`*Unknown command* **/${cmd}**. Type **/help** to see what I can do.`);
+    return true;
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = input.trim();
     if (!cleaned || !userId) return;
-    if (/^\/start(\s|$)/i.test(cleaned)) {
-      setInput("");
-      setReplyTarget(null);
-      setEmojiOpen(false);
-      void handleStart();
-      return;
-    }
+    if (executeSlashCommand(cleaned)) return;
     const activeReply = replyTarget;
     setInput("");
     setReplyTarget(null);
@@ -696,6 +840,21 @@ export default function WordRushPage() {
       .filter((c) => c.handle.toLowerCase().includes(match.query))
       .slice(0, 6);
   }, [input, mentionCandidates]);
+
+  const slashSuggestions = useMemo(
+    () => filterSlashCommands(input, "word_rush"),
+    [input]
+  );
+
+  const handlePickSlashCommand = (item: SlashCommandDef) => {
+    triggerHaptic("tap", haptics);
+    if (item.needsArg) {
+      setInput(`/${item.cmd} `);
+      inputRef.current?.focus();
+      return;
+    }
+    executeSlashCommand(`/${item.cmd}`);
+  };
 
   const tickSecondsLeft =
     session?.status === "active" && msLeft != null ? Math.ceil(msLeft / 1000) : null;
@@ -1051,8 +1210,8 @@ export default function WordRushPage() {
                             {msg.handle}
                           </p>
                         )}
-                        <p className="text-[14px] leading-snug font-semibold break-words">
-                          {isBot ? msg.body : renderMentionText(msg.body, isMine && msg.status !== "failed")}
+                        <p className={`text-[14px] leading-snug break-words ${isBot ? "font-normal" : "font-semibold"}`}>
+                          {isBot ? renderBotText(msg.body) : renderMentionText(msg.body, isMine && msg.status !== "failed")}
                         </p>
                         {msg.kind === "wr_clue" && msg.meta?.masked_pattern && (
                           <p className="mt-1 font-display text-base font-extrabold tracking-[0.14em] text-accent">
@@ -1128,6 +1287,11 @@ export default function WordRushPage() {
             {starting ? "Starting Word Rush..." : "Start Word Rush"}
           </button>
         )}
+
+        <SlashCommandBar
+          commands={slashSuggestions}
+          onPick={handlePickSlashCommand}
+        />
 
         <MentionSuggestionsBar
           suggestions={mentionSuggestions}

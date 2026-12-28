@@ -21,6 +21,19 @@ import {
   MentionSuggestionsBar,
   type MentionCandidate,
 } from "@/components/arenas/chatHelpers";
+import {
+  buildBoardText,
+  buildChallengeText,
+  buildHelpText,
+  buildHypeText,
+  buildRankText,
+  buildRoastText,
+  buildRulesText,
+  filterSlashCommands,
+  parseSlashCommand,
+  SlashCommandBar,
+  type SlashCommandDef,
+} from "@/components/arenas/slashCommands";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
 import { Leaderboard } from "@/components/arenas/Leaderboard";
 import { TypingBar } from "@/components/arenas/TypingBar";
@@ -906,16 +919,152 @@ export default function ArenaRoomPage() {
     }
   };
 
+  const pushLocalBotNote = (body: string) => {
+    const id = `local-bot-${++tempSeqRef.current}`;
+    forceScrollRef.current = true;
+    setMessages((prev) => [
+      ...prev.slice(-59),
+      {
+        id,
+        clientKey: id,
+        room_id: room?.id || slug,
+        user_id: null,
+        handle: "Sability Bot",
+        body,
+        kind: "bot_banter",
+        meta: {},
+        created_at: new Date().toISOString(),
+        pending: false,
+        status: "sent",
+      },
+    ]);
+    scrollToBottom("auto");
+  };
+
+  const askBotFromSlash = async (promptText: string) => {
+    if (!accessToken) {
+      pushLocalBotNote("*Sign in first* to ask me a question.");
+      return;
+    }
+    setBotThinking(true);
+    const lastClosed = [...messages]
+      .reverse()
+      .find((m) => m.kind === "bot_winner" || m.kind === "bot_timeout");
+    try {
+      const res = await fetch("/api/arena/bot-reply", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          slug,
+          mode: "speed",
+          text: promptText.slice(0, 140),
+          replyTo: lastClosed
+            ? { id: lastClosed.id, handle: lastClosed.handle, body: lastClosed.body }
+            : null,
+        }),
+      });
+      const aiData = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: ArenaMessage;
+        error?: string;
+      } | null;
+      if (aiData?.ok && aiData.message) {
+        setMessages((prev) => mergeMessage(prev, aiData.message!));
+      } else {
+        pushLocalBotNote(aiData?.error || "Give me a second and try again!");
+      }
+    } catch {
+      pushLocalBotNote("*Network hiccup.* Try again in a moment!");
+    } finally {
+      setBotThinking(false);
+    }
+  };
+
   const submitGuess = async (text: string, retryTempId?: string) => {
     const cleaned = text.trim();
     if (!cleaned || !userId) return;
-    if (!retryTempId && /^\/start(\s|$)/i.test(cleaned)) {
-      setInput("");
-      setReplyTarget(null);
-      setEmojiOpen(false);
-      clearTyping();
-      void handleStartRound();
-      return;
+    if (!retryTempId) {
+      const parsedCmd = parseSlashCommand(cleaned);
+      if (parsedCmd) {
+        setInput("");
+        setReplyTarget(null);
+        setEmojiOpen(false);
+        clearTyping();
+        triggerHaptic("tap", haptics);
+        const { cmd, arg } = parsedCmd;
+        if (cmd === "start" || cmd === "next") {
+          void handleStartRound();
+          return;
+        }
+        if (cmd === "help") {
+          pushLocalBotNote(buildHelpText("speed"));
+          return;
+        }
+        if (cmd === "rules") {
+          pushLocalBotNote(buildRulesText("speed"));
+          return;
+        }
+        if (cmd === "rank" || cmd === "me") {
+          pushLocalBotNote(buildRankText(scores, userId, myHandle));
+          return;
+        }
+        if (cmd === "board" || cmd === "top") {
+          pushLocalBotNote(buildBoardText(scores));
+          return;
+        }
+        if (cmd === "stats") {
+          const wins = messages.filter((m) => m.kind === "bot_winner");
+          const fastest = wins
+            .map((m) => (typeof m.meta?.winner_ms === "number" ? m.meta.winner_ms : null))
+            .filter((n): n is number => n !== null)
+            .sort((a, b) => a - b)[0];
+          pushLocalBotNote(
+            fastest != null
+              ? `*Room stats:* **${wins.length}** round${wins.length === 1 ? "" : "s"} won in this feed · Fastest: **${(fastest / 1000).toFixed(1)}s**.`
+              : "*Room stats:* No timed wins in this feed yet. Hit **/start** to set the record!"
+          );
+          return;
+        }
+        if (cmd === "hype") {
+          pushLocalBotNote(buildHypeText(myHandle, room?.name || "this arena"));
+          return;
+        }
+        if (cmd === "roast") {
+          pushLocalBotNote(buildRoastText(myHandle, arg));
+          return;
+        }
+        if (cmd === "challenge") {
+          pushLocalBotNote(buildChallengeText(myHandle, arg));
+          return;
+        }
+        if (cmd === "mute" || cmd === "unmute") {
+          const wantMuted = cmd === "mute";
+          if (muted !== wantMuted) void handleToggleMute();
+          pushLocalBotNote(
+            wantMuted
+              ? "Notifications **muted** for this room. Type **/unmute** anytime."
+              : "Notifications **back on** for this room! *You won't miss a round.*"
+          );
+          return;
+        }
+        if (cmd === "ask") {
+          if (!arg) {
+            pushLocalBotNote("Usage: **/ask** *your question here*");
+            return;
+          }
+          void askBotFromSlash(arg);
+          return;
+        }
+        if (cmd === "explain") {
+          void askBotFromSlash("Explain the last completed question clearly in 1 to 2 sentences.");
+          return;
+        }
+        pushLocalBotNote(`*Unknown command* **/${cmd}**. Type **/help** to see what I can do.`);
+        return;
+      }
     }
     clearTyping();
     triggerHaptic("tap", haptics);
@@ -1159,6 +1308,21 @@ export default function ArenaRoomPage() {
       .filter((c) => c.handle.toLowerCase().includes(match.query))
       .slice(0, 6);
   }, [input, mentionCandidates]);
+
+  const slashSuggestions = useMemo(
+    () => filterSlashCommands(input, "speed"),
+    [input]
+  );
+
+  const handlePickSlashCommand = (item: SlashCommandDef) => {
+    triggerHaptic("tap", haptics);
+    if (item.needsArg) {
+      handleInputChange(`/${item.cmd} `);
+      inputRef.current?.focus();
+      return;
+    }
+    void submitGuess(`/${item.cmd}`);
+  };
 
   const tickSecondsLeft =
     round && msLeft?.roundId === round.id ? Math.ceil(msLeft.ms / 1000) : null;
@@ -1437,6 +1601,13 @@ export default function ArenaRoomPage() {
           >
             {startingRound ? "Starting Speed Race..." : "Start Speed Race"}
           </button>
+        )}
+
+        {!needsHandle && (
+          <SlashCommandBar
+            commands={slashSuggestions}
+            onPick={handlePickSlashCommand}
+          />
         )}
 
         {!needsHandle && (
