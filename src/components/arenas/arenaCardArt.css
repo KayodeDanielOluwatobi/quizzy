@@ -1,0 +1,415 @@
+/* Scoped animated SVG art styles for Arena game cards */
+.oga-art-svg *,
+.sr-art-svg *,
+.wr-art-svg * {
+  transform-box: view-box;
+}
+
+.oga-art-root[data-paused="true"] *,
+.oga-art-root[data-paused="true"],
+.sr-art-root[data-paused="true"] *,
+.sr-art-root[data-paused="true"],
+.wr-art-root[data-paused="true"] *,
+.wr-art-root[data-paused="true"] {
+  animation-play-state: paused !important;
+}
+
+/* =========================================================
+   Oga Pass Oga (oga-art-*)
+   ========================================================= */
+.oga-art-arm {
+  transform-origin: 150px 128px;
+}
+
+.oga-art-boom {
+  transform-origin: 62px 92px;
+  opacity: 0;
+}
+
+.oga-art-sweat {
+  opacity: 0;
+}
+
+.oga-art-root[data-phase="idle"] .oga-art-arm {
+  transform: skewX(6deg);
+}
+
+.oga-art-root[data-phase="intro"] .oga-art-arm {
+  animation: oga-art-wrestle 2.6s cubic-bezier(0.7, 0, 0.2, 1) 1 forwards;
+}
+
+.oga-art-root[data-phase="intro"] .oga-art-boom {
+  animation: oga-art-boom 2.6s 1 forwards;
+}
+
+.oga-art-root[data-phase="intro"] .oga-art-sweat {
+  animation: oga-art-sweat 1.3s ease-in 2;
+}
+
+.oga-art-root[data-phase="gentle"] .oga-art-arm {
+  animation: oga-art-wrestle-gentle 3.2s ease-in-out infinite;
+}
+
+.oga-art-root[data-phase="gentle"] .oga-art-boom {
+  opacity: 0;
+}
+
+.oga-art-root[data-phase="gentle"] .oga-art-sweat {
+  animation: oga-art-sweat-gentle 3.2s ease-in infinite;
+}
+
+@keyframes oga-art-wrestle {
+  0%, 8% { transform: skewX(0deg); }
+  14% { transform: skewX(8deg); }
+  18% { transform: skewX(-6deg); }
+  22% { transform: skewX(9deg); }
+  26% { transform: skewX(-7deg); }
+  34% { transform: skewX(18deg); }
+  42% { transform: skewX(14deg); }
+  48% { transform: skewX(19deg); }
+  62%, 78% { transform: skewX(-38deg); }
+  100% { transform: skewX(0deg); }
+}
+
+@keyframes oga-art-boom {
+  0%, 60% { opacity: 0; transform: scale(0.3); }
+  66% { opacity: 1; transform: scale(1.25); }
+  78% { opacity: 1; transform: scale(1); }
+  86%, 100% { opacity: 0; transform: scale(1); }
+}
+
+@keyframes oga-art-sweat {
+  0% { opacity: 0; transform: translateY(0); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(16px); }
+}
+
+@keyframes oga-art-wrestle-gentle {
+  0%, 100% { transform: skewX(0deg); }
+  25% { transform: skewX(5deg); }
+  55% { transform: skewX(-4deg); }
+  80% { transform: skewX(3deg); }
+}
+
+@keyframes oga-art-sweat-gentle {
+  0% { opacity: 0; transform: translateY(0); }
+  35% { opacity: 0.65; }
+  100% { opacity: 0; transform: translateY(14px); }
+}
+
+/* =========================================================
+   Speed Race (sr-art-*)
+   ========================================================= */
+.sr-art-ring {
+  transform-origin: 150px 104px;
+  opacity: 0;
+}
+
+.sr-art-flash {
+  opacity: 0;
+}
+
+.sr-art-pt {
+  opacity: 0;
+}
+
+.sr-art-root[data-phase="idle"] .sr-art-hand-l {
+  transform: translate(-12px, -10px);
+}
+
+.sr-art-root[data-phase="idle"] .sr-art-hand-r {
+  transform: translate(16px, -22px);
+}
+
+.sr-art-root[data-phase="idle"] .sr-art-ring {
+  opacity: 0.35;
+  transform: scale(1.1);
+}
+
+.sr-art-root[data-phase="idle"] .sr-art-pt {
+  opacity: 1;
+}
+
+.sr-art-root[data-phase="intro"] .sr-art-svg {
+  animation: sr-art-punch 1.8s 1;
+}
+
+.sr-art-root[data-phase="intro"] .sr-art-hand-l {
+  animation: sr-art-hand-l 1.8s 1 forwards;
+}
+
+.sr-art-root[data-phase="intro"] .sr-art-hand-r {
+  animation: sr-art-hand-r 1.8s 1 forwards;
+}
+
+.sr-art-root[data-phase="intro"] .sr-art-cap {
+  animation: sr-art-cap 1.8s 1 forwards;
+}
+
+.sr-art-root[data-phase="intro"] .sr-art-ring {
+  animation: sr-art-ring 1.8s ease-out 1 forwards;
+}
+
+.sr-art-root[data-phase="intro"] .sr-art-flash {
+  animation: sr-art-flash 1.8s 1 forwards;
+}
+
+.sr-art-root[data-phase="intro"] .sr-art-pt {
+  animation: sr-art-pt 1.8s 1 forwards;
+}
+
+.sr-art-root[data-phase="gentle"] .sr-art-hand-l {
+  animation: sr-art-hand-l-gentle 2.8s ease-in-out infinite;
+}
+
+.sr-art-root[data-phase="gentle"] .sr-art-hand-r {
+  animation: sr-art-hand-r-gentle 2.8s ease-in-out infinite;
+}
+
+.sr-art-root[data-phase="gentle"] .sr-art-cap {
+  animation: sr-art-cap-gentle 2.8s ease-in-out infinite;
+}
+
+.sr-art-root[data-phase="gentle"] .sr-art-ring {
+  animation: sr-art-ring-gentle 2.8s ease-out infinite;
+}
+
+.sr-art-root[data-phase="gentle"] .sr-art-flash {
+  opacity: 0;
+}
+
+.sr-art-root[data-phase="gentle"] .sr-art-pt {
+  opacity: 0.92;
+}
+
+@keyframes sr-art-hand-l {
+  0%, 25% { transform: translate(-30px, -22px); }
+  40%, 70% { transform: translate(0, 0); }
+  100% { transform: translate(-30px, -22px); }
+}
+
+@keyframes sr-art-hand-r {
+  0%, 30% { transform: translate(34px, -40px); }
+  48%, 70% { transform: translate(6px, -18px); }
+  100% { transform: translate(34px, -40px); }
+}
+
+@keyframes sr-art-cap {
+  0%, 36%, 72%, 100% { transform: translateY(0); }
+  40%, 66% { transform: translateY(12px); }
+}
+
+@keyframes sr-art-ring {
+  0%, 39% { opacity: 0; transform: scale(0.6); }
+  42% { opacity: 1; }
+  75%, 100% { opacity: 0; transform: scale(1.9); }
+}
+
+@keyframes sr-art-punch {
+  0%, 39%, 55%, 100% { transform: none; }
+  42% { transform: scale(1.07); }
+  48% { transform: scale(0.98); }
+}
+
+/* Softened flash (capped at 0.35 opacity) */
+@keyframes sr-art-flash {
+  0%, 39% { opacity: 0; }
+  41% { opacity: 0.35; }
+  52%, 100% { opacity: 0; }
+}
+
+@keyframes sr-art-pt {
+  0%, 42% { opacity: 0; transform: translateY(16px); }
+  52%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+@keyframes sr-art-hand-l-gentle {
+  0%, 100% { transform: translate(-16px, -12px); }
+  50% { transform: translate(-6px, -4px); }
+}
+
+@keyframes sr-art-hand-r-gentle {
+  0%, 100% { transform: translate(20px, -26px); }
+  50% { transform: translate(12px, -18px); }
+}
+
+@keyframes sr-art-cap-gentle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+@keyframes sr-art-ring-gentle {
+  0% { opacity: 0; transform: scale(0.85); }
+  35% { opacity: 0.45; }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+
+/* =========================================================
+   Word Rush (wr-art-*)
+   ========================================================= */
+.wr-art-bar {
+  transform-origin: 40px 0;
+}
+
+.wr-art-cf {
+  transform-origin: 150px 62px;
+  opacity: 0;
+}
+
+.wr-art-pt {
+  opacity: 0;
+}
+
+.wr-art-root[data-phase="idle"] .wr-art-f1,
+.wr-art-root[data-phase="idle"] .wr-art-f2 {
+  opacity: 1;
+  transform: none;
+}
+
+.wr-art-root[data-phase="idle"] .wr-art-win {
+  opacity: 0.8;
+}
+
+.wr-art-root[data-phase="idle"] .wr-art-cf {
+  opacity: 0;
+}
+
+.wr-art-root[data-phase="idle"] .wr-art-pt {
+  opacity: 1;
+}
+
+.wr-art-root[data-phase="idle"] .wr-art-bar {
+  transform: scaleX(0.6);
+}
+
+.wr-art-root[data-phase="intro"] .wr-art-f1 {
+  animation: wr-art-f1 3s cubic-bezier(0.3, 1.5, 0.5, 1) 1 forwards;
+}
+
+.wr-art-root[data-phase="intro"] .wr-art-f2 {
+  animation: wr-art-f2 3s cubic-bezier(0.3, 1.5, 0.5, 1) 1 forwards;
+}
+
+.wr-art-root[data-phase="intro"] .wr-art-win {
+  animation: wr-art-win 3s 1 forwards;
+}
+
+.wr-art-root[data-phase="intro"] .wr-art-bar {
+  animation: wr-art-bar 3s linear 1 forwards;
+}
+
+.wr-art-root[data-phase="intro"] .wr-art-cf {
+  animation: wr-art-cf 3s ease-out 1 forwards;
+}
+
+.wr-art-root[data-phase="intro"] .wr-art-pt {
+  animation: wr-art-pt 3s 0.4s 1 forwards;
+}
+
+.wr-art-root[data-phase="gentle"] .wr-art-f1,
+.wr-art-root[data-phase="gentle"] .wr-art-f2 {
+  opacity: 1;
+  transform: none;
+}
+
+.wr-art-root[data-phase="gentle"] .wr-art-cf {
+  opacity: 0;
+}
+
+.wr-art-root[data-phase="gentle"] .wr-art-win {
+  animation: wr-art-win-gentle 3.2s ease-in-out infinite;
+}
+
+.wr-art-root[data-phase="gentle"] .wr-art-bar {
+  animation: wr-art-bar-gentle 4s ease-in-out infinite;
+}
+
+.wr-art-root[data-phase="gentle"] .wr-art-pt {
+  opacity: 0.95;
+}
+
+@keyframes wr-art-f1 {
+  0%, 12% { transform: translate(-20px, 90px) rotate(-60deg); opacity: 0; }
+  28%, 90% { transform: none; opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+
+@keyframes wr-art-f2 {
+  0%, 34% { transform: translate(30px, 90px) rotate(60deg); opacity: 0; }
+  52%, 90% { transform: none; opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+
+@keyframes wr-art-win {
+  0%, 55% { opacity: 0; }
+  62%, 90% { opacity: 1; }
+  100% { opacity: 0.7; }
+}
+
+@keyframes wr-art-bar {
+  0% { transform: scaleX(1); }
+  55%, 100% { transform: scaleX(0.25); }
+}
+
+@keyframes wr-art-cf {
+  0%, 56% { opacity: 0; transform: scale(0.3); }
+  62% { opacity: 1; }
+  90%, 100% { opacity: 0; transform: scale(1.35) translateY(14px); }
+}
+
+@keyframes wr-art-pt {
+  0%, 42% { opacity: 0; transform: translateY(16px); }
+  52%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0.95; transform: none; }
+}
+
+@keyframes wr-art-win-gentle {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.75; }
+}
+
+@keyframes wr-art-bar-gentle {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oga-art-root *,
+  .sr-art-root *,
+  .wr-art-root * {
+    animation: none !important;
+  }
+  .oga-art-boom,
+  .oga-art-sweat,
+  .sr-art-flash,
+  .wr-art-cf {
+    opacity: 0 !important;
+  }
+  .oga-art-arm {
+    transform: skewX(6deg) !important;
+  }
+  .sr-art-hand-l {
+    transform: translate(-12px, -10px) !important;
+  }
+  .sr-art-hand-r {
+    transform: translate(16px, -22px) !important;
+  }
+  .sr-art-ring {
+    opacity: 0.35 !important;
+    transform: scale(1.1) !important;
+  }
+  .sr-art-pt,
+  .wr-art-pt,
+  .wr-art-f1,
+  .wr-art-f2 {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .wr-art-win {
+    opacity: 0.8 !important;
+  }
+  .wr-art-bar {
+    transform: scaleX(0.6) !important;
+  }
+}

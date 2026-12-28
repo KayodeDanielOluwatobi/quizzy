@@ -14,6 +14,9 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useAuth } from "@/components/AuthProvider";
 import { HandleSheet } from "@/components/arenas/HandleSheet";
+import { OgaPassOgaArt } from "@/components/arenas/OgaPassOgaArt";
+import { SpeedRaceArt } from "@/components/arenas/SpeedRaceArt";
+import { WordRushArt } from "@/components/arenas/WordRushArt";
 import { type ArenaRoom } from "@/components/arenas/types";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/lib/haptics";
@@ -758,26 +761,22 @@ export function ArenaLobbyView({
             </section>
           )}
 
-          <section className="space-y-3">
+          <section className="space-y-3 pb-2">
             <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
               Pick your battle
             </h2>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 pb-2">
               <div
                 data-squircle
-                style={{ backgroundColor: "#E8202E", color: "#FFFFFF" }}
-                className="flex min-h-[210px] flex-col justify-between rounded-[24px] p-4 shadow-sm"
+                style={{
+                  backgroundColor: "#E8202E",
+                  color: "#FFFFFF",
+                  boxShadow: "0 8px 0 rgba(28, 27, 25, 0.25)",
+                }}
+                className="flex min-h-[238px] flex-col justify-between overflow-hidden rounded-[24px] p-4"
               >
                 <div>
-                  <div className="mb-3 flex h-12 items-end gap-1" aria-hidden="true">
-                    {[14, 22, 30, 38, 46].map((h, i) => (
-                      <span
-                        key={i}
-                        className="w-4 rounded-t-[4px]"
-                        style={{ height: h, backgroundColor: "#FFE055" }}
-                      />
-                    ))}
-                  </div>
+                  <OgaPassOgaArt className="mb-2 h-[78px] w-full" />
                   <h3 className="font-display text-[20px] leading-[1.08] font-extrabold">
                     Oga Pass Oga
                   </h3>
@@ -812,15 +811,15 @@ export function ArenaLobbyView({
 
               <div
                 data-squircle
-                style={{ backgroundColor: "#00C2FF", color: "#14130F" }}
-                className="flex min-h-[210px] flex-col justify-between rounded-[24px] p-4 shadow-sm"
+                style={{
+                  backgroundColor: "#00C2FF",
+                  color: "#14130F",
+                  boxShadow: "0 8px 0 rgba(28, 27, 25, 0.25)",
+                }}
+                className="flex min-h-[238px] flex-col justify-between overflow-hidden rounded-[24px] p-4"
               >
                 <div>
-                  <div className="mb-3 flex h-12 items-center" aria-hidden="true">
-                    <svg width="36" height="44" viewBox="0 0 24 24" fill="#14130F">
-                      <path d="M13 2 3 14h8l-1 8 10-12h-8l1-8z" />
-                    </svg>
-                  </div>
+                  <SpeedRaceArt className="mb-2 h-[78px] w-full" />
                   <h3 className="font-display text-[20px] leading-[1.08] font-extrabold">
                     Speed Race
                   </h3>
@@ -856,19 +855,14 @@ export function ArenaLobbyView({
 
             <div
               data-squircle
-              style={{ backgroundColor: "#FFC83D", color: "#14130F" }}
-              className="rounded-[24px] p-4 shadow-sm"
+              style={{
+                backgroundColor: "#FFC83D",
+                color: "#14130F",
+                boxShadow: "0 8px 0 rgba(28, 27, 25, 0.25)",
+              }}
+              className="overflow-hidden rounded-[24px] p-4"
             >
-              <div className="mb-3 flex items-center gap-1.5" aria-hidden="true">
-                <span className="flex h-11 w-9 -rotate-3 items-center justify-center rounded-[9px] bg-white font-display text-lg font-extrabold text-[#14130F] shadow-xs">
-                  Z
-                </span>
-                <span className="flex h-11 w-9 rotate-2 items-center justify-center rounded-[9px] bg-white font-display text-lg font-extrabold text-[#14130F] shadow-xs">
-                  E
-                </span>
-                <span className="h-11 w-9 -rotate-2 rounded-[9px] bg-[#14130F]" />
-                <span className="h-11 w-9 rotate-3 rounded-[9px] bg-[#14130F]" />
-              </div>
+              <WordRushArt className="mb-2 h-[112px] w-full" />
               <h3 className="font-display text-[21px] leading-tight font-extrabold">
                 Word Rush
               </h3>

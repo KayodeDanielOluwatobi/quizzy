@@ -15,6 +15,11 @@ import { useAuth } from "@/components/AuthProvider";
 import { AskSponsorView } from "@/components/AskSponsorView";
 import { BankTransferView } from "@/components/BankTransferView";
 import {
+  CheckoutExitSheet,
+  type CheckoutExitReason,
+} from "@/components/CheckoutExitSheet";
+import { track } from "@/lib/telemetry";
+import {
   BILLING_PLANS,
   formatNgn,
   isBillingPlanId,
@@ -79,8 +84,10 @@ export default function SubscriptionPage() {
   const [checkingOutCard, setCheckingOutCard] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [exitSheetOpen, setExitSheetOpen] = useState(false);
   const verifiedRef = useRef<string | null>(null);
   const askFetchInFlightRef = useRef<string | null>(null);
+  const exitPromptedRef = useRef<string | null>(null);
 
   const isPremium = profile?.plan === "premium";
   const hapticsOn = profile?.haptics_enabled ?? true;
@@ -289,6 +296,52 @@ export default function SubscriptionPage() {
     });
     return () => cancelAnimationFrame(raf);
   }, [askViewOpen, ensureTransferForAsk, selectedPlan, session?.access_token, validTransfer]);
+
+  const handleCloseTransferView = () => {
+    setTransferViewOpen(false);
+    if (
+      !isPremium &&
+      validTransfer &&
+      exitPromptedRef.current !== validTransfer.reference
+    ) {
+      exitPromptedRef.current = validTransfer.reference;
+      setExitSheetOpen(true);
+    }
+  };
+
+  const handleExitReason = (reason: CheckoutExitReason) => {
+    setExitSheetOpen(false);
+    track("checkout_exit_reason", {
+      reason,
+      planId: selectedPlan,
+      reference: validTransfer?.reference || null,
+    });
+    switch (reason) {
+      case "sponsor":
+        handleOpenAskSponsor(false);
+        break;
+      case "card_ussd":
+        void handlePayWithCardOrUssd();
+        break;
+      case "sending_soon":
+        setStatusMessage({
+          tone: "info",
+          text: "No rush! Your Pro pass unlocks automatically the moment your transfer lands.",
+        });
+        break;
+      case "price":
+        if (selectedPlan !== "monthly") {
+          setSelectedPlan("monthly");
+        }
+        setStatusMessage({
+          tone: "info",
+          text: "You can start with the 1-month pass anytime, or tap Ask someone to pay.",
+        });
+        break;
+      case "not_now":
+        break;
+    }
+  };
 
   const handleOpenAskSponsor = (fromTransfer: boolean) => {
     triggerHaptic("tap", hapticsOn);
@@ -584,7 +637,7 @@ export default function SubscriptionPage() {
           hapticsOn={hapticsOn}
           switchingToCard={checkingOutCard}
           regenerating={loadingTransfer}
-          onClose={() => setTransferViewOpen(false)}
+          onClose={handleCloseTransferView}
           onConfirmed={handleTransferConfirmed}
           onRegenerate={() => void handleStartBankTransfer(true)}
           onUseCardInstead={() => void handlePayWithCardOrUssd()}
@@ -882,6 +935,16 @@ export default function SubscriptionPage() {
               </button>
             </div>
           </footer>
+
+          <CheckoutExitSheet
+            open={exitSheetOpen}
+            expiresClock={
+              validTransfer ? formatClockTime(validTransfer.expiresAt) : ""
+            }
+            hapticsOn={hapticsOn}
+            onPick={handleExitReason}
+            onDismiss={() => setExitSheetOpen(false)}
+          />
         </motion.div>
       )}
     </AnimatePresence>
