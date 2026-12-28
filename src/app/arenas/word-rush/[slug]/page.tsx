@@ -584,6 +584,27 @@ export default function WordRushPage() {
     }
   };
 
+  const pushLocalUserCommand = (body: string) => {
+    if (!userId) return;
+    const id = `local-wr-cmd-${++tempSeqRef.current}`;
+    forceScrollRef.current = true;
+    setMessages((prev) => [
+      ...prev.slice(-59),
+      {
+        id,
+        clientKey: id,
+        user_id: userId,
+        handle: myHandle,
+        body,
+        kind: "wr_chat",
+        meta: {},
+        created_at: new Date().toISOString(),
+        pending: false,
+        status: "sent",
+      },
+    ]);
+  };
+
   const pushLocalBotNote = (body: string) => {
     const id = `local-wr-bot-${++tempSeqRef.current}`;
     forceScrollRef.current = true;
@@ -649,6 +670,7 @@ export default function WordRushPage() {
     setReplyTarget(null);
     setEmojiOpen(false);
     triggerHaptic("tap", haptics);
+    pushLocalUserCommand(cleaned);
     const { cmd, arg } = parsedCmd;
     if (cmd === "start") {
       void handleStart();

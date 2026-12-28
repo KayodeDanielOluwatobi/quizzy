@@ -37,13 +37,17 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
 
 export function filterSlashCommands(
   input: string,
-  mode: SlashGameMode
+  mode: SlashGameMode,
+  opts?: { gameStarted?: boolean }
 ): SlashCommandDef[] {
   const trimmed = input.trimStart();
   if (!trimmed.startsWith("/") || /\s/.test(trimmed)) return [];
   const q = trimmed.slice(1).toLowerCase();
   return SLASH_COMMANDS.filter((item) => {
     if (!item.modes.includes(mode)) return false;
+    if (mode === "speed" && item.cmd === "next" && opts?.gameStarted === false) {
+      return false;
+    }
     if (!q) return true;
     if (item.cmd.startsWith(q)) return true;
     return Boolean(item.aliases?.some((a) => a.startsWith(q)));
@@ -62,8 +66,17 @@ export function parseSlashCommand(
   return { cmd: match[1].toLowerCase(), arg: (match[2] || "").trim() };
 }
 
-export function buildHelpText(mode: SlashGameMode): string {
-  const list = SLASH_COMMANDS.filter((c) => c.modes.includes(mode))
+export function buildHelpText(
+  mode: SlashGameMode,
+  opts?: { gameStarted?: boolean }
+): string {
+  const list = SLASH_COMMANDS.filter((c) => {
+    if (!c.modes.includes(mode)) return false;
+    if (mode === "speed" && c.cmd === "next" && opts?.gameStarted === false) {
+      return false;
+    }
+    return true;
+  })
     .map((c) => `**/${c.cmd}**`)
     .join(", ");
   return `*Commands available here:* ${list}. Type **/** to browse, or **/rules** for scoring.`;

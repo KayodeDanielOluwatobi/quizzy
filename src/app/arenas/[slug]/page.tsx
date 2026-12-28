@@ -919,6 +919,28 @@ export default function ArenaRoomPage() {
     }
   };
 
+  const pushLocalUserCommand = (body: string) => {
+    const id = `local-cmd-${++tempSeqRef.current}`;
+    forceScrollRef.current = true;
+    setMessages((prev) => [
+      ...prev.slice(-59),
+      {
+        id,
+        clientKey: id,
+        room_id: room?.id || slug,
+        user_id: userId,
+        handle: myHandle,
+        body,
+        kind: "chat",
+        meta: {},
+        created_at: new Date().toISOString(),
+        pending: false,
+        status: "sent",
+      },
+    ]);
+    scrollToBottom("auto");
+  };
+
   const pushLocalBotNote = (body: string) => {
     const id = `local-bot-${++tempSeqRef.current}`;
     forceScrollRef.current = true;
@@ -994,13 +1016,22 @@ export default function ArenaRoomPage() {
         setEmojiOpen(false);
         clearTyping();
         triggerHaptic("tap", haptics);
+        pushLocalUserCommand(cleaned);
         const { cmd, arg } = parsedCmd;
-        if (cmd === "start" || cmd === "next") {
+        if (cmd === "start") {
+          void handleStartRound();
+          return;
+        }
+        if (cmd === "next") {
+          if (!round) {
+            pushLocalBotNote("*No game is running yet!* Type **/start** first to kick off Speed Race.");
+            return;
+          }
           void handleStartRound();
           return;
         }
         if (cmd === "help") {
-          pushLocalBotNote(buildHelpText("speed"));
+          pushLocalBotNote(buildHelpText("speed", { gameStarted: Boolean(round) }));
           return;
         }
         if (cmd === "rules") {
@@ -1310,8 +1341,8 @@ export default function ArenaRoomPage() {
   }, [input, mentionCandidates]);
 
   const slashSuggestions = useMemo(
-    () => filterSlashCommands(input, "speed"),
-    [input]
+    () => filterSlashCommands(input, "speed", { gameStarted: Boolean(round) }),
+    [input, round]
   );
 
   const handlePickSlashCommand = (item: SlashCommandDef) => {

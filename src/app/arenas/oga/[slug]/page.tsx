@@ -222,6 +222,17 @@ export default function OgaPassOgaPage() {
   const [actionMsgId, setActionMsgId] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
   const [botThinking, setBotThinking] = useState(false);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  const jumpToMessage = (id: string) => {
+    const el = document.querySelector(`[data-msg-id="${CSS.escape(id)}"]`) as HTMLElement | null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightId(id);
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => setHighlightId(null), 1500);
+  };
   const [swipeState, setSwipeState] = useState<{ id: string; offset: number } | null>(null);
   const [muted, setMuted] = useState(false);
   const [muteBusy, setMuteBusy] = useState(false);
@@ -1124,6 +1135,26 @@ export default function OgaPassOgaPage() {
     }
   };
 
+  const pushLocalUserCommand = (body: string) => {
+    if (!user?.id) return;
+    const id = `local-oga-cmd-${++tempSeqRef.current}`;
+    forceScrollRef.current = true;
+    setMessages((prev) => [
+      ...prev.slice(-59),
+      {
+        id,
+        clientKey: id,
+        user_id: user.id,
+        handle: myHandle,
+        body,
+        kind: "oga_chat",
+        created_at: new Date().toISOString(),
+        pending: false,
+        status: "sent",
+      },
+    ]);
+  };
+
   const pushLocalBotNote = (body: string) => {
     const id = `local-oga-bot-${++tempSeqRef.current}`;
     forceScrollRef.current = true;
@@ -1214,6 +1245,7 @@ export default function OgaPassOgaPage() {
         setReplyTarget(null);
         setEmojiOpen(false);
         triggerHaptic("tap", haptics);
+        pushLocalUserCommand(cleaned);
         const { cmd, arg } = parsedCmd;
         if (cmd === "start" || cmd === "join") {
           void sendAction("join_queue");
@@ -1859,8 +1891,13 @@ export default function OgaPassOgaPage() {
                 const mySingleEmoji =
                   !isFailed && !isAnswer && !msg.meta?.reply_to && isSingleEmoji(msg.body);
                 return (
-                  <motion.li key={msgKey} {...anim} className={`relative flex flex-col items-end ${reactionPad}`}>
+                  <motion.li key={msgKey} data-msg-id={msg.id} {...anim} className={`relative ${reactionPad}`}>
                     {dateStampEl}
+                    <div
+                      className={`flex flex-col items-end -mx-3 px-3 transition-colors duration-300 ${
+                        highlightId === msg.id ? "bg-accent/25 py-1" : ""
+                      }`}
+                    >
                     {actionBar}
                     {swipeArrow}
                     <div
@@ -1890,10 +1927,17 @@ export default function OgaPassOgaPage() {
                           }`}
                         >
                           {msg.meta?.reply_to && (
-                            <div className="mb-1 rounded-lg border-l-[3px] border-white/80 bg-black/15 px-2 py-1 text-left">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                jumpToMessage(msg.meta!.reply_to!.id);
+                              }}
+                              className="mb-1 block w-full rounded-lg border-l-[3px] border-white/80 bg-black/15 px-2 py-1 text-left transition-opacity active:opacity-75"
+                            >
                               <p className="text-[10.5px] font-extrabold text-white/95">{msg.meta.reply_to.handle}</p>
                               <p className="line-clamp-2 text-[11px] text-white/80">{msg.meta.reply_to.body}</p>
-                            </div>
+                            </button>
                           )}
                           <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
                             {isAnswer ? <ChemText text={msg.body} /> : renderMentionText(msg.body, !isFailed)}
@@ -1928,6 +1972,7 @@ export default function OgaPassOgaPage() {
                         Not sent · Tap to retry
                       </button>
                     )}
+                    </div>
                   </motion.li>
                 );
               }
@@ -1936,8 +1981,13 @@ export default function OgaPassOgaPage() {
                 const opts = Array.isArray(msg.meta?.options) ? msg.meta.options : [];
                 const isLatestQ = oga?.status === "active" && msg.meta?.q_index === oga.q_index;
                 return (
-                  <motion.li key={msgKey} {...anim} className={`relative ${reactionPad}`}>
+                  <motion.li key={msgKey} data-msg-id={msg.id} {...anim} className={`relative ${reactionPad}`}>
                     {dateStampEl}
+                    <div
+                      className={`-mx-3 px-3 transition-colors duration-300 ${
+                        highlightId === msg.id ? "bg-accent/25 py-1" : ""
+                      }`}
+                    >
                     {actionBar}
                     {swipeArrow}
                     <div {...makePressHandlers(msg)} style={swipeStyle} className={`relative z-10 flex touch-pan-y items-start gap-1.5 ${swipeTransition}`}>
@@ -1983,14 +2033,20 @@ export default function OgaPassOgaPage() {
                       </div>
                     </div>
                     {reactionRow}
+                    </div>
                   </motion.li>
                 );
               }
 
               if (isBot) {
                 return (
-                  <motion.li key={msgKey} {...anim} className={`relative ${reactionPad}`}>
+                  <motion.li key={msgKey} data-msg-id={msg.id} {...anim} className={`relative ${reactionPad}`}>
                     {dateStampEl}
+                    <div
+                      className={`-mx-3 px-3 transition-colors duration-300 ${
+                        highlightId === msg.id ? "bg-accent/25 py-1" : ""
+                      }`}
+                    >
                     {actionBar}
                     {swipeArrow}
                     <div {...makePressHandlers(msg)} style={swipeStyle} className={`relative z-10 flex touch-pan-y items-start gap-1.5 ${swipeTransition}`}>
@@ -2002,10 +2058,17 @@ export default function OgaPassOgaPage() {
                           Oga Bot
                         </p>
                         {msg.meta?.reply_to && (
-                          <div className="mb-1 rounded-lg border-l-[3px] border-accent bg-chip/70 px-2 py-1 text-left">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              jumpToMessage(msg.meta!.reply_to!.id);
+                            }}
+                            className="mb-1 block w-full rounded-lg border-l-[3px] border-accent bg-chip/70 px-2 py-1 text-left transition-opacity active:opacity-75"
+                          >
                             <p className="arena-accent-ink text-[10.5px] font-extrabold">{msg.meta.reply_to.handle}</p>
                             <p className="line-clamp-2 text-[11px] text-muted-ink">{msg.meta.reply_to.body}</p>
-                          </div>
+                          </button>
                         )}
                         <p className="text-[13.5px] leading-snug font-normal">
                           {msg.body.includes("$") ? (
@@ -2020,6 +2083,7 @@ export default function OgaPassOgaPage() {
                       </div>
                     </div>
                     {reactionRow}
+                    </div>
                   </motion.li>
                 );
               }
@@ -2027,8 +2091,13 @@ export default function OgaPassOgaPage() {
               const otherSingleEmoji =
                 !isAnswer && !msg.meta?.reply_to && isSingleEmoji(msg.body);
               return (
-                <motion.li key={msgKey} {...anim} className={`relative ${reactionPad}`}>
+                <motion.li key={msgKey} data-msg-id={msg.id} {...anim} className={`relative ${reactionPad}`}>
                   {dateStampEl}
+                  <div
+                    className={`-mx-3 px-3 transition-colors duration-300 ${
+                      highlightId === msg.id ? "bg-accent/25 py-1" : ""
+                    }`}
+                  >
                   {actionBar}
                   {swipeArrow}
                   <div {...makePressHandlers(msg)} style={swipeStyle} className={`relative z-10 flex touch-pan-y items-start gap-1.5 ${swipeTransition}`}>
@@ -2054,10 +2123,17 @@ export default function OgaPassOgaPage() {
                           {msg.handle}
                         </p>
                         {msg.meta?.reply_to && (
-                          <div className="mb-1 rounded-lg border-l-[3px] border-accent bg-chip/70 px-2 py-1 text-left">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              jumpToMessage(msg.meta!.reply_to!.id);
+                            }}
+                            className="mb-1 block w-full rounded-lg border-l-[3px] border-accent bg-chip/70 px-2 py-1 text-left transition-opacity active:opacity-75"
+                          >
                             <p className="arena-accent-ink text-[10.5px] font-extrabold">{msg.meta.reply_to.handle}</p>
                             <p className="line-clamp-2 text-[11px] text-muted-ink">{msg.meta.reply_to.body}</p>
-                          </div>
+                          </button>
                         )}
                         <p className={`text-[14px] leading-snug break-words ${isAnswer ? "font-extrabold" : "font-medium"}`}>
                           {isAnswer ? <ChemText text={msg.body} /> : renderMentionText(msg.body, false)}
@@ -2069,6 +2145,7 @@ export default function OgaPassOgaPage() {
                     )}
                   </div>
                   {reactionRow}
+                  </div>
                 </motion.li>
               );
             })}

@@ -603,9 +603,9 @@ export function ChatFeed({
                 transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] as const },
               };
         const isHighlighted = highlightId === msg.id;
-        const highlightRing = isHighlighted
-          ? "ring-2 ring-accent ring-offset-1 ring-offset-paper"
-          : "";
+        const highlightRowClass = isHighlighted
+          ? "-mx-3 px-3 py-1 bg-accent/25 transition-colors duration-300"
+          : "-mx-3 px-3 transition-colors duration-300";
         const canReact =
           Boolean(onReact) &&
           !msg.id.startsWith("temp-") &&
@@ -639,6 +639,7 @@ export function ChatFeed({
               className={`group relative ${spacingClass} ${reactionPad}`}
             >
               {dateStampEl}
+              <div className={highlightRowClass}>
               {renderActionBar(msg, false)}
               {renderSwipeIndicator(msg.id)}
               <div
@@ -648,7 +649,7 @@ export function ChatFeed({
               >
                 <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
                 <div
-                  className={`arena-chem ${highlightRing} max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                  className={`arena-chem max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
                     sameSender ? "" : "wa-bubble-in"
                   } border border-hairline bg-surface-raised px-3 py-2 text-ink shadow-xs select-none`}
                 >
@@ -685,6 +686,7 @@ export function ChatFeed({
                 alignRight={false}
                 onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
               />
+              </div>
             </motion.li>
           );
         }
@@ -701,6 +703,7 @@ export function ChatFeed({
               className={`group relative ${spacingClass} ${reactionPad}`}
             >
               {dateStampEl}
+              <div className={highlightRowClass}>
               {renderActionBar(msg, false)}
               {renderSwipeIndicator(msg.id)}
               <div
@@ -710,7 +713,7 @@ export function ChatFeed({
               >
                 <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
                 <div
-                  className={`arena-chem ${highlightRing} max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                  className={`arena-chem max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
                     sameSender ? "" : "wa-bubble-in wa-bubble-in-tint"
                   } border border-accent/35 bg-accent-tint/85 px-3 py-2 text-ink shadow-xs select-none`}
                 >
@@ -742,6 +745,7 @@ export function ChatFeed({
                 alignRight={false}
                 onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
               />
+              </div>
             </motion.li>
           );
         }
@@ -757,6 +761,7 @@ export function ChatFeed({
               className={`group relative ${spacingClass} ${reactionPad}`}
             >
               {dateStampEl}
+              <div className={highlightRowClass}>
               {renderActionBar(msg, false)}
               {renderSwipeIndicator(msg.id)}
               <div
@@ -766,7 +771,7 @@ export function ChatFeed({
               >
                 <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
                 <div
-                  className={`arena-chem ${highlightRing} max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                  className={`arena-chem max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
                     sameSender ? "" : "wa-bubble-in"
                   } border border-danger/30 bg-surface-raised px-3 py-2 text-ink shadow-xs select-none`}
                 >
@@ -796,6 +801,7 @@ export function ChatFeed({
                 alignRight={false}
                 onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
               />
+              </div>
             </motion.li>
           );
         }
@@ -810,6 +816,7 @@ export function ChatFeed({
               className={`group relative ${spacingClass} ${reactionPad}`}
             >
               {dateStampEl}
+              <div className={highlightRowClass}>
               {renderActionBar(msg, false)}
               {renderSwipeIndicator(msg.id)}
               <div
@@ -819,7 +826,7 @@ export function ChatFeed({
               >
                 <SenderAvatar isBot handle="Sability Bot" visible={!sameSender} />
                 <div
-                  className={`arena-chem ${highlightRing} max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
+                  className={`arena-chem max-w-[84%] sm:max-w-[68%] rounded-[12px] ${
                     sameSender ? "" : "wa-bubble-in"
                   } border border-accent/25 bg-surface-raised px-3 py-2 text-ink shadow-xs select-none`}
                 >
@@ -846,6 +853,7 @@ export function ChatFeed({
                 alignRight={false}
                 onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
               />
+              </div>
             </motion.li>
           );
         }
@@ -864,6 +872,7 @@ export function ChatFeed({
               className={`group relative ${spacingClass} ${reactionPad} flex flex-col items-end`}
             >
               {dateStampEl && <div className="w-full">{dateStampEl}</div>}
+              <div className={`flex w-full flex-col items-end ${highlightRowClass}`}>
               {renderActionBar(msg, true)}
               {renderSwipeIndicator(msg.id)}
               <div
@@ -873,9 +882,7 @@ export function ChatFeed({
               >
                 {renderHoverReplyBtn(msg)}
                 {singleEmoji ? (
-                  <div
-                    className={`${highlightRing} flex flex-col items-end rounded-[16px] px-1 py-0.5 select-none`}
-                  >
+                  <div className="flex flex-col items-end rounded-[16px] px-1 py-0.5 select-none">
                     <AnimatedEmoji emoji={msg.body.trim()} size={58} animateOnceMs={3600} replayOnTap />
                     <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface-raised/85 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted-ink shadow-xs tabular-nums">
                       <span>{time}</span>
@@ -889,7 +896,7 @@ export function ChatFeed({
                   </div>
                 ) : (
                   <div
-                    className={`${highlightRing} max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
+                    className={`max-w-[82%] sm:max-w-[65%] rounded-[12px] ${
                       sameSender ? "" : "rounded-tr-[2px]"
                     } ${
                       isFailed
@@ -938,6 +945,7 @@ export function ChatFeed({
                   Not sent · Tap to retry
                 </button>
               )}
+              </div>
             </motion.li>
           );
         }
@@ -952,6 +960,7 @@ export function ChatFeed({
             className={`group relative ${spacingClass} ${reactionPad}`}
           >
             {dateStampEl}
+            <div className={highlightRowClass}>
             {renderActionBar(msg, false)}
             {renderSwipeIndicator(msg.id)}
             <div
@@ -965,9 +974,7 @@ export function ChatFeed({
                 visible={!sameSender}
               />
               {otherSingleEmoji ? (
-                <div
-                  className={`${highlightRing} flex flex-col items-start rounded-[16px] px-1 py-0.5 select-none`}
-                >
+                <div className="flex flex-col items-start rounded-[16px] px-1 py-0.5 select-none">
                   {!sameSender && (
                     <p
                       className={`mb-0.5 rounded-full bg-surface-raised/85 px-2 py-0.5 text-[11px] font-extrabold shadow-xs ${senderColorClass(msg.handle)}`}
@@ -982,7 +989,7 @@ export function ChatFeed({
                 </div>
               ) : (
                 <div
-                  className={`${highlightRing} max-w-[78%] sm:max-w-[62%] rounded-[12px] ${
+                  className={`max-w-[78%] sm:max-w-[62%] rounded-[12px] ${
                     sameSender ? "" : "wa-bubble-in"
                   } border border-hairline bg-surface-raised px-2.5 py-1.5 text-ink shadow-xs select-none`}
                 >
@@ -1016,6 +1023,7 @@ export function ChatFeed({
               alignRight={false}
               onToggle={canReact ? (e) => onReact?.(msg.id, e) : undefined}
             />
+            </div>
           </motion.li>
         );
       })}
