@@ -87,6 +87,18 @@ export async function POST(req: Request) {
       }
     }
 
+    // Anonymize Arena chat handles before removing profile/auth (frees username for reuse)
+    await Promise.allSettled([
+      adminClient
+        .from("arena_messages")
+        .update({ handle: "Deleted user" })
+        .eq("user_id", userId),
+      adminClient
+        .from("arena_oga_sessions")
+        .update({ player_handle: "Deleted user" })
+        .eq("player_user_id", userId),
+    ]);
+
     await adminClient.from("quiz_sessions").delete().eq("user_id", userId);
     await adminClient.from("question_attempts").delete().eq("user_id", userId);
     await adminClient.from("profiles").delete().eq("id", userId);

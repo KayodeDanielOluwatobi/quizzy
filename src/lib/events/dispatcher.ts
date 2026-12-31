@@ -449,20 +449,22 @@ export async function dispatchPaymentStarted(
       }),
       adminClient
         .from("scheduled_notifications")
-        .upsert(
-          {
-            user_id: input.userId,
-            type: "payment",
-            dedupe_key: `checkout_abandoned:${input.reference}`,
-            title: "Finish activating Sability Pro",
-            body: `Your ${planLabel} (${formatNaira(input.amountNgn)}) checkout is waiting. Tap to complete anytime.`,
-            deep_link: "/subscription",
-            scheduled_for: remindAtIso,
-            status: "pending",
-            attempts: 0,
-          },
-          { onConflict: "dedupe_key", ignoreDuplicates: true }
-        ),
+        .insert({
+          user_id: input.userId,
+          type: "payment",
+          dedupe_key: `checkout_abandoned:${input.reference}`,
+          title: "Finish activating Sability Pro",
+          body: `Your ${planLabel} (${formatNaira(input.amountNgn)}) checkout is waiting. Tap to complete anytime.`,
+          deep_link: "/subscription",
+          scheduled_for: remindAtIso,
+          status: "pending",
+          attempts: 0,
+        })
+        .then(({ error }) => {
+          if (error && error.code !== "23505") {
+            console.error("[dispatcher] abandoned reminder insert error:", error.message);
+          }
+        }),
     ]);
   } catch (err) {
     console.error("[dispatcher] dispatchPaymentStarted error:", err);

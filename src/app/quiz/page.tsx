@@ -213,7 +213,7 @@ function QuizWorkspace() {
   const hitFreeDailyLimit =
     mode === "tutor" &&
     profile?.plan !== "premium" &&
-    (profile?.daily_questions_count || 0) >= 15;
+    (profile?.daily_questions_count || 0) >= 10;
 
   const handleToggleFlag = () => {
     triggerHaptic("tap", profile?.haptics_enabled ?? true);
@@ -688,39 +688,51 @@ function QuizWorkspace() {
               exit={{ scale: 0.94, opacity: 0 }}
               role="dialog"
               aria-modal="true"
-              data-squircle className="w-full max-w-sm space-y-3 rounded-[26px] border border-hairline bg-surface-raised p-6 text-center text-ink shadow-2xl"
+              data-squircle className="w-full max-w-sm space-y-3.5 rounded-[28px] border border-accent/35 bg-surface-raised p-6 text-center text-ink shadow-2xl"
             >
-              <span className="inline-block rounded-full bg-accent-tint px-3 py-1 text-[11px] font-extrabold text-ink">
-                15 / 15 free questions done today
+              <span className="inline-block rounded-full bg-accent-tint px-3.5 py-1 text-[11px] font-extrabold text-ink">
+                10 / 10 free questions used today
               </span>
-              <h2 className="font-display text-2xl font-extrabold text-ink">
-                Strong session today!
+              <h2 className="font-display text-2xl leading-tight font-extrabold text-ink">
+                Don&apos;t stop while you&apos;re locked in!
               </h2>
               <p className="text-xs leading-relaxed text-muted-ink">
-                You hit today&apos;s free limit. Come back tomorrow for 15 more
-                free questions, or unlock Sability Pro for unlimited practice,
-                ad-free explanations, and full mock exams.
+                You&apos;ve hit today&apos;s 10-question free cap. Exams don&apos;t wait for tomorrow - unlock Sability Pro now and keep going with zero limits.
               </p>
+              <div className="space-y-1.5 rounded-[16px] border border-hairline bg-paper p-3.5 text-left text-xs font-bold text-ink">
+                <p className="flex items-center gap-2">
+                  <span className="text-accent">✓</span>
+                  <span>Unlimited past questions &amp; timed mocks</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <span className="text-accent">✓</span>
+                  <span>AI Tutor explanations &amp; Study Mode</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <span className="text-accent">✓</span>
+                  <span>Ad-free, offline-ready · from ₦1,500 one-time</span>
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => router.push("/subscription")}
-                className="accent-transition w-full rounded-full bg-accent py-3.5 text-sm font-extrabold text-on-accent"
+                className="accent-transition w-full rounded-full bg-accent py-3.5 text-sm font-extrabold text-on-accent shadow-sm transition-transform active:scale-[0.98]"
               >
-                Unlock Sability Pro
+                Unlock Unlimited Pro Now
               </button>
               <button
                 type="button"
                 onClick={() => router.push("/subscription?ask=1")}
-                className="block w-full rounded-full border border-hairline bg-paper py-2.5 text-xs font-bold text-ink transition-colors hover:bg-chip"
+                className="block w-full rounded-full border border-hairline bg-paper py-2.5 text-xs font-extrabold text-ink transition-colors hover:bg-chip"
               >
-                Ask Parent / Sponsor on WhatsApp
+                Ask Mum, Dad or Sponsor to Pay
               </button>
               <button
                 type="button"
                 onClick={() => router.replace("/")}
-                className="w-full py-1.5 text-xs font-semibold text-muted-ink hover:text-ink"
+                className="w-full py-1 text-[11px] font-medium text-muted-ink/75 hover:text-ink"
               >
-                Back to Home
+                Wait until tomorrow
               </button>
             </motion.div>
           </motion.div>

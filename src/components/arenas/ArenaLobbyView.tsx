@@ -366,12 +366,20 @@ export function ArenaLobbyView({
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <HugeiconsIcon
-          icon={Loading03Icon}
-          size={28}
-          className="animate-spin text-accent"
-        />
+      <div aria-label="Loading arena" className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="skeleton-shimmer h-8 w-28 rounded-xl" />
+          <div className="flex items-center gap-2">
+            <div className="skeleton-shimmer h-10 w-10 rounded-full" />
+            <div className="skeleton-shimmer h-10 w-24 rounded-full" />
+          </div>
+        </div>
+        <div className="skeleton-shimmer h-11 w-full rounded-full" />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="skeleton-shimmer h-[238px] rounded-[24px]" />
+          <div className="skeleton-shimmer h-[238px] rounded-[24px]" />
+        </div>
+        <div className="skeleton-shimmer h-[230px] rounded-[24px]" />
       </div>
     );
   }
@@ -487,9 +495,17 @@ export function ArenaLobbyView({
   const podiumOrder =
     topThree.length === 3
       ? [
-          { rank: 2, entry: topThree[1], barClass: "h-20 bg-card-strong text-white" },
+          {
+            rank: 2,
+            entry: topThree[1],
+            barClass: "h-20 border border-hairline bg-chip text-ink",
+          },
           { rank: 1, entry: topThree[0], barClass: "h-28 bg-accent text-on-accent" },
-          { rank: 3, entry: topThree[2], barClass: "h-16 bg-ink/55 text-white" },
+          {
+            rank: 3,
+            entry: topThree[2],
+            barClass: "h-16 border border-hairline bg-paper text-ink",
+          },
         ]
       : topThree.map((entry, idx) => ({
           rank: idx + 1,
@@ -498,8 +514,8 @@ export function ArenaLobbyView({
             idx === 0
               ? "h-24 bg-accent text-on-accent"
               : idx === 1
-                ? "h-20 bg-card-strong text-white"
-                : "h-16 bg-ink/55 text-white",
+                ? "h-20 border border-hairline bg-chip text-ink"
+                : "h-16 border border-hairline bg-paper text-ink",
         }));
 
   return (
@@ -631,12 +647,48 @@ export function ArenaLobbyView({
       )}
 
       {status === "loading" && (
-        <div aria-label="Loading arena" className="space-y-3">
-          <div className="skeleton-shimmer h-40 rounded-[24px]" />
-          <div className="grid grid-cols-2 gap-3">
-            <div className="skeleton-shimmer h-44 rounded-[22px]" />
-            <div className="skeleton-shimmer h-44 rounded-[22px]" />
-          </div>
+        <div
+          aria-label="Loading arena"
+          className={lobbyTab === "games" ? "space-y-4" : "space-y-4"}
+        >
+          {lobbyTab === "games" ? (
+            <>
+              <div className="skeleton-shimmer h-6 w-36 rounded-lg" />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="skeleton-shimmer h-[238px] rounded-[24px]" />
+                <div className="skeleton-shimmer h-[238px] rounded-[24px]" />
+              </div>
+              <div className="skeleton-shimmer h-[230px] rounded-[24px]" />
+              <div className="skeleton-shimmer h-[170px] rounded-[24px]" />
+            </>
+          ) : (
+            <>
+              <div className="flex gap-3 overflow-hidden">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="flex w-[64px] shrink-0 flex-col items-center gap-1.5">
+                    <div className="skeleton-shimmer h-14 w-14 rounded-full" />
+                    <div className="skeleton-shimmer h-2.5 w-11 rounded-full" />
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="skeleton-shimmer h-[58px] rounded-[18px]" />
+                ))}
+              </div>
+              <div className="space-y-2.5 pt-1">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="flex items-center gap-3 rounded-[16px] px-1 py-2">
+                    <div className="skeleton-shimmer h-12 w-12 shrink-0 rounded-full" />
+                    <div className="flex-1 space-y-2">
+                      <div className="skeleton-shimmer h-3.5 w-2/5 rounded-full" />
+                      <div className="skeleton-shimmer h-3 w-4/5 rounded-full" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -926,7 +978,7 @@ export function ArenaLobbyView({
                       className={`mb-1 flex h-10 w-10 items-center justify-center rounded-full font-display text-sm font-extrabold ${
                         slot.rank === 1
                           ? "bg-accent text-on-accent"
-                          : "bg-card-strong text-white"
+                          : "border border-hairline bg-chip text-ink"
                       }`}
                     >
                       {initialChar(slot.entry.handle)}

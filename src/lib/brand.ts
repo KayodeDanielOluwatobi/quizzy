@@ -181,23 +181,23 @@ export function buildSponsorRequestMessage(params: {
 
   switch (params.recipient) {
     case "mum":
-      opening = `Mummy, ${gLower}. Please could you help me sort out ${amountText} for Sability Pro (${durationLabel})? It's what I use to drill past questions and mocks for ${studyContext}, and my free daily cap keeps cutting me off when I'm locked in.`;
+      opening = `Mummy, ${gLower}. Please could you help me sort out *${amountText}* for *Sability Pro (${durationLabel})*? It's what I use to drill past questions and mocks for ${studyContext}, and my free daily cap keeps cutting me off when I'm locked in.`;
       closing = "Love you Mum, thank you so much! 🙏";
       break;
     case "dad":
-      opening = `Daddy, ${gLower}. Quick favour pls, I need ${amountText} for a ${durationLabel} Sability Pro pass so I can keep running timed mocks and past questions for ${studyContext}. Once you send it, it activates right away and won't auto-renew.`;
+      opening = `Daddy, ${gLower}. Quick favour pls, I need *${amountText}* for a *${durationLabel} Sability Pro* pass so I can keep running timed mocks and past questions for ${studyContext}. Once you send it, it activates right away and won't auto-renew.`;
       closing = "Thank you so much Dad! 🙏";
       break;
     case "sibling":
-      opening = `${greeting}! Abeg help me run ${amountText} for Sability Pro (${durationLabel}). I'm grinding ${studyContext} right now and free mode keeps locking me out after 15 questions. I'll appreciate it loads.`;
+      opening = `${greeting}! Abeg help me run *${amountText}* for *Sability Pro (${durationLabel})*. I'm grinding ${studyContext} right now and free mode keeps locking me out after 10 questions. I'll appreciate it loads.`;
       closing = "You're the real MVP, thank you! 🙏";
       break;
     case "relative":
-      opening = `${greeting} ma/sir. I hope you're doing well! I'm preparing for ${studyContext} and Sability has been really helpful for past questions and timed mocks. Please could you help me get the ${durationLabel} Pro pass for ${amountText}? It's a one-time payment with no auto-debit.`;
+      opening = `${greeting} ma/sir. I hope you're doing well! I'm preparing for ${studyContext} and Sability has been really helpful for past questions and timed mocks. Please could you help me get the *${durationLabel} Pro pass* for *${amountText}*? It's a one-time payment with no auto-debit.`;
       closing = "Thank you so much, I really appreciate it! 🙏";
       break;
     default:
-      opening = `${greeting}! Please could you help me pay ${amountText} for a ${durationLabel} Sability Pro pass? I'm using it to practice for ${studyContext}, and it unlocks unlimited past questions, mocks, and ad-free study.`;
+      opening = `${greeting}! Please could you help me pay *${amountText}* for a *${durationLabel} Sability Pro* pass? I'm using it to practice for ${studyContext}, and it unlocks unlimited past questions, mocks, and ad-free study.`;
       closing = "Thank you so much! 🙏";
       break;
   }
@@ -210,11 +210,11 @@ export function buildSponsorRequestMessage(params: {
       : "One-time payment, expires in 30 minutes";
     parts.push(
       [
-        `Transfer exactly ${amountText} here:`,
-        `Bank: ${transfer.bankName}`,
-        `Account: ${transfer.accountNumber}`,
-        `Name: ${transfer.accountName}`,
-        expiryNote,
+        `Transfer *exactly ${amountText}* here:`,
+        `*Bank:* ${transfer.bankName}`,
+        `*Account:* ${transfer.accountNumber}`,
+        `*Name:* ${transfer.accountName}`,
+        `_${expiryNote}_`,
       ].join("\n")
     );
   }
@@ -222,8 +222,8 @@ export function buildSponsorRequestMessage(params: {
   if (payUrl) {
     parts.push(
       transfer
-        ? `Or pay with card / get a fresh account here:\n${payUrl}`
-        : `You can pay securely here:\n${payUrl}`
+        ? `*Or pay with card / get a fresh account here:*\n${payUrl}`
+        : `*You can pay securely here:*\n${payUrl}`
     );
   }
 
